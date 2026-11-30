@@ -1419,9 +1419,10 @@ function build3D(){
     {const seams=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
        if(obstacles.some(q=>q!==o&&(q.kind==='land'||q.kind==='pier')&&inside(m,q.p)))seams.push([a,b]);}
      if(seams.length){const pa=g.attributes.position,onSeam=(x,z)=>seams.some(([a,b])=>{const ex=b[0]-a[0],ez=b[1]-a[1],L=Math.hypot(ex,ez),t=((x-a[0])*ex+(z-a[1])*ez)/(L*L);return t>-1e-3&&t<1+1e-3&&Math.abs((x-a[0])*ez-(z-a[1])*ex)/L<1e-3;});
-       const keep=[];for(let t=0;t<pa.count;t+=3){let n=0;for(let k=0;k<3;k++)if(onSeam(pa.getX(t+k),pa.getZ(t+k)))n++;if(n<3)keep.push(t);}
+       const keep=[];for(let t=0;t<pa.count;t+=3){const flat=Math.abs(pa.getY(t)-pa.getY(t+1))<1e-4&&Math.abs(pa.getY(t)-pa.getY(t+2))<1e-4; /* caps always stay; only vertical wall faces on a seam go */
+         let n=0;if(!flat)for(let k=0;k<3;k++)if(onSeam(pa.getX(t+k),pa.getZ(t+k)))n++;if(n<3)keep.push(t);}
        if(keep.length*3<pa.count){const ng=new T3.BufferGeometry();for(const name of Object.keys(g.attributes)){const at=g.attributes[name],sz=at.itemSize,arr=new Float32Array(keep.length*3*sz);keep.forEach((t,i)=>arr.set(at.array.subarray(t*sz,(t+3)*sz),i*3*sz));ng.setAttribute(name,new T3.Float32BufferAttribute(arr,sz));}g.dispose();g=ng;}}}
-    lvG.add(new T3.Mesh(g,land?M('#b3ad9c',.95):M('#8f7550',.9)));
+    {const qm=new T3.Mesh(g,land?M('#b3ad9c',.95):M('#8f7550',.9));qm.userData.quay=o;lvG.add(qm);}
     if(land){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const v of o.p){x0=Math.min(x0,v[0]);x1=Math.max(x1,v[0]);y0=Math.min(y0,v[1]);y1=Math.max(y1,v[1]);}
       for(let x=x0+30;x<x1-30;x+=27)for(let y=y0+30;y<y1-30;y+=25)if(allSlips.some(q=>Math.hypot(x-q.x,y-q.y)<420)){if(rand()<.62&&blocks.length<220)blocks.push([x,y,13+rand()*9,11+rand()*8,5+rand()*11,rand()]);else parks.push([x,y]);}}
   }
