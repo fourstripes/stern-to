@@ -933,10 +933,10 @@ const vBottom=(g,depth,keel=.42)=>{const pa=g.attributes.position;for(let k=0;k<
 vBottom(YG[0][0],1.6);vBottom(YG[1][0],1.6);
 /* The hull top and the teak deck are rebuilt as fine fore-and-aft strips that follow the sheer exactly. Large extruded caps
    only bend at their corners, and with a strong sheer the hull cap poked up through the deck. */
-const dropTopCap=(g,top)=>{const pa=g.attributes.position,keep=[];for(let t=0;t<pa.count;t+=3){let up=0;for(let k=0;k<3;k++)if(pa.getY(t+k)>top-1e-4)up++;if(up<3)keep.push(t);}
+const dropTopCap=(g,top,low=false)=>{const pa=g.attributes.position,keep=[];for(let t=0;t<pa.count;t+=3){let up=0;for(let k=0;k<3;k++)if(low?pa.getY(t+k)<top+1e-4:pa.getY(t+k)>top-1e-4)up++;if(up<3)keep.push(t);}
   const out=new T3.BufferGeometry();for(const name of Object.keys(g.attributes)){const a=g.attributes[name],n=a.itemSize,arr=new Float32Array(keep.length*3*n);
     keep.forEach((t,i)=>arr.set(a.array.subarray(t*n,(t+3)*n),i*3*n));out.setAttribute(name,new T3.Float32BufferAttribute(arr,n));}return out;};
-YG[0][0]=dropTopCap(YG[0][0],3.3);YG[2][0]=dropTopCap(YG[2][0],3.38);
+YG[0][0]=dropTopCap(YG[0][0],3.3);YG[2][0]=dropTopCap(dropTopCap(YG[2][0],3.38),3.2,true); /* the deck edge's hidden underside spans the bow in long chords that poked up through the teak once swept */
 YG.forEach(([g,key],i)=>{if(i>2&&key!=='pool')return;const pa=g.attributes.position;
   for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k);if(y>0)pa.setY(k,y+SHEER(x)*Math.min(1,y/3.2));}
   pa.needsUpdate=true;g.computeVertexNormals();});
@@ -949,11 +949,19 @@ function mergeGeometries(list){
 }
 YG.forEach(([g])=>smoothNormals(g));
 const halfWidthOf=(sx,sy)=>{const pts=hullShape(sx,sy).getPoints(200).filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};};
-function topStrip(sx,sy,y){const W=halfWidthOf(sx,sy),h=25*sx,pos=[],uv=[],idx=[],xs=[];for(let x=-h;x<h;x+=.4)xs.push(x);xs.push(h);
-  xs.forEach((x,i)=>{const w=x<=-h+1e-6?W(-h+1e-3):W(x),yy=y+SHEER(x)*Math.min(1,y/3.2);pos.push(x,yy,-w,x,yy,w);uv.push(x/4.8,-w/1.2,x/4.8,w/1.2);if(i)idx.push(2*i-2,2*i,2*i-1,2*i-1,2*i,2*i+1);});
-  const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T3.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;}
+function topStrip(sx,sy,y){const W=halfWidthOf(sx,sy),h=25*sx,pos=[],uv=[],idx=[],xs=[];for(let x=-h;x<h;x+=Math.abs(x)>h-2.2?.1:.4)xs.push(x);xs.push(h); /* finer at the ends, where the transom corner turns */
+  xs.forEach((x,i)=>{const w=x<=-h+1e-6?W(-h+1e-3):W(x),yy=y+SHEER(x)*Math.min(1,y/3.2);pos.push(x,yy,-w,x,yy,w);uv.push(x/4.8,-w/1.2,x/4.8,w/1.2);if(i)idx.push(2*i-2,2*i-1,2*i,2*i-1,2*i+1,2*i);});
+  const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T3.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  const n=g.attributes.normal;for(let k=0;k<n.count;k++)if(n.getY(k)<.5)n.setXYZ(k,0,1,0);return g;}
 const DECK_TOP=topStrip(.95,.87,3.38);DECK_TOP.userData.keep=true;
-YG.push([topStrip(1,1,3.3),'hull'],[DECK_TOP,'deck']);
+/* The gunwale is only the rim between the deck edge and the hull side; a full-width cap 8 cm under the teak fought it for depth */
+function rimStrip(y,Wo=halfWidthOf(1,1),Wi=halfWidthOf(.95,.87),h=25,hi=23.75){const pos=[],idx=[];let xs=[];for(let x=-h;x<h;x+=Math.abs(x)>h-2.2?.1:.4)xs.push(x);xs.push(h);
+  xs=[...new Set([...xs,-hi-1e-3,-hi,hi,hi+1e-3].filter(x=>x>=-h&&x<=h))].sort((p,q)=>p-q); /* step exactly where the deck ends, so the rim never slides under it */
+  xs.forEach((x,i)=>{const o=x<=-h+1e-6?Wo(-h+1e-3):Wo(x),w=Math.max(0,Math.min(o,Wi(x))),yy=y+SHEER(x)*Math.min(1,y/3.2);
+    pos.push(x,yy,-o,x,yy,-w,x,yy,w,x,yy,o);if(i){const a=4*(i-1),b=4*i;idx.push(a,a+1,b,a+1,b+1,b, a+2,a+3,b+2,a+3,b+3,b+2);}});
+  const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
+  const n=g.attributes.normal;for(let k=0;k<n.count;k++)if(n.getY(k)<.5)n.setXYZ(k,0,1,0);return g;} /* faces up; the pinched ends get a plain up normal */
+const RIM=rimStrip(3.3);RIM.userData.keep=true;YG.push([RIM,'rim'],[DECK_TOP,'deck']);
 /* teak: planks running fore and aft with dark caulking and staggered butt joints */
 const teakTex=new T3.CanvasTexture((()=>{const n=256,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,n,n);
   for(let i=0;i<8;i++){const y=i*32,v=235+Math.floor(Math.random()*20);g.fillStyle=`rgb(${v},${v-6},${v-14})`;g.fillRect(0,y+2,n,30);g.fillStyle='rgba(70,48,26,.6)';g.fillRect(0,y,n,2);
@@ -978,12 +986,13 @@ function disposeTransientGroup(group){
 }
 const sheerAt=xm=>shipId==='tender'?0:SHEER(xm/SL)*SL;
 // L&S: gunmetal hull with a white sheer band and boot stripe, white superstructure, dark mast with domes
-const LS_LOOK={hull:'#2a3640',side:'#1d262d',trim:'#e9edef',deck:'#c8a878',s1:'#f3f5f6',s2:'#f8f9fa',s3:'#eef1f3',wall:'#c3ccd2'};
+const LS_LOOK={hull:'#2a3640',rim:'#eef1f3',side:'#1d262d',trim:'#e9edef',deck:'#c8a878',s1:'#f3f5f6',s2:'#f8f9fa',s3:'#eef1f3',wall:'#c3ccd2'};
 function makeLS(){
   const g=makeYacht(LS_LOOK,LEN),wh=Object.assign(M('#eef1f3',.35),{side:T3.DoubleSide});
-  const band=slabG(hullD(1.004,1.012),3.36,2.62),pa=band.attributes.position;
+  const band=dropTopCap(dropTopCap(slabG(hullD(1.004,1.012),3.36,2.62),3.36),2.62,true),pa=band.attributes.position; /* open ring: its caps poked through the teak and zig-zagged along the hull side */
   for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k);pa.setY(k,y+SHEER(x));}pa.needsUpdate=true;band.computeVertexNormals();smoothNormals(band);
   g.add(new T3.Mesh(band,wh));
+  {const Wh=halfWidthOf(1,1);g.add(new T3.Mesh(rimStrip(3.36,halfWidthOf(1.004,1.012),x=>Wh(x)-.01,25.1,25),wh));} /* thin cap over the gap between band and hull */
   const dk=M('#22303a',.45);
   const mast=new T3.Mesh(new T3.BoxGeometry(1.1,3.4,.7).translate(-1.6,12.3,0),dk);mast.rotation.z=.12;
   g.add(mast);return g;
@@ -994,7 +1003,7 @@ function portholeGeo(L){const key=Math.round(L);if(portholeCache.has(key))return
   const k=50/L,step=2.4*k,list=[];for(let x=-12;x<=12.01;x+=step)for(const sd of [-1,1])list.push(new T3.CylinderGeometry(.5,.5,.06,10).rotateX(Math.PI/2).scale(.38*k*1.3,.3*k*1.3,1).translate(x,1.75,sd*(HULL_SIDE(x)+.015)));
   const g=mergeGeometries(list);portholeCache.set(key,g);sharedGeometries.add(g);return g;}
 function makeYacht(k,L=50){
-  const g=new T3.Group(),mats={hull:Object.assign(M(k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide,map:teakTex}),deckEdge:Object.assign(M(k.deck,.86),{side:T3.DoubleSide}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
+  const g=new T3.Group(),mats={hull:Object.assign(M(k.hull,.45),{side:T3.DoubleSide}),rim:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide,map:teakTex}),deckEdge:Object.assign(M(k.deck,.86),{side:T3.DoubleSide}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
   for(const [geo,key] of YG_DRAW)g.add(new T3.Mesh(geo,mats[key]));
   g.add(new T3.Mesh(portholeGeo(L),mats.pocket));
   const rd=new T3.Mesh(RADAR_G,mats.s2);rd.position.set(...formPoint(2.6,11.27,0));rd.rotation.y=Math.random()*6;g.add(rd);g.userData.radar=rd;
@@ -2035,6 +2044,8 @@ function drawFrame(now){
   const cp=Math.cos(pitchE);
   camera.position.set(cam.x+Math.sin(yawE)*cp*camD+rnd(-sh,sh),4+Math.sin(pitchE)*camD+rnd(-sh,sh),cam.y+Math.cos(yawE)*cp*camD);
   camera.up.set(0,1,0);camera.lookAt(cam.x,4,cam.y);
+  /* the near plane follows the zoom: depth precision grows with it, so flush surfaces don't flicker on coarse depth buffers */
+  {const nr=clamp(camD*.08,1,12);if(Math.abs(nr-camera.near)>camera.near*.04){camera.near=nr;camera.updateProjectionMatrix();}}
   // keep the boat in the middle of whatever screen the panels leave free
   if(projectionDirty){camera.aspect=AW/AH;camera.setViewOffset(AW,AH,viewOffsetX,Math.round(botH/2+AH*.035),AW,AH);projectionDirty=false;}
   camera.updateMatrixWorld();
