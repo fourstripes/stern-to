@@ -962,6 +962,10 @@ function mergeGeometries(list){
   for(const g of parts){pos.set(g.attributes.position.array,o*3);if(!g.attributes.normal)g.computeVertexNormals();nor.set(g.attributes.normal.array,o*3);o+=g.attributes.position.count;}
   const m=new T3.BufferGeometry();m.setAttribute('position',new T3.Float32BufferAttribute(pos,3));m.setAttribute('normal',new T3.Float32BufferAttribute(nor,3));m.computeBoundingSphere();return m;
 }
+/* the transom leans forward a touch: aft of x -20 everything shifts forward with height, pivoting at the waterline */
+const RAKE=.14,rakeX=(x,y)=>x+RAKE*y*ssm(-20,-25,x);
+const rakeG=g=>{const pa=g.attributes.position;let moved=false;for(let k=0;k<pa.count;k++){const x=pa.getX(k);if(x<-20){pa.setX(k,rakeX(x,pa.getY(k)));moved=true;}}if(moved)pa.needsUpdate=true;g.userData.raked=moved;return g;};
+YG.forEach(([g])=>{if(rakeG(g).userData.raked)g.computeVertexNormals();});
 YG.forEach(([g])=>smoothNormals(g));
 const halfWidthOf=(sx,sy)=>{const pts=hullShape(sx,sy).getPoints(200).filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};};
 function topStrip(sx,sy,y){const W=halfWidthOf(sx,sy),h=25*sx,pos=[],uv=[],idx=[],xs=[];for(let x=-h;x<h;x+=Math.abs(x)>h-2.2?.1:.4)xs.push(x);xs.push(h); /* finer at the ends, where the transom corner turns */
@@ -976,7 +980,7 @@ function rimStrip(y,Wo=halfWidthOf(1,1),Wi=halfWidthOf(.95,.87),h=25,hi=23.75){c
     pos.push(x,yy,-o,x,yy,-w,x,yy,w,x,yy,o);if(i){const a=4*(i-1),b=4*i;idx.push(a,a+1,b,a+1,b+1,b, a+2,a+3,b+2,a+3,b+3,b+2);}});
   const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
   const n=g.attributes.normal;for(let k=0;k<n.count;k++)if(n.getY(k)<.5)n.setXYZ(k,0,1,0);return g;} /* faces up; the pinched ends get a plain up normal */
-const RIM=rimStrip(3.3);RIM.userData.keep=true;YG.push([RIM,'rim'],[DECK_TOP,'deck']);
+rakeG(DECK_TOP);const RIM=rakeG(rimStrip(3.3));RIM.userData.keep=true;YG.push([RIM,'rim'],[DECK_TOP,'deck']);
 /* teak: planks running fore and aft with dark caulking and staggered butt joints */
 const teakTex=new T3.CanvasTexture((()=>{const n=256,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,n,n);
   for(let i=0;i<8;i++){const y=i*32,v=235+Math.floor(Math.random()*20);g.fillStyle=`rgb(${v},${v-6},${v-14})`;g.fillRect(0,y+2,n,30);g.fillStyle='rgba(70,48,26,.6)';g.fillRect(0,y,n,2);
@@ -1006,9 +1010,9 @@ const LS_LOOK={hull:'#2a3640',rim:'#eef1f3',side:'#1d262d',trim:'#e9edef',deck:'
 function makeLS(){
   const g=makeYacht(LS_LOOK,LEN),wh=Object.assign(M('#eef1f3',.35),{side:T3.DoubleSide});
   const band=dropTopCap(dropTopCap(slabG(hullD(1.004,1.012),3.36,2.62),3.36),2.62,true),pa=band.attributes.position; /* open ring: its caps poked through the teak and zig-zagged along the hull side */
-  for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k);pa.setY(k,y+SHEER(x));}pa.needsUpdate=true;band.computeVertexNormals();smoothNormals(band);
+  for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k);pa.setY(k,y+SHEER(x));}rakeG(band);band.computeVertexNormals();smoothNormals(band);
   g.add(new T3.Mesh(band,wh));
-  {const Wh=halfWidthOf(1,1);g.add(new T3.Mesh(rimStrip(3.36,halfWidthOf(1.004,1.012),x=>Wh(x)-.01,25.1,25),wh));} /* thin cap over the gap between band and hull */
+  {const Wh=halfWidthOf(1,1);g.add(new T3.Mesh(rakeG(rimStrip(3.36,halfWidthOf(1.004,1.012),x=>Wh(x)-.01,25.1,25)),wh));} /* thin cap over the gap between band and hull */
   const dk=M('#22303a',.45);
   const mast=new T3.Mesh(new T3.BoxGeometry(1.1,3.4,.7).translate(-1.6,12.3,0),dk);mast.rotation.z=.12;
   g.add(mast);return g;
@@ -1652,7 +1656,7 @@ function physGuard(){
 const hullHW=xm=>{const x=xm/SL,P=[[25,0],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3]];if(x>=25)return 0;if(x<=-25)return 4.3*SB;
   for(let i=0;i<P.length-1;i++)if(x<=P[i][0]&&x>=P[i+1][0]){const t=(P[i][0]-x)/(P[i][0]-P[i+1][0]);return (P[i][1]+(P[i+1][1]-P[i][1])*t)*SB;}return 4.5*SB;};
 // a point just outboard of the hull at a fairlead: lines and chain start here, so they never cut through the ship
-const fairPt=(xm,sd,lift)=>v3a.set(xm,(shipId==='tender'?deckY-.25:deckY-.46*SL)+sheerAt(xm)+(lift||0),sd*(HULL_SIDE(xm/SL)*SB+.14)).applyMatrix4(own.matrixWorld);
+const fairPt=(xm,sd,lift)=>{const y=(shipId==='tender'?deckY-.25:deckY-.46*SL)+sheerAt(xm)+(lift||0),x=shipId==='tender'?xm:rakeX(xm/SL,y/SL)*SL;return v3a.set(x,y,sd*(HULL_SIDE(xm/SL)*SB+.14)).applyMatrix4(own.matrixWorld);};
 // Weather and mission clocks advance with the simulation, including during frame catch-up.
 function advanceMissionEnvironment(dt){
   if(stops&&stops[S.stage].anchor&&!S.nightOn&&state==='play'){
