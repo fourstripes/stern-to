@@ -889,22 +889,32 @@ function loft(rings,cap){
 const HAWSE={x:19.2,y:2.05,z:2.12,yaw:.28,depth:.5,eye:.48};
 const anchorPocketGeometries=[-1,1].map(sd=>new T3.BoxGeometry(1.25,1.3,HAWSE.depth).rotateY(sd*HAWSE.yaw).translate(HAWSE.x,HAWSE.y,sd*HAWSE.z));
 // the yacht, built once at 50 x 9.4 m and scaled for the neighbours
+/* FORM: hull sheer at bow and stern, and how much each superstructure level tapers in plan and rakes back in profile */
+const FORM={bow:1.45,aft:.7,taper:.22,taperAft:.1,rake:.22,lvl:1};
+const ssm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+const formPoint=(x,y,z)=>{const f=ssm(-1,14.5,x),b=ssm(-1,-17.5,x),h=Math.max(0,y-3);
+  return [x-FORM.rake*h*f+FORM.rake*.35*h*b,y+FORM.lvl*SHEER(x),z*(1-FORM.taper*Math.pow(f,1.6)-FORM.taperAft*b*b)];};
+const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140));
 const YG=[
  [slabG(hullShape(1,1),3.3,-1.6),'hull'],[slabG(hullShape(1.003,1.012),.32,-.3),'trim'],[slabG(hullShape(.95,.87),3.38,3.2),'deck'],
- [slabG(rrShape(-15.5,-3.4,29,6.8,2.3),5.9,3.0),'s1'],[slabG(rrShape(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2),'glass'],[slabG(rrShape(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
- [slabG(rrShape(-11.5,-2.75,20,5.5,2.1),8.5,6.05),'s2'],[slabG(rrShape(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9),'glass'],[slabG(rrShape(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
- [slabG(rrShape(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrShape(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[slabG(rrShape(-7,-2.4,12.5,4.8,2),10.6,10.45),'s2'],
+ [slabG(rrD(-15.5,-3.4,29,6.8,2.3),5.9,3.0),'s1'],[slabG(rrD(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2),'glass'],[slabG(rrD(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
+ [slabG(rrD(-11.5,-2.75,20,5.5,2.1),8.5,6.05),'s2'],[slabG(rrD(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9),'glass'],[slabG(rrD(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
+ [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[slabG(rrD(-7,-2.4,12.5,4.8,2),10.6,10.45),'s2'],
  [slabG(rrShape(-21.5,-1.5,3.2,3,.5),3.43,3.3),'pool'],
  [anchorPocketGeometries[0],'pocket'],[anchorPocketGeometries[1],'pocket'],
  [new T3.CylinderGeometry(.42,.56,2.1,16).scale(1,1,.72).rotateZ(.2).translate(-.7,11.6,0),'trim'],[new T3.SphereGeometry(.62,14,10).translate(-3.6,11.32,1.45),'s2'],[new T3.SphereGeometry(.62,14,10).translate(-3.6,11.32,-1.45),'s2'],[new T3.CylinderGeometry(.22,.28,.5,10).translate(-3.6,10.85,1.45),'s3'],[new T3.CylinderGeometry(.22,.28,.5,10).translate(-3.6,10.85,-1.45),'s3'],[new T3.CylinderGeometry(.08,.12,.6,8).translate(2.6,10.9,0),'s2']];
 // sheer: the deck line sweeps up toward the bow, about a metre at the stem
-const SHEER=x=>{const t=Math.max(0,Math.min(1,(x-5)/20)),a=Math.max(0,Math.min(1,(-6-x)/19));return 1.05*t*t-.42*a*a;};
+const SHEER=x=>{const t=Math.max(0,Math.min(1,(x-5)/20)),a=Math.max(0,Math.min(1,(-6-x)/19));return FORM.bow*t*t-FORM.aft*a*a;};
+const YG_TOP=YG.length;
 const RADAR_G=new T3.BoxGeometry(2.3,.13,.3);
 /* exhaust outlets low on each side, aft (hull side is about 4.42 m out at x -19) */
 [-1,1].forEach(sd=>YG.push([new T3.BoxGeometry(.95,.34,.1).translate(-19,.46,sd*4.43),'pocket']));
 /* line fairleads sit on the drawn hull side, half let into it */
 const HULL_SIDE=(()=>{const pts=hullShape(1,1).getPoints(120).filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};})();
 [21,9,-11,-23.5].forEach(x=>[-1,1].forEach(sd=>YG.push([new T3.CylinderGeometry(.5,.5,.14,18).rotateX(Math.PI/2).scale(.78,.34,1).translate(x,2.92+SHEER(x),sd*(HULL_SIDE(x)+.02)),'pocket']))); /* oval fairleads */
+/* superstructure levels and the gear on top follow the same taper, rake and deck sweep, so they stay aligned */
+YG.forEach(([g,key],i)=>{if(i<3||i>=YG_TOP||key==='pool'||key==='pocket')return;const pa=g.attributes.position;
+  for(let k=0;k<pa.count;k++){const [x,y,z]=formPoint(pa.getX(k),pa.getY(k),pa.getZ(k));pa.setXYZ(k,x,y,z);}pa.needsUpdate=true;g.computeVertexNormals();});
 YG.forEach(([g,key],i)=>{if(i>2&&key!=='pool')return;const pa=g.attributes.position;
   for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k);if(y>0)pa.setY(k,y+SHEER(x)*Math.min(1,y/3.2));}
   pa.needsUpdate=true;g.computeVertexNormals();});
@@ -953,7 +963,7 @@ function makeYacht(k,L=50){
   const g=new T3.Group(),mats={hull:Object.assign(M(k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
   for(const [geo,key] of YG_DRAW)g.add(new T3.Mesh(geo,mats[key]));
   g.add(new T3.Mesh(portholeGeo(L),mats.pocket));
-  const rd=new T3.Mesh(RADAR_G,mats.s2);rd.position.set(2.6,11.27,0);rd.rotation.y=Math.random()*6;g.add(rd);g.userData.radar=rd;
+  const rd=new T3.Mesh(RADAR_G,mats.s2);rd.position.set(...formPoint(2.6,11.27,0));rd.rotation.y=Math.random()*6;g.add(rd);g.userData.radar=rd;
   return g;
 }
 function makeFigure(shirt){
@@ -1049,12 +1059,12 @@ function buildOwn(){
   own.add(ownModel);deckY=tender?1.14:3.38*hs;flagG.position.set(-24.2*SL,3.4*hs+SHEER(-24.2)*hs,0);flagG.scale.setScalar(Math.sqrt(SL));
   crew.forEach(f=>{f.scale.setScalar(.7);f.visible=!tender;});
   crew[1].position.set(-22.5*SL,deckY,-2.8*SB);crew[2].position.set(-22.5*SL,deckY,2.8*SB);
-  if(tender){lampP.position.set(.4,2.02,-1.2);lampS.position.set(.4,2.02,1.2);}else{lampP.position.set(13*SL,6.3*hs,-3.9*SB);lampS.position.set(13*SL,6.3*hs,3.9*SB);}
+  if(tender){lampP.position.set(.4,2.02,-1.2);lampS.position.set(.4,2.02,1.2);}else{const fp=formPoint(13,6.3,3.9);lampP.position.set(fp[0]*SL,fp[1]*hs,-fp[2]*SB);lampS.position.set(fp[0]*SL,fp[1]*hs,fp[2]*SB);}
   anchorM.scale.setScalar(tender?.32:.62);anchorM2.scale.setScalar(.62);anchorM2.visible=!tender;
   const hx=(HAWSE.x+Math.sin(HAWSE.yaw)*HAWSE.depth/2)*SL,hy=(HAWSE.y+HAWSE.eye)*hs,hz=(HAWSE.z+Math.cos(HAWSE.yaw)*HAWSE.depth/2)*SB;
   anchorHawse[0].position.set(tender?LEN/2:hx,tender?1.1:hy,tender?0:-hz);anchorHawse[1].position.set(hx,hy,hz);
   lampP.scale.setScalar(tender?.4:1);lampS.scale.setScalar(tender?.4:1);lampM.scale.setScalar(tender?.45:1);
-  lampM.position.set(tender?-1.6:2.6*SL,tender?2.2:11.75*hs,0);lampA.position.set(tender?-5.8:-17.15*SL,tender?1.4:5.95*hs,0); /* stern light on the aft edge of the first deck level */anchMast.position.set(tender?-2.2:-8*SL,tender?2.08:10.65*hs,0);anchMast.scale.x=anchMast.scale.z=tender?.5:1;
+  {const fm=formPoint(2.6,11.75,0),fa=formPoint(-17.15,5.95,0);lampM.position.set(tender?-1.6:fm[0]*SL,tender?2.2:fm[1]*hs,0);lampA.position.set(tender?-5.8:fa[0]*SL,tender?1.4:fa[1]*hs,0);} /* stern light on the aft edge of the first deck level */anchMast.position.set(tender?-2.2:-8*SL,tender?2.08:10.65*hs,0);anchMast.scale.x=anchMast.scale.z=tender?.5:1;
   while(fenderG.children.length){const ch=fenderG.children[0];fenderG.remove(ch);ch.geometry.dispose();}
   // long fenders hanging from the rail to the waterline, so they sit between hull and quay
   const fr=tender?.16:.42,fl=tender?.85:2.3;FEND_D=fr*1.8;
