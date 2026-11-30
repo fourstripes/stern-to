@@ -1088,16 +1088,17 @@ const crew=[makeFigure('#f6f8f9'),makeFigure('#f6f8f9'),makeFigure('#f6f8f9')];c
    patrol boats at speed. Each is a 14 x 4 ribbon in the hull's own frame, rebuilt every frame from speed, sway, yaw and
    the bow's pitch; the foam texture streams aft. Cheap: about a hundred vertices per side, no extra lights or passes. */
 const BW_N=22,BW_R=6,bowWaveTex=new T3.CanvasTexture((()=>{const w=256,h=128,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
-  g.fillStyle='rgba(255,255,255,.5)';g.fillRect(0,0,w,h); /* aerated white water, then brighter clots and streaks on top */
-  for(let i=0;i<340;i++){const x=Math.random()*w,y=Math.random()*h,r=3+Math.random()*12,a=.3+Math.random()*.6;const rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,`rgba(255,255,255,${a})`);rg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=rg;g.fillRect(x-r,y-r,r*2,r*2);}
-  g.strokeStyle='rgba(255,255,255,.35)';for(let i=0;i<40;i++){const y=Math.random()*h;g.lineWidth=.6+Math.random()*1.4;g.beginPath();g.moveTo(Math.random()*w*.3,y);g.lineTo(w*.3+Math.random()*w*.7,y+(Math.random()-.5)*6);g.stroke();}
-  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,0,0,h);vg.addColorStop(0,'rgba(0,0,0,.5)');vg.addColorStop(.28,'rgba(0,0,0,1)');vg.addColorStop(.62,'rgba(0,0,0,.55)');vg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=vg;g.fillRect(0,0,w,h);return c;})());
+  g.fillStyle='rgba(255,255,255,.62)';g.fillRect(0,0,w,h); /* smooth aerated white water, soft clots and faint streaks on top */
+  for(let i=0;i<220;i++){const x=Math.random()*w,y=Math.random()*h,r=6+Math.random()*16,a=.18+Math.random()*.32;const rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,`rgba(255,255,255,${a})`);rg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=rg;g.fillRect(x-r,y-r,r*2,r*2);}
+  g.strokeStyle='rgba(255,255,255,.22)';for(let i=0;i<30;i++){const y=Math.random()*h;g.lineWidth=.6+Math.random()*1.4;g.beginPath();g.moveTo(Math.random()*w*.3,y);g.lineTo(w*.3+Math.random()*w*.7,y+(Math.random()-.5)*6);g.stroke();}
+  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,0,0,h);vg.addColorStop(0,'rgba(0,0,0,.85)');vg.addColorStop(.3,'rgba(0,0,0,1)');vg.addColorStop(1,'rgba(0,0,0,.8)');g.fillStyle=vg;g.fillRect(0,0,w,h);return c;})());
 bowWaveTex.wrapS=1000; /* RepeatWrapping (the slim vendored bundle omits the named constant) */bowWaveTex.colorSpace=T3.SRGBColorSpace;
-const bowWaveMat=new T3.MeshBasicMaterial({map:bowWaveTex,color:0xf2f7f8,transparent:true,opacity:0,depthWrite:false,side:T3.DoubleSide});
+const bowWaveMat=new T3.MeshBasicMaterial({map:bowWaveTex,color:0xf2f7f8,vertexColors:true,transparent:true,opacity:0,depthWrite:false,side:T3.DoubleSide});
 const makeWaveSheet=sd=>{const geo=new T3.BufferGeometry(),uv=[],idx=[];
   for(let i=0;i<BW_N;i++)for(let r=0;r<BW_R;r++)uv.push(i/(BW_N-1),r/(BW_R-1));
   for(let i=0;i<BW_N-1;i++)for(let r=0;r<BW_R-1;r++){const a=i*BW_R+r,b=a+BW_R;idx.push(a,b,b+1,a,b+1,a+1);}
   geo.setAttribute('position',new T3.Float32BufferAttribute(new Float32Array(BW_N*BW_R*3),3).setUsage(T3.DynamicDrawUsage));geo.setAttribute('uv',new T3.Float32BufferAttribute(uv,2).setUsage(T3.DynamicDrawUsage));geo.setIndex(idx);
+  geo.setAttribute('color',new T3.Float32BufferAttribute(new Float32Array(BW_N*BW_R*4).fill(1),4).setUsage(T3.DynamicDrawUsage));
   const m=new T3.Mesh(geo,bowWaveMat);m.frustumCulled=false;m.visible=false;m.userData.sd=sd;scene3.add(m);return m;};
 const bowWave=[-1,1].map(makeWaveSheet),quarterWave=[-1,1].map(makeWaveSheet);
 /* Wake ribbons. The yacht's recent track (four samples a second, about half a minute) carries a beam-wide wake and the
@@ -1132,7 +1133,7 @@ function updateTrail(dt){
   const defs=[[-25.4,0,0,1],[21,2.7,-1,0],[21,2.7,1,0],[-24.6,4.45,-1,0],[-24.6,4.45,1,0]];
   for(let s2=0;s2<TR_STRIPS;s2++){const [ax,bz,sd,wake]=defs[s2];
     for(let i=0;i<TR_N;i++){const q=trail[Math.min(i,trail.length-1)],tau=i===0?0:T-q.t,live=i<trail.length,cs=Math.cos(q.psi),sn=Math.sin(q.psi);
-      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*tau),hw=wake?BEAM*(.36+.03*tau):(.32+.035*tau)*Math.sqrt(SL);
+      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7))), /* spreads near the boat, then lies still where it was left */hw=wake?BEAM*(.36+.03*tau):(.32+.035*tau)*Math.sqrt(SL);
       const cx=q.x+ax*SL*cs-out*sn,cy=q.y+ax*SL*sn+out*cs,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.6:2)*Math.min(1,tau*3+(i===0?0:.25)):0;
       const al=q.k*fade*(wake?1:.62),o=(s2*TR_N+i)*2,yc=wake?0:waveH(cx,cy)+hullHcpu(cx,cy); /* a thin line shares one height across its width */
       for(let e=0;e<2;e++){const sg=e?1:-1,px=cx-sg*hw*sn,pz=cy+sg*hw*cs,v=o+e;
@@ -1145,12 +1146,13 @@ const BW_SEC=[[0,0,.8],[.02,.12,1],[0,.3,.76],[-.06,.52,.42],[-.12,.76,.14],[-.2
 /* what the bow pushed up, recorded over the last few seconds; each point down the sheet shows the push from the moment
    that water passed the stem, so a surge rides aft at the speed of the water and spreads out as it goes */
 const BW_HZ=30,bwHist=new Float32Array(150);let bwHi=0,bwAcc=0;
+const BOW_WASH=1; /* strength of the white water climbing the bow: height, reach and mist all scale with it */
 /* lay one slice of a sheet on the sea: the water is sampled at the hull, mid and outer edge and blended between */
-const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R);
-function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz){
+const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[.95,1,.82,.52,.22,0];
+function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa){
   for(let r=0;r<BW_R;r++){const e=BW_SEC[r],dx=x+e[0]*hp,dz=zb+sd*(e[1]*hp*out+spread*r/(BW_R-1));bwX[r]=ox+dx*c-dz*sn;bwZ[r]=oz+dx*sn+dz*c;}
   const w0=waveH(bwX[0],bwZ[0]),w3=waveH(bwX[3],bwZ[3]),w5=waveH(bwX[5],bwZ[5]);
-  for(let r=0;r<BW_R;r++){const o=(i*BW_R+r)*3,w=r<=3?w0+(w3-w0)*r/3:w3+(w5-w3)*(r-3)/2;arr[o]=bwX[r];arr[o+1]=w+BW_SEC[r][2]*hp;arr[o+2]=bwZ[r];ua[(i*BW_R+r)*2]=u;}} /* the quarters carry a smaller sheet that flattens out astern */
+  for(let r=0;r<BW_R;r++){const o=(i*BW_R+r)*3,w=r<=3?w0+(w3-w0)*r/3:w3+(w5-w3)*(r-3)/2;arr[o]=bwX[r];arr[o+1]=w+BW_SEC[r][2]*hp;arr[o+2]=bwZ[r];ua[(i*BW_R+r)*2]=u;if(ca)ca[(i*BW_R+r)*4+3]=BW_A[r]*fa;}} /* the quarters carry a smaller sheet that flattens out astern */
 const lampP=new T3.Mesh(new T3.SphereGeometry(.28,8,6),new T3.MeshBasicMaterial({color:0xff4030}));
 const lampS=new T3.Mesh(new T3.SphereGeometry(.28,8,6),new T3.MeshBasicMaterial({color:0x30ff80}));own.add(lampP,lampS);
 const lampM=new T3.Mesh(new T3.SphereGeometry(.22,8,6),new T3.MeshBasicMaterial({color:0xfff6e0})),lampA=lampM.clone();own.add(lampM,lampA);
@@ -1771,20 +1773,20 @@ function updateBowWave(dt){
   {const tgt=Math.min(1.8,dive*2.4/Math.sqrt(SL)),p0=S.bowPush||0;S.bowPush=p0+(tgt-p0)*(1-Math.exp(-dt*(tgt>p0?7:1.8)));} /* rises smoothly, eases off slower */
   bwAcc+=dt;while(bwAcc>=1/BW_HZ){bwAcc-=1/BW_HZ;bwHi=(bwHi+1)%bwHist.length;bwHist[bwHi]=S.bowPush;}
   const pushAt=d=>{const n=Math.min(bwHist.length-1,Math.round(d/Math.max(spd,.6)*BW_HZ));return bwHist[(bwHi-n+bwHist.length)%bwHist.length];};
-  bowWaveMat.opacity=.82*k;bowWave.forEach(m=>{m.visible=k>.01;});quarterWave.forEach(m=>{m.visible=k>.01&&!!EX.quarter;});if(k<=.01)return;
+  bowWaveMat.opacity=Math.min(1,.82*(.8+.2*BOW_WASH))*k;bowWave.forEach(m=>{m.visible=k>.01;});quarterWave.forEach(m=>{m.visible=k>.01&&!!EX.quarter;});if(k<=.01)return;
   const texLen=7*sc;bowWaveTex.offset.x-=spd*dt/texLen;
-  {const tgt=Math.min(1.8,.024*spd*spd)*sc,h1=S.bowH||0;S.bowH=h1+(tgt-h1)*(1-Math.exp(-dt*2.5));}
+  {const tgt=Math.min(1.8,.024*spd*spd)*sc*BOW_WASH,h1=S.bowH||0;S.bowH=h1+(tgt-h1)*(1-Math.exp(-dt*2.5));}
   const h0=S.bowH,Lw=LEN*(.12+.22*clamp(spd/8,0,1));
   const c=Math.cos(RP),sn=Math.sin(RP),ox=own.position.x,oz=own.position.z;
   for(const m of bowWave){const sd=m.userData.sd,pa=m.geometry.attributes.position,arr=pa.array,ua=m.geometry.attributes.uv.array;
     /* the side moving into the water, and the outside of a turn, push up a bigger wave */
     const side=clamp(1+sd*(S.v*.7+S.r*LEN*.25)/Math.max(spd,1),.45,1.6),h=h0*side;
     for(let i=0;i<BW_N;i++){const t=i/(BW_N-1),x=STEM_X()-.5*SL-t*Lw,f=1.45*(1-Math.exp(-t/.07))*Math.pow(1-t,1.4),P=pushAt(STEM_X()-x); /* climbs fast at the stem, eases away to nothing aft */
-      const hp=Math.min(2.7*sc,h*(f+.85*P*Math.sqrt(f))),po=1+1.2*P,zb=sd*(HULL_SIDE(x/SL)*SB+.06),spread=t*Lw*(.16+.1*P); /* a surge rises and throws water out, but never up to the deck */
-      bwSlice(arr,ua,i,x,zb,sd,hp,po,spread,t*Lw/texLen,c,sn,ox,oz);}
-    pa.needsUpdate=true;m.geometry.attributes.uv.needsUpdate=true;
+      const hp=Math.min(2.7*sc*Math.max(1,BOW_WASH),h*(f+.85*P*Math.sqrt(f))),po=1+1.2*P,zb=sd*(HULL_SIDE(x/SL)*SB+.06),spread=t*Lw*(.16+.1*P); /* a surge rises and throws water out, but never up to the deck */
+      bwSlice(arr,ua,i,x,zb,sd,hp,po,spread,t*Lw/texLen,c,sn,ox,oz,m.geometry.attributes.color.array,Math.min(1,t/.06)*(1-ssm(.55,1,t))/(1+.35*P));}
+    pa.needsUpdate=true;m.geometry.attributes.uv.needsUpdate=true;m.geometry.attributes.color.needsUpdate=true; /* fades in at the stem, out aft, and thins as a surge spreads it */
     /* a little mist and a few droplets come off the crest, more in a breeze or where a surge is running aft */
-    if(spd>3&&Math.random()<dt*(spd-3)*(.8+S.bowPush*3)*sc){const i=2+Math.floor(Math.random()*(BW_N-6)),o=(i*BW_R+3)*3,P=pushAt(.5*SL+i/(BW_N-1)*Lw); /* distance aft of the stem */
+    if(spd>3&&Math.random()<dt*(spd-3)*(.8+S.bowPush*3)*sc*BOW_WASH){const i=2+Math.floor(Math.random()*(BW_N-6)),o=(i*BW_R+3)*3,P=pushAt(.5*SL+i/(BW_N-1)*Lw); /* distance aft of the stem */
       const q=puff(arr[o],arr[o+1],arr[o+2],false);
       if(q){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),out=rnd(.6,1.6)*(1+P*.6);
         q.spray=true;q.mist=true;q.dr=rnd(1.3,2.1);q.g=2.2;q.streak=false;q.sp.material.color.setHex(0xf1f6f7);
@@ -1796,8 +1798,8 @@ function updateBowWave(dt){
       const side=clamp(1+sd*(S.v*.6+S.r*LEN*.2)/Math.max(spd,1),.5,1.5),h=hq*side;
       for(let i=0;i<BW_N;i++){const t=i/(BW_N-1),x=x0-t*Lq,hp=h*Math.pow(Math.sin(Math.PI*Math.min(1,t/.62)*.5),1.4)*(t>.62?Math.max(0,1-(t-.62)/.38)**1.6:1);
         const zb=sd*((x>-LEN/2?HULL_SIDE(clamp(x/SL,-25,25))*SB:Math.max(.5,HULL_SIDE(-25)*SB-(-LEN/2-x)*.35))+.06);
-        bwSlice(arr,ua,i,x,zb,sd,hp,1.05,0,(t*Lq+LEN*.37)/texLen,c,sn,ox,oz);}
-      m.geometry.attributes.position.needsUpdate=true;m.geometry.attributes.uv.needsUpdate=true;}}
+        bwSlice(arr,ua,i,x,zb,sd,hp,1.05,0,(t*Lq+LEN*.37)/texLen,c,sn,ox,oz,m.geometry.attributes.color.array,Math.min(1,t/.1)*(1-ssm(.6,1,t)));}
+      m.geometry.attributes.position.needsUpdate=true;m.geometry.attributes.uv.needsUpdate=true;m.geometry.attributes.color.needsUpdate=true;}}
   const nv=U.uNight.value;bowWaveMat.color.setRGB(1-.62*nv,1-.6*nv,1-.55*nv);
 }
 function sync3D(dt){
