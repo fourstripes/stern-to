@@ -5,7 +5,7 @@ import { createGameHarness } from './helpers/game-harness.mjs';
 // Nothing hidden under the teak may rise to within a few centimetres of it: swept caps used to poke through and flicker.
 test('no hull, rim or band surface rises into the teak deck', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  const hits = h.read(`(()=>{const Wi=halfWidthOf(.95,.87),out=[],B=[[1,0,0],[0,1,0],[0,0,1],[1/3,1/3,1/3],[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]];
+  const hits = h.read(`(()=>{const Wi=DECK_W,out=[],B=[[1,0,0],[0,1,0],[0,0,1],[1/3,1/3,1/3],[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]];
     const ls=makeLS(),parts=[...YG_DRAW.filter(([,k])=>['hull','rim','trim','deckEdge'].includes(k)).map(([g,k])=>[g,k]),
       ...ls.children.filter(m=>m.geometry&&!YG_DRAW.some(([g])=>g===m.geometry)&&m.geometry.type!=='BoxGeometry').map(m=>[m.geometry,'band'])];
     for(const [g,k] of parts){const pa=g.attributes.position,ix=g.index,n=ix?ix.count:pa.count,v=i=>ix?ix.getX(i):i;

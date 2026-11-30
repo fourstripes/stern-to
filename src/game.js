@@ -907,6 +907,10 @@ const formPoint=(x,y,z)=>{const f=ssm(-1,14.5,x),b=ssm(-1,-17.5,x),h=Math.max(0,
 const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140).slice(0,-1)); /* the last spaced point repeats the first */
 /* the hull outline as many short segments, so its walls follow the sheer and taper smoothly instead of cutting straight across */
 const hullD=(sx,sy,nose)=>new T3.Shape(hullShape(sx,sy,nose).getSpacedPoints(280).slice(0,-1));
+/* the teak deck's plan: the hull outline drawn in by an even margin, so it runs aft to within half a metre of the transom */
+const DECK_FWD=.95,DECK_AFT=.978,DECK_Y=.87,deckPts=hullShape(1,1).getSpacedPoints(400).slice(0,-1).map(p=>new T3.Vector2(p.x*(p.x>0?DECK_FWD:DECK_AFT),p.y*DECK_Y));
+const widthFn=pts=>{const q=pts.filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<q.length-1;i++){const a=q[i],b=q[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};};
+const DECK_W=widthFn(deckPts),DECK_HA=25*DECK_AFT;
 /* smooth shading across a curved wall, keeping hard edges (where faces meet at more than ~60 degrees) crisp. Hair-thin
    slivers (a swept cap leaves them along its edges) have meaningless normals, so they never tilt a neighbour's shading. */
 function smoothNormals(g,cosT=.5){
@@ -923,7 +927,7 @@ function smoothNormals(g,cosT=.5){
   g.setAttribute('normal',new T3.Float32BufferAttribute(out,3));
 }
 const YG=[
- [slabG(hullD(1,1),3.3,-1.6,16),'hull'],[slabG(hullD(1.003,1.012),.32,-.3,2),'trim'],[slabG(hullD(.95,.87),3.38,3.2),'deckEdge'],
+ [slabG(hullD(1,1),3.3,-1.6,16),'hull'],[slabG(hullD(1.003,1.012),.32,-.3,2),'trim'],[slabG(new T3.Shape(deckPts),3.38,3.2),'deckEdge'],
  [slabG(rrD(-15.5,-3.4,29,6.8,2.3),5.9,3.0),'s1'],[slabG(rrD(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2),'glass'],[slabG(rrD(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
  [slabG(rrD(-11.5,-2.75,20,5.5,2.1),8.5,6.05),'s2'],[slabG(rrD(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9),'glass'],[slabG(rrD(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
  [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[slabG(rrD(-7,-2.4,12.5,4.8,2),10.6,10.45),'s2'],
@@ -968,14 +972,14 @@ const rakeG=g=>{const pa=g.attributes.position;let moved=false;for(let k=0;k<pa.
 YG.forEach(([g])=>{if(rakeG(g).userData.raked)g.computeVertexNormals();});
 YG.forEach(([g])=>smoothNormals(g));
 const halfWidthOf=(sx,sy)=>{const pts=hullShape(sx,sy).getPoints(200).filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};};
-function topStrip(sx,sy,y){const W=halfWidthOf(sx,sy),h=25*sx,pos=[],uv=[],idx=[],xs=[];for(let x=-h;x<h;x+=Math.abs(x)>h-2.2?.1:.4)xs.push(x);xs.push(h); /* finer at the ends, where the transom corner turns */
-  xs.forEach((x,i)=>{const w=x<=-h+1e-6?W(-h+1e-3):W(x),yy=y+SHEER(x)*Math.min(1,y/3.2);pos.push(x,yy,-w,x,yy,w);uv.push(x/4.8,-w/1.2,x/4.8,w/1.2);if(i)idx.push(2*i-2,2*i-1,2*i,2*i-1,2*i+1,2*i);});
+function topStrip(W,hA,hB,y){const pos=[],uv=[],idx=[],xs=[];for(let x=-hA;x<hB;x+=x<-hA+2.2||x>hB-2.2?.1:.4)xs.push(x);xs.push(hB); /* finer at the ends, where the transom corner turns */
+  xs.forEach((x,i)=>{const w=x<=-hA+1e-6?W(-hA+1e-3):W(x),yy=y+SHEER(x)*Math.min(1,y/3.2);pos.push(x,yy,-w,x,yy,w);uv.push(x/4.8,-w/1.2,x/4.8,w/1.2);if(i)idx.push(2*i-2,2*i-1,2*i,2*i-1,2*i+1,2*i);});
   const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T3.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
   const n=g.attributes.normal;for(let k=0;k<n.count;k++)if(n.getY(k)<.5)n.setXYZ(k,0,1,0);return g;}
-const DECK_TOP=topStrip(.95,.87,3.38);DECK_TOP.userData.keep=true;
+const DECK_HB=BOW_TIP*DECK_FWD,DECK_TOP=topStrip(DECK_W,DECK_HA,DECK_HB,3.38);DECK_TOP.userData.keep=true;
 /* The gunwale is only the rim between the deck edge and the hull side; a full-width cap 8 cm under the teak fought it for depth */
-function rimStrip(y,Wo=halfWidthOf(1,1),Wi=halfWidthOf(.95,.87),h=25,hi=23.75){const pos=[],idx=[];let xs=[];for(let x=-h;x<h;x+=Math.abs(x)>h-2.2?.1:.4)xs.push(x);xs.push(h);
-  xs=[...new Set([...xs,-hi-1e-3,-hi,hi,hi+1e-3].filter(x=>x>=-h&&x<=h))].sort((p,q)=>p-q); /* step exactly where the deck ends, so the rim never slides under it */
+function rimStrip(y,Wo=halfWidthOf(1,1),Wi=DECK_W,h=25,hiA=DECK_HA,hiB=DECK_HB){const pos=[],idx=[];let xs=[];for(let x=-h;x<h;x+=Math.abs(x)>h-2.2?.1:.4)xs.push(x);xs.push(h);
+  xs=[...new Set([...xs,-hiA-1e-3,-hiA,hiB,hiB+1e-3].filter(x=>x>=-h&&x<=h))].sort((p,q)=>p-q); /* step exactly where the deck ends, so the rim never slides under it */
   xs.forEach((x,i)=>{const o=x<=-h+1e-6?Wo(-h+1e-3):Wo(x),w=Math.max(0,Math.min(o,Wi(x))),yy=y+SHEER(x)*Math.min(1,y/3.2);
     pos.push(x,yy,-o,x,yy,-w,x,yy,w,x,yy,o);if(i){const a=4*(i-1),b=4*i;idx.push(a,a+1,b,a+1,b+1,b, a+2,a+3,b+2,a+3,b+3,b+2);}});
   const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
@@ -1012,7 +1016,7 @@ function makeLS(){
   const band=dropTopCap(dropTopCap(slabG(hullD(1.004,1.012),3.36,2.62),3.36),2.62,true),pa=band.attributes.position; /* open ring: its caps poked through the teak and zig-zagged along the hull side */
   for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k);pa.setY(k,y+SHEER(x));}rakeG(band);band.computeVertexNormals();smoothNormals(band);
   g.add(new T3.Mesh(band,wh));
-  {const Wh=halfWidthOf(1,1);g.add(new T3.Mesh(rakeG(rimStrip(3.36,halfWidthOf(1.004,1.012),x=>Wh(x)-.01,25.1,25)),wh));} /* thin cap over the gap between band and hull */
+  {const Wh=halfWidthOf(1,1);g.add(new T3.Mesh(rakeG(rimStrip(3.36,halfWidthOf(1.004,1.012),x=>Wh(x)-.01,25.1,25,BOW_TIP)),wh));} /* thin cap over the gap between band and hull */
   const dk=M('#22303a',.45);
   const mast=new T3.Mesh(new T3.BoxGeometry(1.1,3.4,.7).translate(-1.6,12.3,0),dk);mast.rotation.z=.12;
   g.add(mast);return g;
@@ -1023,7 +1027,7 @@ function portholeGeo(L){const key=Math.round(L);if(portholeCache.has(key))return
   const k=50/L,step=2.4*k,list=[];for(let x=-12;x<=12.01;x+=step)for(const sd of [-1,1])list.push(new T3.CylinderGeometry(.5,.5,.06,10).rotateX(Math.PI/2).scale(.38*k*1.3,.3*k*1.3,1).translate(x,1.75,sd*(HULL_SIDE(x)+.015)));
   const g=mergeGeometries(list);portholeCache.set(key,g);sharedGeometries.add(g);return g;}
 function makeYacht(k,L=50){
-  const g=new T3.Group(),mats={hull:Object.assign(M(k.hull,.45),{side:T3.DoubleSide}),rim:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide,map:teakTex}),deckEdge:Object.assign(M(k.deck,.86),{side:T3.DoubleSide}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
+  const g=new T3.Group(),mats={hull:Object.assign(M(k.hull,.45),{side:T3.DoubleSide}),rim:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide,map:teakTex}),deckEdge:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
   for(const [geo,key] of YG_DRAW)g.add(new T3.Mesh(geo,mats[key]));
   g.add(new T3.Mesh(portholeGeo(L),mats.pocket));
   const rd=new T3.Mesh(RADAR_G,mats.s2);rd.position.set(...formPoint(2.6,11.27,0));rd.rotation.y=Math.random()*6;g.add(rd);g.userData.radar=rd;
@@ -1236,14 +1240,15 @@ const _t=new T3.Vector3(),_n=new T3.Vector3(),_b=new T3.Vector3(),_up=new T3.Vec
 // fill a rope mesh along the quadratic curve a -> c -> b (c is the control point)
 function setTube(m,a,c,b,rad,N,R){N=N||14;R=R||5;let g=m.geometry;
   if(!g.userData.rope||g.userData.rope.N!==N||g.userData.rope.R!==R){g.dispose();g=m.geometry=ropeGeo(N,R,m.userData.colors);}
-  const pos=g.attributes.position.array;
+  tubeFill(g.attributes.position.array,0,a,c,b,rad,N,R);g.attributes.position.needsUpdate=true;return g;}
+/* write one rope (N segments, R sides) along the curve a -> c -> b into pos, starting at vertex o0 */
+function tubeFill(pos,o0,a,c,b,rad,N,R){
   for(let i=0;i<=N;i++){const t=i/N,u=1-t;
     _q.set(u*u*a.x+2*u*t*c.x+t*t*b.x,u*u*a.y+2*u*t*c.y+t*t*b.y,u*u*a.z+2*u*t*c.z+t*t*b.z);
     _t.set(2*u*(c.x-a.x)+2*t*(b.x-c.x),2*u*(c.y-a.y)+2*t*(b.y-c.y),2*u*(c.z-a.z)+2*t*(b.z-c.z)).normalize();
     _n.crossVectors(_t,_up);if(_n.lengthSq()<1e-6)_n.set(1,0,0);_n.normalize();_b.crossVectors(_t,_n);
-    for(let j=0;j<R;j++){const an=j/R*TAU,ca=Math.cos(an)*rad,sa=Math.sin(an)*rad,o=(i*R+j)*3;
-      pos[o]=_q.x+_n.x*ca+_b.x*sa;pos[o+1]=_q.y+_n.y*ca+_b.y*sa;pos[o+2]=_q.z+_n.z*ca+_b.z*sa;}}
-  g.attributes.position.needsUpdate=true;return g;}
+    for(let j=0;j<R;j++){const an=j/R*TAU,ca=Math.cos(an)*rad,sa=Math.sin(an)*rad,o=(o0+i*R+j)*3;
+      pos[o]=_q.x+_n.x*ca+_b.x*sa;pos[o+1]=_q.y+_n.y*ca+_b.y*sa;pos[o+2]=_q.z+_n.z*ca+_b.z*sa;}}}
 // wash: flat soft quads riding the surface
 const foamTex=new T3.CanvasTexture(sprite((g,n)=>{const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.5,'rgba(255,255,255,.45)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,n,n);}));
 // one atlas, three looks: soft cloud (sediment), foam lace, spiral eddy
@@ -1426,13 +1431,15 @@ function buildQuayDetail(rand){
   if(ribbon.length){const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(ribbon,3));g.setAttribute('aAlong',new T3.Float32BufferAttribute(along,1));g.setAttribute('uv',new T3.Float32BufferAttribute(uvs,2));g.setIndex(idx);
     const lap=new T3.Mesh(g,lapMat);lap.frustumCulled=false;lap.renderOrder=2;lvG.add(lap);}
 }
+/* the neighbours' lines are real rope: each has a little slack at rest, so as the boat surges on the swell it sags and
+   comes taut again, just like our own lines */
+const ML_N=12,ML_R=5;
 function updateMooringLines(){
-  if(!mooringLines)return;const arr=mooringLines.geometry.attributes.position.array;let o3=0;
-  for(const o of obstacles){if(!o.lines)continue;o.mesh.updateMatrixWorld();
-    for(const [lx,lz,b] of o.lines){v3a.set(lx,3.1+SHEER(lx),lz).applyMatrix4(o.mesh.matrixWorld);const top=(b.top||1.6)+.55;
-      v3c.set((v3a.x+b.x)/2,Math.min(v3a.y,top)-.9,(v3a.z+b.y)/2);
-      arr[o3++]=v3a.x;arr[o3++]=v3a.y;arr[o3++]=v3a.z;arr[o3++]=v3c.x;arr[o3++]=v3c.y;arr[o3++]=v3c.z;
-      arr[o3++]=v3c.x;arr[o3++]=v3c.y;arr[o3++]=v3c.z;arr[o3++]=b.x;arr[o3++]=top;arr[o3++]=b.y;}}
+  if(!mooringLines)return;const pos=mooringLines.geometry.attributes.position.array;let k=0;
+  for(const o of obstacles){if(!o.lines)continue;o.mesh.updateMatrixWorld();const sc=o.l/50;
+    for(const l of o.lines){const [lx,lz,b]=l,y=3.1+SHEER(lx);v3a.set(rakeX(lx,y),y,lz).applyMatrix4(o.mesh.matrixWorld);v3b.set(b.x,(b.top||1.6)+.55,b.y);
+      const d=v3a.distanceTo(v3b);if(!l.L0)l.L0=d*1.03;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(.2,v3c.y-Math.min(3,Math.sqrt(Math.max(0,l.L0-d)*d)*.35));
+      tubeFill(pos,k*(ML_N+1)*ML_R,v3a,v3c,v3b,.06*Math.max(.8,sc),ML_N,ML_R);k++;}}
   mooringLines.geometry.attributes.position.needsUpdate=true;
 }
 function build3D(){
@@ -1447,7 +1454,7 @@ function build3D(){
         if(sd){
           /* bow and stern lines to the nearest bollards ahead of the bow and astern of the stern */
           const pick=(lx)=>{const tx=o.x+c*lx*o.l/50*1.35,ty=o.y+sn*lx*o.l/50*1.35;let best=null,bd=28;for(const q of bollards){const d=Math.hypot(q.x-tx,q.y-ty);if(d<bd){bd=d;best=q;}}return best;};
-          o.lines=[[21,1.9*sd,pick(21)],[-24,3.9*sd,pick(-24)]].filter(l=>l[2]);}}
+          o.lines=[[21,1.9*sd,pick(21)],[-24,3.9*sd,pick(-24)],[9,4.1*sd,pick(-3/1.35)],[-11,4.2*sd,pick(2/1.35)]].filter(l=>l[2]);}} /* bow and stern lines, plus a forward and an aft spring crossing amidships */
       continue;}
     if(o.kind==='isle'){ // sand shelving into the water, a grassy top
       const sg=new T3.CylinderGeometry(o.ir*.86,o.ir*1.12,3.4,32),gg=new T3.CylinderGeometry(o.ir*.55,o.ir*.7,.5,32);
@@ -1504,8 +1511,9 @@ function build3D(){
   buildQuayDetail(rand);
   buildHarbourExtras(rand,blocks,parks);
   {const n=obstacles.reduce((k,o)=>k+(o.lines?o.lines.length:0),0);mooringLines=null;
-   if(n){const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(new Float32Array(n*2*3*3),3).setUsage(T3.DynamicDrawUsage));
-     mooringLines=new T3.LineSegments(g,new T3.LineBasicMaterial({color:0xd8d0bc}));mooringLines.frustumCulled=false;lvG.add(mooringLines);}}
+   if(n){const g=new T3.BufferGeometry(),per=(ML_N+1)*ML_R,idx=[];g.setAttribute('position',new T3.Float32BufferAttribute(new Float32Array(n*per*3),3).setUsage(T3.DynamicDrawUsage));
+     for(let r=0;r<n;r++)for(let i=0;i<ML_N;i++)for(let j=0;j<ML_R;j++){const a=r*per+i*ML_R+j,b=r*per+i*ML_R+(j+1)%ML_R,c=a+ML_R,d=b+ML_R;idx.push(a,c,b,b,c,d);}g.setIndex(idx);
+     mooringLines=new T3.Mesh(g,new T3.MeshBasicMaterial({color:col(0xe9e0c6)}));mooringLines.frustumCulled=false;lvG.add(mooringLines);}}
   if(bollards.length){const bm=new T3.InstancedMesh(new T3.CylinderGeometry(.24,.3,.7,8),M('#22282d',.5),bollards.length),m=new T3.Matrix4();
     bollards.forEach((q,i)=>{q.top=q.h<.5?1.2:1.6;m.makeTranslation(q.x,q.top+.35,q.y);bm.setMatrixAt(i,m);});lvG.add(bm);}
   shC.x=slip.x;shC.y=slip.y;buildSlipMarker();
