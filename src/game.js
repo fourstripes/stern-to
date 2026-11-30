@@ -523,7 +523,7 @@ function step(dt){
     const n=S.rpm[i],a=Math.abs(n);if(a<.02)continue;
     const py=(i?1:-1)*3.2,px=n>0?-25.5:-21,dir=-sgn(n);
     const pod=1-.75*S.foil; /* flying, the propellers run deep and throw little foam */
-    for(let j=cnt((a*150*dt+2*dt)*Math.min(1,.4+SL*.6)*pod*(1-.6*clamp((S.u-1)/3,0,1)));j--;)emit(1,px+rnd(-1.5,1),py+rnd(-1.6,1.6),dir*(2+7*a)*rnd(.4,1.2),rnd(-1,1)*(1+2.4*a)+(n>0?S.rud/35*(1.5+5*a):0),rnd(.55,1)+a*.6,rnd(1.6,4),.5);
+    for(let j=cnt((a*150*dt+2*dt)*Math.min(1,.4+SL*.6)*pod*(1-.3*clamp((S.u-1)/3,0,1)));j--;)emit(1,px+rnd(-1.5,1),py+rnd(-1.6,1.6),dir*(2+7*a)*rnd(.4,1.2),rnd(-1,1)*(1+2.4*a)+(n>0?S.rud/35*(1.5+5*a):0),rnd(.55,1)+a*.6,rnd(1.6,4),.5);
     for(let j=cnt((a*26*dt+dt)*pod);j--;)emit(0,px,py+rnd(-1.4,1.4),dir*(1.5+5*a)*rnd(.6,1.1),rnd(-1,1)+(n>0?S.rud/35*(1+3.5*a):0),1.5+a*1.5,rnd(6,10),.7);
     if(Math.random()<a*16*dt*pod)emit(4,px,py+rnd(-1.5,1.5),dir*(1.2+4*a)*rnd(.6,1.1),rnd(-.6,.6),1.3+a*1.3,rnd(4,7.5),.6,(i?1:-1)*dir*rnd(.7,1.7));
     if(Math.random()<a*24*dt*pod)emit(5,px,py+rnd(-1.6,1.6),dir*(1.5+5*a)*rnd(.5,1.1),rnd(-.8,.8),1.2+a*1.2,rnd(3,6),.6);
@@ -551,13 +551,14 @@ function step(dt){
       for(let j=cnt(k*75*dt);j--;)emit(1,-21.7+rnd(-.6,.4),rnd(-.5,.5),-u*.2,rnd(-.6,.6),rnd(1.2,1.9),rnd(2.6,4.4),.38);} /* the rear strut throws a long white sheet */
     if(shipId==='tender'&&u>5){const k=clamp((u-5)/8,0,1)*(1-S.foil);for(let j=cnt(k*55*dt);j--;)emit(1,-26+rnd(-1,1),rnd(-3.6,3.6),-u*.12,rnd(-.7,.7),rnd(2,3.2),rnd(2.5,4.5),.45);}
   }
-  /* Under way, tuned against aerial photos of a big yacht at about 8 kn and growing with speed: a narrow ribbon of white
-     water along each side and a short churn behind the transom. The long wake and the Kelvin lines are ribbons (updateTrail). */
+  /* Under way, tuned against aerial photos of a big yacht at about 8 kn and growing with speed: white water pushed off the
+     sides and bow shoulders and a churn behind the transom. The long wake and the Kelvin lines are ribbons (updateTrail). */
   if(sp>1.1){const k=Math.min(1,(sp-1.1)/3),big=clamp(sp*KN/8,.4,2.2);
     for(let sd2=-1;sd2<=1;sd2+=2){
-      for(let j=cnt(k*26*dt);j--;)emit(1,rnd(-22,18),sd2*4.75,-u*.25,sd2*(.12+sp*.04)*rnd(.6,1.2),rnd(.38,.55),rnd(1.3,2.2),.12);
+      for(let j=cnt(k*34*dt);j--;)emit(1,rnd(-22,19),sd2*4.8,-u*.2,sd2*(.3+sp*.17)*rnd(.7,1.2),rnd(.55,.95),rnd(2,3.8),.32); /* white water pushed off the side */
+      for(let j=cnt(k*15*dt);j--;)emit(1,22+rnd(-3,1),sd2*rnd(1.5,3.5),-u*.1,sd2*(.7+sp*.32)*rnd(.7,1.2),rnd(.7,1.15),rnd(2,3.8),.4); /* and off the bow shoulder */
     }
-    if(u>1.1)for(let j=cnt(k*26*dt);j--;)emit(1,-25.3+rnd(-1,0),rnd(-3.4,3.4),-u*.24,rnd(-.3,.3),rnd(.9,1.3),rnd(5,8)*(.7+.3*big),.15);}
+    if(u>1.1)for(let j=cnt(k*36*dt);j--;)emit(1,-25.4+rnd(-1,0),rnd(-3.8,3.8),-u*.26,rnd(-.45,.45),rnd(1,1.45),rnd(5,9)*(.7+.3*big),.45);}
   if(Math.abs(v)>.2){const sd2=sgn(v);
     for(let j=cnt(Math.abs(v)*6*dt);j--;)emit(1,rnd(-24,21),sd2*4.75,0,sd2*rnd(.1,.4),.38,rnd(.6,1.2),.18);
   }
