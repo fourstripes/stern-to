@@ -36,7 +36,7 @@ function failed(error) {
 retry.addEventListener('click', () => location.reload());
 
 try {
-  const { startGame } = await import('./game.js?v=20261130-extras');
+  const { startGame } = await import('./game.js?v=20261130-polish');
   startGame({
     onReady: ready,
     onError: failed,

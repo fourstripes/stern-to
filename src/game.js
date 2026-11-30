@@ -895,9 +895,21 @@ const FORM={bow:1.45,aft:.7,taper:.22,taperAft:.1,rake:.22,lvl:1};
 const ssm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 const formPoint=(x,y,z)=>{const f=ssm(-1,14.5,x),b=ssm(-1,-17.5,x),h=Math.max(0,y-3);
   return [x-FORM.rake*h*f+FORM.rake*.35*h*b,y+FORM.lvl*SHEER(x),z*(1-FORM.taper*Math.pow(f,1.6)-FORM.taperAft*b*b)];};
-const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140));
+const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140).slice(0,-1)); /* the last spaced point repeats the first */
+/* the hull outline as many short segments, so its walls follow the sheer and taper smoothly instead of cutting straight across */
+const hullD=(sx,sy)=>new T3.Shape(hullShape(sx,sy).getSpacedPoints(280).slice(0,-1));
+/* smooth shading across a curved wall, keeping hard edges (where faces meet at more than ~60 degrees) crisp */
+function smoothNormals(g,cosT=.5){
+  if(g.index)return;if(!g.attributes.normal)g.computeVertexNormals();const p=g.attributes.position,N=g.attributes.normal,groups=new Map();
+  for(let i=0;i<p.count;i++){const k=Math.round(p.getX(i)*400)+','+Math.round(p.getY(i)*400)+','+Math.round(p.getZ(i)*400);let a=groups.get(k);if(!a)groups.set(k,a=[]);a.push(i);}
+  const out=new Float32Array(p.count*3);
+  for(const idx of groups.values())for(const i of idx){const ax=N.getX(i),ay=N.getY(i),az=N.getZ(i),bad=ax*ax+ay*ay+az*az<.25;let sx=0,sy=0,sz=0;
+    for(const j of idx){const bx=N.getX(j),by=N.getY(j),bz=N.getZ(j);if(bad||ax*bx+ay*by+az*bz>cosT){sx+=bx;sy+=by;sz+=bz;}}
+    const l=Math.hypot(sx,sy,sz)||1;out[i*3]=sx/l;out[i*3+1]=sy/l;out[i*3+2]=sz/l;}
+  g.setAttribute('normal',new T3.Float32BufferAttribute(out,3));
+}
 const YG=[
- [slabG(hullShape(1,1),3.3,-1.6,6),'hull'],[slabG(hullShape(1.003,1.012),.32,-.3),'trim'],[slabG(hullShape(.95,.87),3.38,3.2),'deck'],
+ [slabG(hullD(1,1),3.3,-1.6,16),'hull'],[slabG(hullD(1.003,1.012),.32,-.3,2),'trim'],[slabG(hullD(.95,.87),3.38,3.2),'deckEdge'],
  [slabG(rrD(-15.5,-3.4,29,6.8,2.3),5.9,3.0),'s1'],[slabG(rrD(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2),'glass'],[slabG(rrD(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
  [slabG(rrD(-11.5,-2.75,20,5.5,2.1),8.5,6.05),'s2'],[slabG(rrD(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9),'glass'],[slabG(rrD(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
  [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[slabG(rrD(-7,-2.4,12.5,4.8,2),10.6,10.45),'s2'],
@@ -935,6 +947,7 @@ function mergeGeometries(list){
   for(const g of parts){pos.set(g.attributes.position.array,o*3);if(!g.attributes.normal)g.computeVertexNormals();nor.set(g.attributes.normal.array,o*3);o+=g.attributes.position.count;}
   const m=new T3.BufferGeometry();m.setAttribute('position',new T3.Float32BufferAttribute(pos,3));m.setAttribute('normal',new T3.Float32BufferAttribute(nor,3));m.computeBoundingSphere();return m;
 }
+YG.forEach(([g])=>smoothNormals(g));
 const halfWidthOf=(sx,sy)=>{const pts=hullShape(sx,sy).getPoints(200).filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};};
 function topStrip(sx,sy,y){const W=halfWidthOf(sx,sy),h=25*sx,pos=[],uv=[],idx=[],xs=[];for(let x=-h;x<h;x+=.4)xs.push(x);xs.push(h);
   xs.forEach((x,i)=>{const w=x<=-h+1e-6?W(-h+1e-3):W(x),yy=y+SHEER(x)*Math.min(1,y/3.2);pos.push(x,yy,-w,x,yy,w);uv.push(x/4.8,-w/1.2,x/4.8,w/1.2);if(i)idx.push(2*i-2,2*i,2*i-1,2*i-1,2*i,2*i+1);});
@@ -968,8 +981,8 @@ const sheerAt=xm=>shipId==='tender'?0:SHEER(xm/SL)*SL;
 const LS_LOOK={hull:'#2a3640',side:'#1d262d',trim:'#e9edef',deck:'#c8a878',s1:'#f3f5f6',s2:'#f8f9fa',s3:'#eef1f3',wall:'#c3ccd2'};
 function makeLS(){
   const g=makeYacht(LS_LOOK,LEN),wh=Object.assign(M('#eef1f3',.35),{side:T3.DoubleSide});
-  const band=slabG(hullShape(1.004,1.012),3.36,2.62),pa=band.attributes.position;
-  for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k);pa.setY(k,y+SHEER(x));}pa.needsUpdate=true;band.computeVertexNormals();
+  const band=slabG(hullD(1.004,1.012),3.36,2.62),pa=band.attributes.position;
+  for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k);pa.setY(k,y+SHEER(x));}pa.needsUpdate=true;band.computeVertexNormals();smoothNormals(band);
   g.add(new T3.Mesh(band,wh));
   const dk=M('#22303a',.45);
   const mast=new T3.Mesh(new T3.BoxGeometry(1.1,3.4,.7).translate(-1.6,12.3,0),dk);mast.rotation.z=.12;
@@ -981,7 +994,7 @@ function portholeGeo(L){const key=Math.round(L);if(portholeCache.has(key))return
   const k=50/L,step=2.4*k,list=[];for(let x=-12;x<=12.01;x+=step)for(const sd of [-1,1])list.push(new T3.CylinderGeometry(.5,.5,.06,10).rotateX(Math.PI/2).scale(.38*k*1.3,.3*k*1.3,1).translate(x,1.75,sd*(HULL_SIDE(x)+.015)));
   const g=mergeGeometries(list);portholeCache.set(key,g);sharedGeometries.add(g);return g;}
 function makeYacht(k,L=50){
-  const g=new T3.Group(),mats={hull:Object.assign(M(k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide,map:teakTex}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
+  const g=new T3.Group(),mats={hull:Object.assign(M(k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide,map:teakTex}),deckEdge:Object.assign(M(k.deck,.86),{side:T3.DoubleSide}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
   for(const [geo,key] of YG_DRAW)g.add(new T3.Mesh(geo,mats[key]));
   g.add(new T3.Mesh(portholeGeo(L),mats.pocket));
   const rd=new T3.Mesh(RADAR_G,mats.s2);rd.position.set(...formPoint(2.6,11.27,0));rd.rotation.y=Math.random()*6;g.add(rd);g.userData.radar=rd;
@@ -997,7 +1010,7 @@ function makeFigure(shirt){
 function makeTender(){
   /* a sleek foiling day boat: long low hull, thin dark sheer line, tan deck and a dark glass canopy */
   const g=new T3.Group(),sx=12/50,sy=3.6/9.4,add=(geo,m)=>g.add(new T3.Mesh(geo,m));
-  {const hg=slabG(hullShape(sx,sy),1.1,-.45,4);vBottom(hg,.45,.38);add(hg,M('#dddfda',.32));}
+  {const hg=slabG(hullD(sx,sy),1.1,-.45,6);vBottom(hg,.45,.38);hg.computeVertexNormals();smoothNormals(hg);add(hg,M('#dddfda',.32));}
   add(slabG(hullShape(sx*1.004,sy*1.02),-.08,-.46),M('#b4b8b3',.4));
   add(slabG(hullShape(sx*1.004,sy*1.015),.9,.85),M('#161b1f',.4));
   add(slabG(hullShape(sx*.93,sy*.84),1.14,1),M('#c9a77a',.85));
@@ -1297,7 +1310,7 @@ buildingMat.onBeforeCompile=sh=>{sh.uniforms.uNight=U.uNight;
      winMask=vert*step(.24,f.x)*step(f.x,.76)*step(.34,f.y)*step(f.y,.78)*step(.5,winCell.y);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.07,.09,.11),winMask*.85);
      diffuseColor.rgb*=mix(1.,.82,vert*step(fract(w.y/3.2),.05));}`).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-    totalEmissiveRadiance+=vec3(1.,.6,.28)*winMask*step(.62,fract(sin(dot(winCell+floor(vWP.xz*.013),vec2(12.9898,78.233)))*43758.5))*uNight*.42;`);};
+    totalEmissiveRadiance+=vec3(1.,.6,.28)*winMask*step(.78,fract(sin(dot(winCell+floor(vWP.xz*.013),vec2(12.9898,78.233)))*43758.5))*uNight*.24;`);};
 /* the island's hill: a low, uneven mound of scrub and grass with bare rock showing near the top, set back from the beach */
 function makeIsleHill(o){
   const R=o.ir*.74,H=Math.min(11,o.ir*.3),cx=o.ix+o.ir*.2,cz=o.iy+o.ir*.1,RINGS=12,SEG=44,pos=[],colA=[],idx=[];
@@ -1317,20 +1330,23 @@ const glowIM=new T3.InstancedMesh(new T3.PlaneGeometry(1,1),new T3.MeshBasicMate
 glowIM.instanceColor=new T3.InstancedBufferAttribute(new Float32Array(160*3).fill(1),3);glowIM.frustumCulled=false;glowIM.count=0;scene3.add(glowIM);
 const _gm2=new T3.Matrix4(),_gp2=new T3.Vector3(),_gs2=new T3.Vector3(),_gc2=new T3.Color();
 function updateGlows(){
-  const n=U.uNight.value;glowIM.visible=n>.05&&glowSpots.length>0;if(!glowIM.visible)return;glowIM.material.opacity=Math.min(1,n*1.2);
+  const n=U.uNight.value;glowIM.visible=n>.05&&glowSpots.length>0;if(!glowIM.visible)return;glowIM.material.opacity=Math.min(.8,n*.85);
   let k=0;for(const g of glowSpots){if(k>=160)break;let on=1;
     if(g.flash==='red')on=(T%4)<.5?1:0;else if(g.flash==='green')on=((T+2)%4)<.5?1:0;else if(g.flash==='q3'){const t=T%10;on=(t<.25||(t>.5&&t<.75)||(t>1&&t<1.25))?1:0;}
     if(!on)continue;const q=g.q;if(q&&q.m)_gp2.set(q.m.position.x,q.m.position.y+q.lampY,q.m.position.z);else _gp2.set(g.x,g.y,g.z);
     _gs2.setScalar(g.size);_gm2.compose(_gp2,camera.quaternion,_gs2);glowIM.setMatrixAt(k,_gm2);glowIM.setColorAt(k,_gc2.setHex(g.color));k++;}
   glowIM.count=k;glowIM.instanceMatrix.needsUpdate=true;glowIM.instanceColor.needsUpdate=true;
 }
-function buildHarbourExtras(rand,blocks){
+function buildHarbourExtras(rand,blocks,parks){
+  /* a few trees scattered through the town's open plots */
+  {const c=parks.slice();for(let i=c.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[c[i],c[j]]=[c[j],c[i]];}
+   for(const [x,y] of c.slice(0,14))treeSpots.push([x+(rand()-.5)*8,1.6,y+(rand()-.5)*8,rand()]);}
   const isle=obstacles.find(o=>o.kind==='isle');U.uIsle.value.set(isle&&EX.shallows?isle.ix:0,isle?isle.iy:0,isle&&EX.shallows?isle.ir:0);
   /* quay lamp posts */
   if(EX.lamps&&lampSpots.length){const post=new T3.InstancedMesh(new T3.CylinderGeometry(.07,.1,4.6,6).translate(0,2.3,0),M('#3a4248',.5),lampSpots.length),head=new T3.InstancedMesh(new T3.BoxGeometry(.5,.22,.5).translate(0,4.7,0),M('#2b3136',.4,'#000000'),lampSpots.length),m=new T3.Matrix4();
-    lampSpots.forEach((q,i)=>{m.makeTranslation(q[0],q[1],q[2]);post.setMatrixAt(i,m);head.setMatrixAt(i,m);glowSpots.push({x:q[0],y:q[1]+4.5,z:q[2],size:3.4,color:0xffcf8a});});lvG.add(post,head);}
+    lampSpots.forEach((q,i)=>{m.makeTranslation(q[0],q[1],q[2]);post.setMatrixAt(i,m);head.setMatrixAt(i,m);glowSpots.push({x:q[0],y:q[1]+4.5,z:q[2],size:1.5,color:0xd9b27a});});lvG.add(post,head);}
   /* buoy lights flash at night */
-  if(EX.buoyFlash)for(const q of buoys)if(q.lampY)glowSpots.push({q,size:q.t==='east'?2.4:2.8,color:q.t==='red'?0xff3b2e:q.t==='green'?0x38ff78:0xffffff,flash:q.t==='red'?'red':q.t==='green'?'green':'q3'});
+  if(EX.buoyFlash)for(const q of buoys)if(q.lampY)glowSpots.push({q,size:q.t==='east'?1.7:2,color:q.t==='red'?0xff3b2e:q.t==='green'?0x38ff78:0xffffff,flash:q.t==='red'?'red':q.t==='green'?'green':'q3'});
   /* trees along the promenade */
   if(EX.trees&&treeSpots.length){const canopy=new T3.InstancedMesh(new T3.SphereGeometry(1,8,6),new T3.MeshStandardMaterial({roughness:.95}),treeSpots.length),trunk=new T3.InstancedMesh(new T3.CylinderGeometry(.14,.2,2.2,6).translate(0,1.1,0),M('#5a4632',.9),treeSpots.length),m=new T3.Matrix4(),r=new T3.Matrix4(),cc=new T3.Color();
     treeSpots.forEach((q,i)=>{const s=.8+.5*q[3];m.makeTranslation(q[0],q[1],q[2]);trunk.setMatrixAt(i,m);m.makeScale(1.9*s,2.3*s,1.9*s);m.setPosition(q[0],q[1]+2.2+2*s,q[2]);canopy.setMatrixAt(i,m);canopy.setColorAt(i,cc.setRGB(.2+.08*q[3],.33+.08*q[3],.16));});lvG.add(trunk,canopy);}
@@ -1354,8 +1370,7 @@ function buildQuayDetail(rand){
         box.push([mx+nx*.04,.12,my+ny*.04,len,.85,.1,ang,.17,.19,.15]);               /* weed line */
         {const base=ribbon.length/3;let k=0;for(let d=s0;d<=s1+.01;d+=3,k++){const t=Math.min(d,s1),x=a[0]+ux*t+nx*.05,y=a[1]+uy*t+ny*.05;
           ribbon.push(x,0,y,x+nx*1.4,0,y+ny*1.4);along.push(t,t);uvs.push(0,0,0,1);if(k)idx.push(base+2*k-2,base+2*k-1,base+2*k+1,base+2*k-2,base+2*k+1,base+2*k);}}
-        for(let d=s0+12;d<s1-6;d+=26)lampSpots.push([a[0]+ux*d-nx*4.2,top,a[1]+uy*d-ny*4.2]);
-        for(let d=s0+19;d<s1-8;d+=17)treeSpots.push([a[0]+ux*d-nx*14,top,a[1]+uy*d-ny*14,rand()]);
+        if(o.kind==='land')for(let d=s0+12;d<s1-6;d+=26){const lx=a[0]+ux*d-nx*4.2,ly=a[1]+uy*d-ny*4.2;if(inside([lx,ly],P)&&!lampSpots.some(q=>Math.hypot(q[0]-lx,q[2]-ly)<14))lampSpots.push([lx,top,ly]);}
         for(let d=s0+3;d<s1-1;d+=6.5)box.push([a[0]+ux*d+nx*.14,top-.85,a[1]+uy*d+ny*.14,.32,1.5,.26,ang,.16,.13,.1]); /* timber fenders */
         run=null;};
       for(let d=0;d<L;d+=4){const x=a[0]+ux*(d+2)+nx*2,y=a[1]+uy*(d+2)+ny*2;
@@ -1380,7 +1395,7 @@ function build3D(){
   if(lvG)disposeTransientGroup(lvG);
   lvG=new T3.Group();scene3.add(lvG);
   let seed=7+lvI*13;const rand=()=>(seed=(seed*16807)%2147483647)/2147483647;
-  const blocks=[];
+  const blocks=[],parks=[]; /* empty town plots become small parks */
   for(const o of obstacles){
     if(o.kind==='boat'){const moored=!o.tr;o.mesh=makeYacht(o.look,o.l);o.mesh.scale.set(o.l/50,o.l/50,o.b/9.4);o.mesh.rotation.order='YZX';lvG.add(o.mesh);
       if(moored){const c=Math.cos(o.psi),sn=Math.sin(o.psi),side=sd=>{const off=o.b/2+3,x=o.x-sn*sd*off,y=o.y+c*sd*off;return obstacles.some(q=>q.kind!=='boat'&&q.kind!=='isle'&&inside([x,y],q.p));};
@@ -1394,10 +1409,21 @@ function build3D(){
       const sg=new T3.CylinderGeometry(o.ir*.86,o.ir*1.12,3.4,32),gg=new T3.CylinderGeometry(o.ir*.55,o.ir*.7,.5,32);
       const sand=new T3.Mesh(sg,M('#d9c79c',.95));sand.position.set(o.ix,-.1,o.iy);lvG.add(sand);gg.dispose();
       lvG.add(makeIsleHill(o));continue;}
-    const land=o.kind==='land',g=slabG(polyShape(o.p),land?1.6:1.2,land?-4:-.4);
+    /* where another quay's corner lies on this one's edge, add it as a vertex so the two surfaces meet without hairline cracks */
+    const P=[];for(let i=0;i<o.p.length;i++){const a=o.p[i],b=o.p[(i+1)%o.p.length],ex=b[0]-a[0],ey=b[1]-a[1],L2=ex*ex+ey*ey;P.push(a);
+      const on=[];for(const q of obstacles){if(q===o||(q.kind!=='land'&&q.kind!=='pier'))continue;for(const v of q.p){const t=((v[0]-a[0])*ex+(v[1]-a[1])*ey)/L2;
+        if(t>1e-4&&t<1-1e-4&&Math.abs((v[0]-a[0])*ey-(v[1]-a[1])*ex)/Math.sqrt(L2)<1e-3)on.push([t,v]);}}
+      on.sort((x,y)=>x[0]-y[0]).forEach(([,v])=>{const l=P[P.length-1];if(Math.hypot(l[0]-v[0],l[1]-v[1])>1e-3)P.push(v);});}
+    const land=o.kind==='land';let g=slabG(polyShape(P),land?1.6:1.2,land?-4:-.4);
+    /* drop the walls where this quay butts against another: hidden anyway, they flicker along the seam */
+    {const seams=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+       if(obstacles.some(q=>q!==o&&(q.kind==='land'||q.kind==='pier')&&inside(m,q.p)))seams.push([a,b]);}
+     if(seams.length){const pa=g.attributes.position,onSeam=(x,z)=>seams.some(([a,b])=>{const ex=b[0]-a[0],ez=b[1]-a[1],L=Math.hypot(ex,ez),t=((x-a[0])*ex+(z-a[1])*ez)/(L*L);return t>-1e-3&&t<1+1e-3&&Math.abs((x-a[0])*ez-(z-a[1])*ex)/L<1e-3;});
+       const keep=[];for(let t=0;t<pa.count;t+=3){let n=0;for(let k=0;k<3;k++)if(onSeam(pa.getX(t+k),pa.getZ(t+k)))n++;if(n<3)keep.push(t);}
+       if(keep.length*3<pa.count){const ng=new T3.BufferGeometry();for(const name of Object.keys(g.attributes)){const at=g.attributes[name],sz=at.itemSize,arr=new Float32Array(keep.length*3*sz);keep.forEach((t,i)=>arr.set(at.array.subarray(t*sz,(t+3)*sz),i*3*sz));ng.setAttribute(name,new T3.Float32BufferAttribute(arr,sz));}g.dispose();g=ng;}}}
     lvG.add(new T3.Mesh(g,land?M('#b3ad9c',.95):M('#8f7550',.9)));
     if(land){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const v of o.p){x0=Math.min(x0,v[0]);x1=Math.max(x1,v[0]);y0=Math.min(y0,v[1]);y1=Math.max(y1,v[1]);}
-      for(let x=x0+30;x<x1-30;x+=27)for(let y=y0+30;y<y1-30;y+=25)if(allSlips.some(q=>Math.hypot(x-q.x,y-q.y)<420)&&rand()<.62&&blocks.length<220)blocks.push([x,y,13+rand()*9,11+rand()*8,5+rand()*11,rand()]);}
+      for(let x=x0+30;x<x1-30;x+=27)for(let y=y0+30;y<y1-30;y+=25)if(allSlips.some(q=>Math.hypot(x-q.x,y-q.y)<420)){if(rand()<.62&&blocks.length<220)blocks.push([x,y,13+rand()*9,11+rand()*8,5+rand()*11,rand()]);else parks.push([x,y]);}}
   }
   pirate=null;
   for(const q of buoys){const g=new T3.Group(),red=q.t==='red',grn=q.t==='green';
@@ -1431,7 +1457,7 @@ function build3D(){
     const m=o.kind==='isle'?o.ir*.3:.6;U.uLand.value[n++].set(x0+m,y0+m,x1-m,y1-m);}U.uLandN.value=n;}
   lampSpots=[];treeSpots=[];glowSpots=[];
   buildQuayDetail(rand);
-  buildHarbourExtras(rand,blocks);
+  buildHarbourExtras(rand,blocks,parks);
   {const n=obstacles.reduce((k,o)=>k+(o.lines?o.lines.length:0),0);mooringLines=null;
    if(n){const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(new Float32Array(n*2*3*3),3).setUsage(T3.DynamicDrawUsage));
      mooringLines=new T3.LineSegments(g,new T3.LineBasicMaterial({color:0xd8d0bc}));mooringLines.frustumCulled=false;lvG.add(mooringLines);}}
@@ -1562,7 +1588,7 @@ const SUN0=SUN.clone(),MOON=new T3.Vector3(.42,.36,-.83).normalize(),FOG0=FOG.cl
 let nightEnv0=null;
 function applyNight(n){
   const e=n*n*(3-2*n);U.uNight.value=e;
-  {const gm=M('#0c1821',.12,'#1c2633');if(EX.boatWindows)gm.emissive.setRGB(.11+.5*e,.15+.32*e,.2+.08*e);else gm.emissive.set('#1c2633');}chainLinks.material.emissive.setScalar(.95*e);
+  {const gm=M('#0c1821',.12,'#1c2633');if(EX.boatWindows)gm.emissive.setRGB(.11+.3*e,.15+.2*e,.2+.05*e);else gm.emissive.set('#1c2633');}chainLinks.material.emissive.setScalar(.95*e);
   SUN.copy(SUN0).lerp(MOON,e).normalize();sunL.position.copy(SUN).multiplyScalar(100);
   sunL.intensity=(.85-.55*e)*LIGHT_SCALE;sunL.color.setRGB(1-.25*e,.94-.12*e,.86+.14*e);
   hemiL.intensity=(.62-.46*e)*LIGHT_SCALE;hemiL.color.setRGB(.72-.4*e,.77-.37*e,.79-.21*e);
