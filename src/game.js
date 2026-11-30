@@ -898,14 +898,19 @@ const formPoint=(x,y,z)=>{const f=ssm(-1,14.5,x),b=ssm(-1,-17.5,x),h=Math.max(0,
 const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140).slice(0,-1)); /* the last spaced point repeats the first */
 /* the hull outline as many short segments, so its walls follow the sheer and taper smoothly instead of cutting straight across */
 const hullD=(sx,sy)=>new T3.Shape(hullShape(sx,sy).getSpacedPoints(280).slice(0,-1));
-/* smooth shading across a curved wall, keeping hard edges (where faces meet at more than ~60 degrees) crisp */
+/* smooth shading across a curved wall, keeping hard edges (where faces meet at more than ~60 degrees) crisp. Hair-thin
+   slivers (a swept cap leaves them along its edges) have meaningless normals, so they never tilt a neighbour's shading. */
 function smoothNormals(g,cosT=.5){
-  if(g.index)return;if(!g.attributes.normal)g.computeVertexNormals();const p=g.attributes.position,N=g.attributes.normal,groups=new Map();
-  for(let i=0;i<p.count;i++){const k=Math.round(p.getX(i)*400)+','+Math.round(p.getY(i)*400)+','+Math.round(p.getZ(i)*400);let a=groups.get(k);if(!a)groups.set(k,a=[]);a.push(i);}
-  const out=new Float32Array(p.count*3);
-  for(const idx of groups.values())for(const i of idx){const ax=N.getX(i),ay=N.getY(i),az=N.getZ(i),bad=ax*ax+ay*ay+az*az<.25;let sx=0,sy=0,sz=0;
-    for(const j of idx){const bx=N.getX(j),by=N.getY(j),bz=N.getZ(j);if(bad||ax*bx+ay*by+az*bz>cosT){sx+=bx;sy+=by;sz+=bz;}}
-    const l=Math.hypot(sx,sy,sz)||1;out[i*3]=sx/l;out[i*3+1]=sy/l;out[i*3+2]=sz/l;}
+  if(g.index)return;const p=g.attributes.position,n=p.count,Un=new Float32Array(n*3),ok=new Uint8Array(n),groups=new Map();
+  for(let t=0;t+2<n;t+=3){const ax=p.getX(t),ay=p.getY(t),az=p.getZ(t),ux=p.getX(t+1)-ax,uy=p.getY(t+1)-ay,uz=p.getZ(t+1)-az,vx=p.getX(t+2)-ax,vy=p.getY(t+2)-ay,vz=p.getZ(t+2)-az;
+    const wx=uy*vz-uz*vy,wy=uz*vx-ux*vz,wz=ux*vy-uy*vx,l=Math.hypot(wx,wy,wz),
+      e2=ux*ux+uy*uy+uz*uz+vx*vx+vy*vy+vz*vz+(vx-ux)**2+(vy-uy)**2+(vz-uz)**2,q=e2?3.464*l/e2:0; /* 1 for an equilateral face, near 0 for a sliver */
+    for(let k=t;k<t+3;k++){if(l){Un[k*3]=wx/l;Un[k*3+1]=wy/l;Un[k*3+2]=wz/l;}ok[k]=q>.05?1:0;}}
+  for(let i=0;i<n;i++){const k=Math.round(p.getX(i)*400)+','+Math.round(p.getY(i)*400)+','+Math.round(p.getZ(i)*400);let a=groups.get(k);if(!a)groups.set(k,a=[]);a.push(i);}
+  const out=new Float32Array(n*3);
+  for(const idx of groups.values())for(const i of idx){const ax=Un[i*3],ay=Un[i*3+1],az=Un[i*3+2];let sx=0,sy=0,sz=0;
+    for(const j of idx)if(ok[j]&&ax*Un[j*3]+ay*Un[j*3+1]+az*Un[j*3+2]>cosT){sx+=Un[j*3];sy+=Un[j*3+1];sz+=Un[j*3+2];}
+    if(!sx&&!sy&&!sz){sx=ax;sy=ay;sz=az;}const l=Math.hypot(sx,sy,sz)||1;out[i*3]=sx/l;out[i*3+1]=sy/l;out[i*3+2]=sz/l;}
   g.setAttribute('normal',new T3.Float32BufferAttribute(out,3));
 }
 const YG=[

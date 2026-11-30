@@ -24,3 +24,15 @@ test('rim and teak strips face up', t => {
   const down = h.read(`[RIM,DECK_TOP].map(g=>{const n=g.attributes.normal;let d=0;for(let i=0;i<n.count;i++)if(n.getY(i)<.5)d++;return d;})`);
   assert.deepEqual(down, [0, 0]);
 });
+
+// Superstructure walls shade smoothly: no wall corner's normal may lean far from its own face (sliver caps used to streak them).
+test('superstructure wall normals follow their faces', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const bad = h.read(`(()=>{const out=[];for(const [g,k] of YG_DRAW){if(!['s1','s2','s3','glass'].includes(k))continue;const p=g.attributes.position,n=g.attributes.normal;
+    for(let t=0;t<p.count;t+=3){const ax=p.getX(t),ay=p.getY(t),az=p.getZ(t),ux=p.getX(t+1)-ax,uy=p.getY(t+1)-ay,uz=p.getZ(t+1)-az,vx=p.getX(t+2)-ax,vy=p.getY(t+2)-ay,vz=p.getZ(t+2)-az;
+      let fx=uy*vz-uz*vy,fy=uz*vx-ux*vz,fz=ux*vy-uy*vx;const l=Math.hypot(fx,fy,fz),e2=ux*ux+uy*uy+uz*uz+vx*vx+vy*vy+vz*vz+(vx-ux)**2+(vy-uy)**2+(vz-uz)**2;
+      if(l<.1||3.464*l/e2<.05)continue; /* deckhouse walls: skip slivers and small round fittings */fx/=l;fy/=l;fz/=l;if(Math.abs(fy)>.5)continue;
+      for(let c=t;c<t+3;c++)if(fx*n.getX(c)+fy*n.getY(c)+fz*n.getZ(c)<.9){out.push(k+' '+[p.getX(c),p.getY(c),p.getZ(c)].map(v=>v.toFixed(1)).join(','));break;}
+      if(out.length>5)return out;}}return out;})()`);
+  assert.deepEqual(bad, []);
+});
