@@ -15,9 +15,12 @@ export function buildWaves(env, out = []) {
   const height = Math.max(0, finite(env.sh, 0));
   // A specified period and wavelength are related by deep-water dispersion.
   // Preserve the configured wavelength; derive the period from it for every wave.
+  // Bigger seas run longer, so their crests stand further apart. Two swell trains a little
+  // apart in direction interfere, so crest lines bend into arcs instead of running dead straight.
+  const swellLength = Math.max(4, finite(env.lam, 48)) * (1 + clamp(height / 2, 0, 1.2));
   const spectrum = [
-    [swell, Math.max(4, finite(env.lam, 48)), height * .5],
-    [swell + .4, 31, height * .15],
+    [swell + .14, swellLength, height * .4],
+    [swell - .24, swellLength * .86, height * .3],
     [wind + .15, 16, .16 * strength],
     [wind - .4, 10, .11 * strength],
     [wind + .55, 6.5, .07 * strength],
