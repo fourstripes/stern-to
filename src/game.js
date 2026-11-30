@@ -523,7 +523,7 @@ function step(dt){
     const n=S.rpm[i],a=Math.abs(n);if(a<.02)continue;
     const py=(i?1:-1)*3.2,px=n>0?-25.5:-21,dir=-sgn(n);
     const pod=1-.75*S.foil; /* flying, the propellers run deep and throw little foam */
-    for(let j=cnt((a*150*dt+2*dt)*Math.min(1,.4+SL*.6)*pod*(1-.3*clamp((S.u-1)/3,0,1)));j--;)emit(1,px+rnd(-1.5,1),py+rnd(-1.6,1.6),dir*(2+7*a)*rnd(.4,1.2),rnd(-1,1)*(1+2.4*a)+(n>0?S.rud/35*(1.5+5*a):0),rnd(.55,1)+a*.6,rnd(1.6,4),.5);
+    for(let j=cnt((a*150*dt+2*dt)*Math.min(1,.4+SL*.6)*pod);j--;)emit(1,px+rnd(-1.5,1),py+rnd(-1.6,1.6),dir*(2+7*a)*rnd(.4,1.2),rnd(-1,1)*(1+2.4*a)+(n>0?S.rud/35*(1.5+5*a):0),rnd(.55,1)+a*.6,rnd(1.6,4),.5);
     for(let j=cnt((a*26*dt+dt)*pod);j--;)emit(0,px,py+rnd(-1.4,1.4),dir*(1.5+5*a)*rnd(.6,1.1),rnd(-1,1)+(n>0?S.rud/35*(1+3.5*a):0),1.5+a*1.5,rnd(6,10),.7);
     if(Math.random()<a*16*dt*pod)emit(4,px,py+rnd(-1.5,1.5),dir*(1.2+4*a)*rnd(.6,1.1),rnd(-.6,.6),1.3+a*1.3,rnd(4,7.5),.6,(i?1:-1)*dir*rnd(.7,1.7));
     if(Math.random()<a*24*dt*pod)emit(5,px,py+rnd(-1.6,1.6),dir*(1.5+5*a)*rnd(.5,1.1),rnd(-.8,.8),1.2+a*1.2,rnd(3,6),.6);
@@ -551,14 +551,13 @@ function step(dt){
       for(let j=cnt(k*75*dt);j--;)emit(1,-21.7+rnd(-.6,.4),rnd(-.5,.5),-u*.2,rnd(-.6,.6),rnd(1.2,1.9),rnd(2.6,4.4),.38);} /* the rear strut throws a long white sheet */
     if(shipId==='tender'&&u>5){const k=clamp((u-5)/8,0,1)*(1-S.foil);for(let j=cnt(k*55*dt);j--;)emit(1,-26+rnd(-1,1),rnd(-3.6,3.6),-u*.12,rnd(-.7,.7),rnd(2,3.2),rnd(2.5,4.5),.45);}
   }
-  /* Under way, tuned against aerial photos of a big yacht at about 8 kn and growing with speed: white water pushed off the
-     sides and bow shoulders and a churn behind the transom. The long wake and the Kelvin lines are ribbons (updateTrail). */
-  if(sp>1.1){const k=Math.min(1,(sp-1.1)/3),big=clamp(sp*KN/8,.4,2.2);
+  /* under way: white water pushed off the sides and bow shoulders and a churn behind the transom, all growing with speed.
+     The long wake and the Kelvin lines are ribbons laid along her track (updateTrail). */
+  if(sp>1.1){const k=Math.min(1,(sp-1.1)/3);
     for(let sd2=-1;sd2<=1;sd2+=2){
-      for(let j=cnt(k*34*dt);j--;)emit(1,rnd(-22,19),sd2*4.8,-u*.2,sd2*(.3+sp*.17)*rnd(.7,1.2),rnd(.55,.95),rnd(2,3.8),.32); /* white water pushed off the side */
-      for(let j=cnt(k*15*dt);j--;)emit(1,22+rnd(-3,1),sd2*rnd(1.5,3.5),-u*.1,sd2*(.7+sp*.32)*rnd(.7,1.2),rnd(.7,1.15),rnd(2,3.8),.4); /* and off the bow shoulder */
-    }
-    if(u>1.1)for(let j=cnt(k*36*dt);j--;)emit(1,-25.4+rnd(-1,0),rnd(-3.8,3.8),-u*.26,rnd(-.45,.45),rnd(1,1.45),rnd(5,9)*(.7+.3*big),.45);}
+      for(let j=cnt(k*55*dt);j--;){const a=rnd(-22,20);emit(1,a,sd2*4.8,-u*.18,sd2*(.5+sp*.3)*rnd(.7,1.2),rnd(.7,1.2),rnd(3,6),.5);}
+      for(let j=cnt(k*30*dt);j--;)emit(1,22+rnd(-3,1),sd2*rnd(1.5,3.5),-u*.1,sd2*(1+sp*.5)*rnd(.7,1.2),rnd(.8,1.3),rnd(3,6),.55);}
+    if(u>1.1)for(let j=cnt(k*45*dt);j--;)emit(1,-25.5+rnd(-1,0),rnd(-4.2,4.2),-u*.28,rnd(-.6,.6),rnd(1,1.6),rnd(4,8),.6);}
   if(Math.abs(v)>.2){const sd2=sgn(v);
     for(let j=cnt(Math.abs(v)*6*dt);j--;)emit(1,rnd(-24,21),sd2*4.75,0,sd2*rnd(.1,.4),.38,rnd(.6,1.2),.18);
   }
@@ -1127,13 +1126,13 @@ function updateTrail(dt){
   if(trAcc>=TR_DT||!trail.length){trAcc=0;trail.unshift({x:S.x,y:S.y,psi:S.trPsi,u:S.trU,k,odo:trOdo,t:T});if(trail.length>TR_N)trail.pop();}
   if(trail.length>1&&Math.hypot(trail[0].x-trail[1].x,trail[0].y-trail[1].y)>40){resetTrail();return;} /* a restart or mission skip moved her */
   if(trail.length<2)return;
-  const g=trailMesh.geometry,P=g.attributes.position.array,UV=g.attributes.uv.array,C=g.attributes.color.array,big=clamp(u*KN/8,.4,2.2),life=TR_N*TR_DT;
+  const g=trailMesh.geometry,P=g.attributes.position.array,UV=g.attributes.uv.array,C=g.attributes.color.array,life=TR_N*TR_DT;
   const nv=U.uNight.value,cr=1-.62*nv,cg=1-.6*nv,cb=1-.55*nv,texLen=14*Math.max(.6,SL);
   /* strip 0: the wake, from the transom; strips 1-4: Kelvin lines from each bow shoulder and stern quarter */
   const defs=[[-25.4,0,0,1],[21,2.7,-1,0],[21,2.7,1,0],[-24.6,4.45,-1,0],[-24.6,4.45,1,0]];
   for(let s2=0;s2<TR_STRIPS;s2++){const [ax,bz,sd,wake]=defs[s2];
     for(let i=0;i<TR_N;i++){const q=trail[Math.min(i,trail.length-1)],tau=i===0?0:T-q.t,live=i<trail.length,cs=Math.cos(q.psi),sn=Math.sin(q.psi);
-      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*tau),hw=wake?BEAM*(.36+.03*tau)*(.85+.15*big):(.32+.035*tau)*Math.sqrt(SL)*(.85+.15*big);
+      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*tau),hw=wake?BEAM*(.36+.03*tau):(.32+.035*tau)*Math.sqrt(SL);
       const cx=q.x+ax*SL*cs-out*sn,cy=q.y+ax*SL*sn+out*cs,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.6:2)*Math.min(1,tau*3+(i===0?0:.25)):0;
       const al=q.k*fade*(wake?1:.62),o=(s2*TR_N+i)*2,yc=wake?0:waveH(cx,cy)+hullHcpu(cx,cy); /* a thin line shares one height across its width */
       for(let e=0;e<2;e++){const sg=e?1:-1,px=cx-sg*hw*sn,pz=cy+sg*hw*cs,v=o+e;
