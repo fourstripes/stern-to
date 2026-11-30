@@ -190,7 +190,7 @@ function setFinalAnchorage(h, shortBy = 0) {
   `);
 }
 
-for (const [id, target] of [['tender', 13], ['super', 18], ['ls', 27]]) {
+for (const [id, target] of [['super', 18], ['ls', 27]]) { // the tender is free play only, so it never reaches the mission's anchorage
   test(`${id}: exact displayed chain target wins the final anchorage without stretching the chain`, t => {
     const h = fixture(t, id);
     setFinalAnchorage(h);

@@ -16,7 +16,7 @@ const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EX={lamps:1,buoyFlash:1,boatWindows:1,roofs:1,trees:1,cloudShadow:1,shallows:1,rocks:1,quarter:1};
 const HULL=[[25,0],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3],[-25,-4.3],[-5,-4.7],[10,-4.5],[19,-2.9]];
 const SHIPS={
- tender:{name:'Tender',spec:'12 m foiler · 9 t · flies from 16 kn · about 41 kn',L:12,B:3.6,m:9e3,tA:16e3,tS:9e3,thr:1.6e3,cd:.3,steeringSpeed:10,rudderScale:3},
+ tender:{name:'Tender',spec:'12 m foiler · 9 t · flies to 41 kn · just for fun',L:12,B:3.6,m:9e3,tA:16e3,tS:9e3,thr:1.6e3,cd:.3,steeringSpeed:10,rudderScale:3},
  super:{name:'Superyacht',spec:'50 m · 500 t · 2 × 1,200 kW · about 16 kn',L:50,B:9.4,m:5e5,tA:180e3,tS:125e3,thr:30e3},
  ls:{name:'Megayacht',spec:'74 m · 1,500 t · 2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,cd:.9}};
 // everything below scales from the 50 m boat: SL length, SB beam, MR mass, GEO the harbour, LK line strength
@@ -1024,8 +1024,11 @@ function makeFigure(shirt){
 function makeTender(){
   /* a sleek foiling day boat: long low hull, thin dark sheer line, tan deck and a dark glass canopy */
   const g=new T3.Group(),sx=12/50,sy=3.6/9.4,add=(geo,m)=>g.add(new T3.Mesh(geo,m));
-  {const hg=slabG(hullD(sx,sy),1.1,-.45,6);vBottom(hg,.45,.38);hg.computeVertexNormals();smoothNormals(hg);add(hg,M('#dddfda',.32));}
-  add(slabG(hullShape(sx*1.004,sy*1.02),-.08,-.46),M('#b4b8b3',.4));
+  /* a deep V below the chine that sweeps up into a fine forefoot, so she shows a real hull when she flies */
+  const deepV=g=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y>=0)continue;const t=Math.min(1,-y/.95),x=pa.getX(k);
+    pa.setY(k,-t*.95*(1-.72*ssm(.4,5.7,x)));pa.setZ(k,pa.getZ(k)*(1-.9*Math.pow(t,1.1)));}pa.needsUpdate=true;g.computeVertexNormals();return g;};
+  {const hg=deepV(slabG(hullD(sx,sy),1.1,-.95,12));smoothNormals(hg);add(hg,M('#dddfda',.32));}
+  add(deepV(slabG(hullShape(sx*1.004,sy*1.02),-.08,-.46,3)),M('#b4b8b3',.4));
   add(slabG(hullShape(sx*1.004,sy*1.015),.9,.85),M('#161b1f',.4));
   add(slabG(hullShape(sx*.93,sy*.84),1.14,1),M('#c9a77a',.85));
   /* low glass canopy, raked fore and aft, under a thin dark roof */
@@ -2350,10 +2353,12 @@ Object.keys(SHIPS).forEach(id=>{const b=document.createElement('button');b.class
 function setShip(id){
   setShipParams(id);buildOwn();$('spec').textContent=SHIPS[id].spec;
   [...sEl.children].forEach((b,i)=>b.setAttribute('aria-pressed',Object.keys(SHIPS)[i]===id));
+  [...bEl.children].forEach((b,j)=>b.hidden=id==='tender'&&!!LEVELS[j].mission); /* the tender is just for fun: harbours, no mission */
   pick(lvI);
 }
 function condLabels(){$('cWv').textContent=env.wk+' kn';$('cDv').textContent=pt(env.wFrom);$('cSv').textContent=env.sh.toFixed(1)+' m';}
 function pick(i){
+  if(shipId==='tender'&&LEVELS[i].mission)i=0;
   nightEnv0=null;buildLevel(i);build3D();
   selectedWeather={wk:LV.wind[0],wFrom:LV.wind[1],sh:LV.swell[0],sFrom:LV.swell[1]};Object.assign(env,selectedWeather);
   $('cW').value=env.wk;$('cD').value=env.wFrom;$('cS').value=env.sh;condLabels();
