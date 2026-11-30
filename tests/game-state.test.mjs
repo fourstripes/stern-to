@@ -141,7 +141,7 @@ test('moving traffic transfers a collision to a stationary yacht', () => {
   const g = game();
   const setup = speed => `
     reset();S.x=0;S.y=0;S.psi=0;S.t=10;
-    obstacles=[{kind:'boat',p:poly(0,29.5,-Math.PI/2,50,9.4),cx:0,cy:29.5,x:0,y:29.5,r:26,psi:-Math.PI/2,tr:{st:'go',v:${speed},stopT:0}}];
+    obstacles=[{kind:'boat',p:poly(0,28.5,-Math.PI/2,50,9.4),cx:0,cy:28.5,x:0,y:28.5,r:26,psi:-Math.PI/2,tr:{st:'go',v:${speed},stopT:0}}];
     collide();
   `;
   g.run(setup(0));

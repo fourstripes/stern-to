@@ -14,7 +14,7 @@ const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* ---------- ship ---------- */
 /* EX: optional visual details, each switchable */
 const EX={lamps:1,buoyFlash:1,boatWindows:1,roofs:1,trees:1,cloudShadow:1,shallows:1,rocks:1,quarter:1};
-const HULL=[[25,0],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3],[-25,-4.3],[-5,-4.7],[10,-4.5],[19,-2.9]];
+const HULL=[[24,0],[23.3,.8],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3],[-25,-4.3],[-5,-4.7],[10,-4.5],[19,-2.9],[23.3,-.8]]; /* the stem is rounded, so contact starts where the bow visibly is */
 const SHIPS={
  tender:{name:'Tender',spec:'12 m foiler · 9 t · flies to 41 kn · just for fun',L:12,B:3.6,m:9e3,tA:16e3,tS:9e3,thr:1.6e3,cd:.3,steeringSpeed:10,rudderScale:3},
  super:{name:'Superyacht',spec:'50 m · 500 t · 2 × 1,200 kW · about 16 kn',L:50,B:9.4,m:5e5,tA:180e3,tS:125e3,thr:30e3},
@@ -872,7 +872,16 @@ function applyWaterQuality(low){
 const matC={},sharedMaterials=new Set();
 const M=(hex,r,em)=>{const k=hex+'|'+r+'|'+(em||0);if(!matC[k]){const o={color:col(hex),roughness:r,metalness:.05};if(em)o.emissive=col(em);matC[k]=new T3.MeshStandardMaterial(o);sharedMaterials.add(matC[k]);}return matC[k];};
 const slabG=(shape,top,bot,steps=1)=>{const g=new T3.ExtrudeGeometry(shape,{depth:top-bot,bevelEnabled:false,curveSegments:10,steps});g.rotateX(Math.PI/2);g.translate(0,top,0);return g;};
-const hullShape=(sx,sy)=>{const h=25*sx,w=4.7*sy,s=new T3.Shape();s.moveTo(h,0);s.bezierCurveTo(h*.8,w*.55,h*.5,w*.98,h*.1,w);s.lineTo(-h*.9,w*.93);s.quadraticCurveTo(-h,w*.92,-h,w*.7);s.lineTo(-h,-w*.7);s.quadraticCurveTo(-h,-w*.92,-h*.9,-w*.93);s.lineTo(h*.1,-w);s.bezierCurveTo(h*.5,-w*.98,h*.8,-w*.55,h,0);return s;};
+/* plan of the hull. The yachts' stem is rounded like a modern explorer bow: the bow curve is split a little way back and
+   a soft nose, square to the centreline at the tip, replaces the knife edge. nose is how far back along the curve it starts. */
+const NOSE=.16;
+const hullShape=(sx,sy,nose=NOSE)=>{const h=25*sx,w=4.7*sy,s=new T3.Shape(),P0=[h,0],P1=[h*.8,w*.55],P2=[h*.5,w*.98],P3=[h*.1,w];
+  let E=P0,e=P1,c=P2,C=P0,tip=h;
+  if(nose>0){const L=(a,b)=>[a[0]+(b[0]-a[0])*nose,a[1]+(b[1]-a[1])*nose],a=L(P0,P1),b=L(P1,P2);c=L(P2,P3);const d=L(a,b);e=L(b,c);E=L(d,e);
+    const dx=e[0]-E[0],dy=e[1]-E[1],dl=Math.hypot(dx,dy)||1,sl=.6*Math.hypot(E[0]-h,E[1]);C=[E[0]-dx/dl*sl,E[1]-dy/dl*sl];tip=C[0];}
+  s.moveTo(tip,0);if(nose>0)s.quadraticCurveTo(C[0],C[1],E[0],E[1]);s.bezierCurveTo(e[0],e[1],c[0],c[1],P3[0],P3[1]);
+  s.lineTo(-h*.9,w*.93);s.quadraticCurveTo(-h,w*.92,-h,w*.7);s.lineTo(-h,-w*.7);s.quadraticCurveTo(-h,-w*.92,-h*.9,-w*.93);s.lineTo(h*.1,-w);
+  s.bezierCurveTo(c[0],-c[1],e[0],-e[1],E[0],-E[1]);if(nose>0)s.quadraticCurveTo(C[0],-C[1],tip,0);return s;};
 const rrShape=(x,y,w,h,r)=>{const s=new T3.Shape();s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;};
 const polyShape=P=>{const s=new T3.Shape();P.forEach((v,i)=>i?s.lineTo(v[0],v[1]):s.moveTo(v[0],v[1]));return s;};
 // hull skin lofted through sections: each is [height, how far the bow is drawn back, beam factor, overall scale]
@@ -897,7 +906,7 @@ const formPoint=(x,y,z)=>{const f=ssm(-1,14.5,x),b=ssm(-1,-17.5,x),h=Math.max(0,
   return [x-FORM.rake*h*f+FORM.rake*.35*h*b,y+FORM.lvl*SHEER(x),z*(1-FORM.taper*Math.pow(f,1.6)-FORM.taperAft*b*b)];};
 const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140).slice(0,-1)); /* the last spaced point repeats the first */
 /* the hull outline as many short segments, so its walls follow the sheer and taper smoothly instead of cutting straight across */
-const hullD=(sx,sy)=>new T3.Shape(hullShape(sx,sy).getSpacedPoints(280).slice(0,-1));
+const hullD=(sx,sy,nose)=>new T3.Shape(hullShape(sx,sy,nose).getSpacedPoints(280).slice(0,-1));
 /* smooth shading across a curved wall, keeping hard edges (where faces meet at more than ~60 degrees) crisp. Hair-thin
    slivers (a swept cap leaves them along its edges) have meaningless normals, so they never tilt a neighbour's shading. */
 function smoothNormals(g,cosT=.5){
@@ -928,6 +937,7 @@ const RADAR_G=new T3.BoxGeometry(2.3,.13,.3);
 /* exhaust outlets low on each side, aft (hull side is about 4.42 m out at x -19) */
 [-1,1].forEach(sd=>YG.push([new T3.BoxGeometry(.95,.34,.1).translate(-19,.46,sd*4.43),'pocket']));
 /* line fairleads sit on the drawn hull side, half let into it */
+const BOW_TIP=hullShape(1,1).getPoints(2)[0].x; /* where the rounded stem now ends, in 50 m hull units */
 const HULL_SIDE=(()=>{const pts=hullShape(1,1).getPoints(120).filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};})();
 [21,9,-11,-23.5].forEach(x=>[-1,1].forEach(sd=>YG.push([new T3.CylinderGeometry(.5,.5,.14,18).rotateX(Math.PI/2).scale(.78,.34,1).translate(x,2.92+SHEER(x),sd*(HULL_SIDE(x)+.02)),'pocket']))); /* oval fairleads */
 /* superstructure levels and the gear on top follow the same taper, rake and deck sweep, so they stay aligned */
@@ -989,6 +999,7 @@ function disposeTransientGroup(group){
   geometries.forEach(geometry=>geometry.dispose());materials.forEach(material=>material.dispose());
   group.clear();
 }
+const STEM_X=()=>shipId==='tender'?LEN/2:BOW_TIP*SL; /* the yachts' rounded stem sits a little inside LEN/2 */
 const sheerAt=xm=>shipId==='tender'?0:SHEER(xm/SL)*SL;
 // L&S: gunmetal hull with a white sheer band and boot stripe, white superstructure, dark mast with domes
 const LS_LOOK={hull:'#2a3640',rim:'#eef1f3',side:'#1d262d',trim:'#e9edef',deck:'#c8a878',s1:'#f3f5f6',s2:'#f8f9fa',s3:'#eef1f3',wall:'#c3ccd2'};
@@ -1027,10 +1038,10 @@ function makeTender(){
   /* a deep V below the chine that sweeps up into a fine forefoot, so she shows a real hull when she flies */
   const deepV=g=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y>=0)continue;const t=Math.min(1,-y/.95),x=pa.getX(k);
     pa.setY(k,-t*.95*(1-.72*ssm(.4,5.7,x)));pa.setZ(k,pa.getZ(k)*(1-.9*Math.pow(t,1.1)));}pa.needsUpdate=true;g.computeVertexNormals();return g;};
-  {const hg=deepV(slabG(hullD(sx,sy),1.1,-.95,12));smoothNormals(hg);add(hg,M('#dddfda',.32));}
-  add(deepV(slabG(hullShape(sx*1.004,sy*1.02),-.08,-.46,3)),M('#b4b8b3',.4));
-  add(slabG(hullShape(sx*1.004,sy*1.015),.9,.85),M('#161b1f',.4));
-  add(slabG(hullShape(sx*.93,sy*.84),1.14,1),M('#c9a77a',.85));
+  {const hg=deepV(slabG(hullD(sx,sy,0),1.1,-.95,12)); /* the foiler keeps a fine knife bow */smoothNormals(hg);add(hg,M('#dddfda',.32));}
+  add(deepV(slabG(hullShape(sx*1.004,sy*1.02,0),-.08,-.46,3)),M('#b4b8b3',.4));
+  add(slabG(hullShape(sx*1.004,sy*1.015,0),.9,.85),M('#161b1f',.4));
+  add(slabG(hullShape(sx*.93,sy*.84,0),1.14,1),M('#c9a77a',.85));
   /* low glass canopy, raked fore and aft, under a thin dark roof */
   const glass=new T3.MeshStandardMaterial({color:col('#7d9099'),roughness:.18,metalness:0}),frame=M('#262c31',.35);
   const rake=(geo,x0,x1,yb,k)=>{const pa=geo.attributes.position,mid=(x0+x1)/2;for(let i=0;i<pa.count;i++)if(pa.getY(i)>yb+.01)pa.setX(i,mid+(pa.getX(i)-mid)*k);pa.needsUpdate=true;geo.computeVertexNormals();return geo;};
@@ -1685,7 +1696,7 @@ function updateBowWave(dt){
      spray that then fades. */
   const spd=S.u,fl=S.foil||0,sc=clamp(Math.sqrt(SL)*1.1,.45,1.35),k=state==='play'||state==='menu'?clamp((spd-.8)/3,0,1)*(1-fl):0;
   own.updateMatrixWorld();
-  v3a.set(LEN/2-.8*SL,0,0).applyMatrix4(own.matrixWorld);
+  v3a.set(STEM_X()-.8*SL,0,0).applyMatrix4(own.matrixWorld);
   const dive=Math.max(0,waveH(v3a.x,v3a.z)-v3a.y-.08)*(1-fl),rising=dive-(S.bowDive||0);S.bowDive=dive;
   if(state==="play"&&!hold&&dive>.15*Math.sqrt(SL)&&rising>0&&spd>1.5&&T-(S.sprayT||0)>.45){ /* the bow buries: throw spray in proportion to the depth */
     const sw=windTo(),wl=-sw[0]*Math.sin(S.psi)+sw[1]*Math.cos(S.psi);S.sprayT=T;
@@ -1702,12 +1713,12 @@ function updateBowWave(dt){
   for(const m of bowWave){const sd=m.userData.sd,pa=m.geometry.attributes.position,arr=pa.array,ua=m.geometry.attributes.uv.array;
     /* the side moving into the water, and the outside of a turn, push up a bigger wave */
     const side=clamp(1+sd*(S.v*.7+S.r*LEN*.25)/Math.max(spd,1),.45,1.6),h=h0*side;
-    for(let i=0;i<BW_N;i++){const t=i/(BW_N-1),x=LEN/2-.5*SL-t*Lw,f=1.45*(1-Math.exp(-t/.07))*Math.pow(1-t,1.4),P=pushAt(LEN/2-x); /* climbs fast at the stem, eases away to nothing aft */
+    for(let i=0;i<BW_N;i++){const t=i/(BW_N-1),x=STEM_X()-.5*SL-t*Lw,f=1.45*(1-Math.exp(-t/.07))*Math.pow(1-t,1.4),P=pushAt(STEM_X()-x); /* climbs fast at the stem, eases away to nothing aft */
       const hp=Math.min(2.7*sc,h*(f+.85*P*Math.sqrt(f))),po=1+1.2*P,zb=sd*(HULL_SIDE(x/SL)*SB+.06),spread=t*Lw*(.16+.1*P); /* a surge rises and throws water out, but never up to the deck */
       bwSlice(arr,ua,i,x,zb,sd,hp,po,spread,t*Lw/texLen,c,sn,ox,oz);}
     pa.needsUpdate=true;m.geometry.attributes.uv.needsUpdate=true;
     /* a little mist and a few droplets come off the crest, more in a breeze or where a surge is running aft */
-    if(spd>3&&Math.random()<dt*(spd-3)*(.8+S.bowPush*3)*sc){const i=2+Math.floor(Math.random()*(BW_N-6)),o=(i*BW_R+3)*3,P=pushAt(.5*SL+i/(BW_N-1)*Lw);
+    if(spd>3&&Math.random()<dt*(spd-3)*(.8+S.bowPush*3)*sc){const i=2+Math.floor(Math.random()*(BW_N-6)),o=(i*BW_R+3)*3,P=pushAt(.5*SL+i/(BW_N-1)*Lw); /* distance aft of the stem */
       const q=puff(arr[o],arr[o+1],arr[o+2],false);
       if(q){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),out=rnd(.6,1.6)*(1+P*.6);
         q.spray=true;q.mist=true;q.dr=rnd(1.3,2.1);q.g=2.2;q.streak=false;q.sp.material.color.setHex(0xf1f6f7);
