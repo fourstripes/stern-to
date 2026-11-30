@@ -1091,7 +1091,7 @@ const BW_N=22,BW_R=6,bowWaveTex=new T3.CanvasTexture((()=>{const w=256,h=128,c=d
   g.fillStyle='rgba(255,255,255,.62)';g.fillRect(0,0,w,h); /* smooth aerated white water, soft clots and faint streaks on top */
   for(let i=0;i<220;i++){const x=Math.random()*w,y=Math.random()*h,r=6+Math.random()*16,a=.18+Math.random()*.32;const rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,`rgba(255,255,255,${a})`);rg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=rg;g.fillRect(x-r,y-r,r*2,r*2);}
   g.strokeStyle='rgba(255,255,255,.22)';for(let i=0;i<30;i++){const y=Math.random()*h;g.lineWidth=.6+Math.random()*1.4;g.beginPath();g.moveTo(Math.random()*w*.3,y);g.lineTo(w*.3+Math.random()*w*.7,y+(Math.random()-.5)*6);g.stroke();}
-  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,0,0,h);vg.addColorStop(0,'rgba(0,0,0,.85)');vg.addColorStop(.3,'rgba(0,0,0,1)');vg.addColorStop(1,'rgba(0,0,0,.8)');g.fillStyle=vg;g.fillRect(0,0,w,h);return c;})());
+  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,0,0,h);vg.addColorStop(0,'rgba(0,0,0,1)');vg.addColorStop(.35,'rgba(0,0,0,1)');vg.addColorStop(1,'rgba(0,0,0,.75)');g.fillStyle=vg;g.fillRect(0,0,w,h);return c;})());
 bowWaveTex.wrapS=1000; /* RepeatWrapping (the slim vendored bundle omits the named constant) */bowWaveTex.colorSpace=T3.SRGBColorSpace;
 const bowWaveMat=new T3.MeshBasicMaterial({map:bowWaveTex,color:0xf2f7f8,vertexColors:true,transparent:true,opacity:0,depthWrite:false,side:T3.DoubleSide});
 const makeWaveSheet=sd=>{const geo=new T3.BufferGeometry(),uv=[],idx=[];
@@ -1118,10 +1118,10 @@ const trailMesh=(()=>{const n=TR_STRIPS*TR_N*2,g=new T3.BufferGeometry(),idx=[];
   g.setAttribute('uv',new T3.Float32BufferAttribute(new Float32Array(n*2),2).setUsage(T3.DynamicDrawUsage));
   g.setAttribute('color',new T3.Float32BufferAttribute(new Float32Array(n*4),4).setUsage(T3.DynamicDrawUsage));
   for(let s2=0;s2<TR_STRIPS;s2++)for(let i=0;i<TR_N-1;i++){const a=(s2*TR_N+i)*2;idx.push(a,a+2,a+1,a+1,a+2,a+3);}g.setIndex(idx);
-  const m=new T3.Mesh(g,new T3.MeshBasicMaterial({map:trailTex,vertexColors:true,transparent:true,depthWrite:false,side:T3.DoubleSide}));m.frustumCulled=false;m.renderOrder=1;m.visible=false;scene3.add(m);return m;})();
-function resetTrail(){trail.length=0;trAcc=0;}
+  const m=new T3.Mesh(g);m.visible=false;return m;})(); /* geometry only: it is stamped into the foam field (trailFoam) */
+function resetTrail(){trail.length=0;trAcc=0;if(typeof trailFoam!=='undefined')trailFoam.visible=false;}
 function updateTrail(dt){
-  const on=(state==='play'||state==='menu')&&shipId!=='tender'&&!S.passing;trailMesh.visible=on&&trail.length>1;if(!on){resetTrail();return;}
+  const on=(state==='play'||state==='menu')&&shipId!=='tender'&&!S.passing;trailFoam.visible=on&&trail.length>1;if(!on){resetTrail();return;}
   const u=S.u,k=clamp((u-1.1)/3,0,1)*(1-(S.foil||0));trOdo+=Math.max(0,u)*dt;trAcc+=dt;
   {const a=1-Math.exp(-dt/2.5);if(!trail.length){S.trPsi=S.psi;S.trU=u;}S.trPsi+=Math.atan2(Math.sin(S.psi-S.trPsi),Math.cos(S.psi-S.trPsi))*a;S.trU+=(u-S.trU)*a;}
   if(trAcc>=TR_DT||!trail.length){trAcc=0;trail.unshift({x:S.x,y:S.y,psi:S.trPsi,u:S.trU,k,odo:trOdo,t:T});if(trail.length>TR_N)trail.pop();}
@@ -1133,11 +1133,11 @@ function updateTrail(dt){
   const defs=[[-25.4,0,0,1],[21,2.7,-1,0],[21,2.7,1,0],[-24.6,4.45,-1,0],[-24.6,4.45,1,0]];
   for(let s2=0;s2<TR_STRIPS;s2++){const [ax,bz,sd,wake]=defs[s2];
     for(let i=0;i<TR_N;i++){const q=trail[Math.min(i,trail.length-1)],tau=i===0?0:T-q.t,live=i<trail.length,cs=Math.cos(q.psi),sn=Math.sin(q.psi);
-      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7))), /* spreads near the boat, then lies still where it was left */hw=wake?BEAM*(.36+.03*tau):(.32+.035*tau)*Math.sqrt(SL);
+      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7))), /* spreads near the boat, then lies still where it was left */hw=wake?BEAM*(.36+.03*tau):(.45+.04*tau)*Math.sqrt(SL);
       const cx=q.x+ax*SL*cs-out*sn,cy=q.y+ax*SL*sn+out*cs,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.6:2)*Math.min(1,tau*3+(i===0?0:.25)):0;
-      const al=q.k*fade*(wake?1:.62),o=(s2*TR_N+i)*2,yc=wake?0:waveH(cx,cy)+hullHcpu(cx,cy); /* a thin line shares one height across its width */
+      const al=q.k*fade*(wake?.9:1.15),o=(s2*TR_N+i)*2;
       for(let e=0;e<2;e++){const sg=e?1:-1,px=cx-sg*hw*sn,pz=cy+sg*hw*cs,v=o+e;
-        P[v*3]=px;P[v*3+1]=(wake?waveH(px,pz)+hullHcpu(px,pz)+.12:yc)+.18;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=cr;C[v*4+1]=cg;C[v*4+2]=cb;C[v*4+3]=al;}}}
+        P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=cr;C[v*4+1]=cg;C[v*4+2]=cb;C[v*4+3]=al;}}}
   g.attributes.position.needsUpdate=g.attributes.uv.needsUpdate=g.attributes.color.needsUpdate=true;
 }
 /* one cross-section for every sheet: water piled up against the hull, a soft crest just off it, then sloping away
@@ -1146,9 +1146,9 @@ const BW_SEC=[[0,0,.8],[.02,.12,1],[0,.3,.76],[-.06,.52,.42],[-.12,.76,.14],[-.2
 /* what the bow pushed up, recorded over the last few seconds; each point down the sheet shows the push from the moment
    that water passed the stem, so a surge rides aft at the speed of the water and spreads out as it goes */
 const BW_HZ=30,bwHist=new Float32Array(150);let bwHi=0,bwAcc=0;
-const BOW_WASH=1; /* strength of the white water climbing the bow: height, reach and mist all scale with it */
+const BOW_WASH=1.8; /* strength of the white water climbing the bow: height, reach and mist all scale with it */
 /* lay one slice of a sheet on the sea: the water is sampled at the hull, mid and outer edge and blended between */
-const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[.95,1,.82,.52,.22,0];
+const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[1,1,.92,.62,.28,0];
 function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa){
   for(let r=0;r<BW_R;r++){const e=BW_SEC[r],dx=x+e[0]*hp,dz=zb+sd*(e[1]*hp*out+spread*r/(BW_R-1));bwX[r]=ox+dx*c-dz*sn;bwZ[r]=oz+dx*sn+dz*c;}
   const w0=waveH(bwX[0],bwZ[0]),w3=waveH(bwX[3],bwZ[3]),w5=waveH(bwX[5],bwZ[5]);
@@ -1350,6 +1350,12 @@ const stampMat=new T3.ShaderMaterial({uniforms:{map:{value:washTex},uC:{value:ne
     vUv=vec2((uv.x*.96+.02+aC.z)/4.,uv.y);vI=aC.xy;gl_Position=vec4((q-uC.xy)/(uC.z*.5),0.,1.);}`,
   fragmentShader:`uniform sampler2D map;varying vec2 vUv,vI;void main(){gl_FragColor=vec4(vI*texture2D(map,vUv).a,0.,1.);}`});
 const stamps=new T3.Mesh(sGeo,stampMat);stamps.frustumCulled=false;stamps.renderOrder=1;fScene.add(stamps);
+/* pass 2b: the wake and Kelvin-line ribbons, stamped as foam density with their streak texture */
+const trailFoamMat=new T3.ShaderMaterial({uniforms:{map:{value:trailTex},uC:{value:new T3.Vector3(0,0,FW)},uW:{value:0}},vertexColors:true,blending:T3.AdditiveBlending,transparent:true,depthTest:false,depthWrite:false,side:T3.DoubleSide,
+  vertexShader:`uniform vec3 uC;varying vec2 vUv;varying float vA;void main(){vUv=uv;vA=color.a;gl_Position=vec4((position.xz-uC.xy)/(uC.z*.5),0.,1.);}`,
+  fragmentShader:`uniform sampler2D map;uniform float uW;varying vec2 vUv;varying float vA;void main(){gl_FragColor=vec4(texture2D(map,vUv).a*vA*uW,0.,0.,1.);}`});
+const trailFoam=new T3.Mesh(trailMesh.geometry,trailFoamMat);trailFoam.frustumCulled=false;trailFoam.renderOrder=2;trailFoam.visible=false;fScene.add(trailFoam);
+const TRAIL_FOAM=.62; /* how strongly the wake and lines show as foam: lace, not paint */
 function foamPass(dt){
   // Keep the previous world-space foam field frozen while paused, including during camera movement.
   if(!(dt>0)||!Number.isFinite(dt))return;
@@ -1370,7 +1376,8 @@ function advanceFoam(){
     if(q.k===0)sC.setXYZ(n,.3*a,0,0);else if(q.k===1)sC.setXYZ(n,.95*a,0,3);else if(q.k===4)sC.setXYZ(n,.12*a,1.1*a,2);else sC.setXYZ(n,.1*a,.8*a,1);
     n++;}
   sGeo.instanceCount=n;stamps.visible=n>0;uploadActive(sP,n);uploadActive(sC,n);stampMat.uniforms.uC.value.set(fC.x,fC.y,FW);
-  if(n)foamLife=3;
+  trailFoamMat.uniforms.uC.value.set(fC.x,fC.y,FW);trailFoamMat.uniforms.uW.value=add*TRAIL_FOAM;
+  if(n||trailFoam.visible)foamLife=3;
   else if(foamLife>0){foamLife=Math.max(0,foamLife-FOAM_STEP);if(!foamLife){clearFoamField();return;}}
   else return;
   const previousTarget=renderer.getRenderTarget();
