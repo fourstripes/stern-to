@@ -501,7 +501,12 @@ function step(dt){
     A.settle=inAnchorage&&readyToSet&&Math.hypot(u,v)<.2&&Math.abs(r)<.6*D2R?(A.settle||0)+dt:0;
     if(!A.set&&readyToSet&&(inAnchorage?A.settle>=.75:d>=Math.min(A.L0-1.2,SCOPE*.8))){A.set=true;toast('Anchor holding · '+Math.floor(A.L0)+' m out',1800);}
     if(!retrieving&&A.held&&!A.paying&&!A.set&&A.L0<SCOPE&&S.t-(A.warnT||-9)>8){A.warnT=S.t;toast('Short on chain · tap Pay out for more',2200);}
-    {const al=(A.x-S.x)*cs+(A.y-S.y)*sn,la=-(A.x-S.x)*sn+(A.y-S.y)*cs;if(al<ha[0]-3&&al>-LEN/2&&Math.abs(la)<BEAM*.55){S.damage=Math.min(100,S.damage+dt*(.6+Math.hypot(u,v)*2));if(S.t-(A.scrT||-9)>4){A.scrT=S.t;toast('Chain scraping the hull · back away from it',2000);}}}
+    {const al=(A.x-S.x)*cs+(A.y-S.y)*sn,la=-(A.x-S.x)*sn+(A.y-S.y)*cs;if(al<ha[0]-3&&al>-LEN/2&&Math.abs(la)<BEAM*.55){
+      /* chain leading under the hull: harmless while working slowly (swinging the stern into a row on the anchor is normal);
+         it only marks the paint when she drives on it, and it can only finish her at real speed on a tight chain */
+      const sp=Math.hypot(u,v),sev=clamp((sp-1.5)/3,0,1.5);
+      if(sev>0){const cap=sp>4&&(A.load||0)>.5?100:55;if(S.damage<cap)S.damage=Math.min(cap,S.damage+dt*sev*sev*(.6+2.4*clamp(A.load||0,0,1)));}
+      if(S.t-(A.scrT||-9)>6&&sp>.4){A.scrT=S.t;toast(sev>0?'Chain under the hull · ease off or it will mark her':'Chain leading under the hull',1800);}}}
     if(!A.held){A.run=(A.run||0)+dt;if(A.run>.9&&A.run<4.4)A.L0+=4*(1-(A.run-.9)/3.5)*Math.max(.5,SL)*dt;A.L0=Math.max(A.L0,d+1);} /* free chain rumbles out to the sea bed */
     else{let ext=d-A.L0;if(ext<=0&&!A.paying&&!retrieving){A.dragV=(A.dragV||0)*Math.exp(-dt/1.2);A.drag=wasDrag&&A.dragV>.06;}if(ext>0){
       const cap=A.set?3:.5;let mv=Math.max(0,ext-cap);if(mv>0){A.x-=dx/d*mv;A.y-=dy/d*mv;ext=cap;} // overloaded or not yet set: she drags
