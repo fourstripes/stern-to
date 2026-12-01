@@ -126,6 +126,18 @@ function pickBol(ln){
   }
   // every line takes its own bollard, and leads the right way: bow lines ahead, stern lines astern, springs along the hull
   const used=new Set(lines.filter(l=>l!==ln&&l.state!=='stowed'&&l.bol).map(l=>l.bol));
+  ln.cross=false;
+  if(ln.kind===-1){ /* stern-to (the nearest bollard is astern of the transom): the quarter lines cross, each to a bollard just
+                       outboard of the opposite quarter, so they hold her square; failing that, one goes straight back */
+    const tx=S.x-cs*LEN/2,ty=S.y-sn*LEN/2;let nq=null,nd=1e9;for(const q of bollards){const d=Math.hypot(q.x-tx,q.y-ty);if(d<nd){nd=d;nq=q;}}
+    const abeam=bollards.some(q=>Math.hypot(q.x-S.x,q.y-S.y)<LEN*.4); /* alongside a quay, not stern-to */
+    if(!abeam&&nq&&nd<26&&(nq.x-tx)*cs+(nq.y-ty)*sn<1&&Math.abs(-(nq.x-tx)*sn+(nq.y-ty)*cs)<BEAM*1.2){
+      const want=-Math.sign(ln.b)*BEAM*.55;let cb=null,cs2=1e9,near0=1e9;
+      for(const q of bollards){const d=Math.hypot(q.x-ln.fx,q.y-ln.fy);if(d<near0)near0=d;if(used.has(q)||d>24)continue;
+        const al=(q.x-tx)*cs+(q.y-ty)*sn,la=-(q.x-tx)*sn+(q.y-ty)*cs;if(al>1||al<-14)continue;
+        const sc=Math.abs(la-want)+Math.abs(al)*.3;if(sc<cs2){cs2=sc;cb=q;}}
+      if(cb){const la=-(cb.x-tx)*sn+(cb.y-ty)*cs;ln.cross=Math.sign(la)===-Math.sign(ln.b);return [cb,Math.hypot(cb.x-ln.fx,cb.y-ln.fy),near0];}}
+  }
   let best=null,bs=1e9,bd=1e9,near=1e9;
   for(const q of bollards){
     const d=Math.hypot(q.x-ln.fx,q.y-ln.fy);if(d<near)near=d;if(used.has(q)||d>(spring?30:24))continue;
@@ -166,8 +178,8 @@ function dropAnchors(){
   const addSides=anchSides().some(sd=>!S.anchors.some(a=>a.side===sd)&&!(S.dropSides||[]).includes(sd));
   /* adding a missing anchor leaves the one already down as it is; otherwise Drop eases the brake and pays out more */
   const resume=addSides?[]:selectedAnchors().filter(A=>!A.paying&&A.L0<140);
-  for(const A of selectedAnchors()){A.held=true;A.weighing=false;A.tapHeave=false;if(resume.includes(A)){A.paying=true;A.scopeSaid=false;A.autoStop=A.L0<SCOPE_OF()-.5;}}
-  if(resume.length)toast(resume.some(a=>a.autoStop)?'Easing out chain to a good scope':'Paying out chain · tap the lock to hold it',1600);
+  for(const A of selectedAnchors()){A.held=true;A.weighing=false;A.tapHeave=false;if(resume.includes(A)){A.paying=true;A.scopeSaid=false;}}
+  if(resume.length)toast('Paying out chain · tap Lock to hold it',1600);
   const pending=S.dropSides||[],missing=anchSides().filter(sd=>!S.anchors.some(a=>a.side===sd)&&!pending.includes(sd));
   if(!missing.length){updateMooringUI();return;}
   S.dropSides=[...pending,...missing];S.anchorCmd=true;updateMooringUI();toast('Anchor party to the bow',1300);
@@ -175,7 +187,7 @@ function dropAnchors(){
 function lockAnchors(){
   if(!canDrive())return;releaseMooringInputs('anchor');
   const anchors=selectedAnchors();if(!anchors.length)return;
-  for(const A of anchors){A.held=true;A.weighing=false;A.paying=false;A.autoStop=false;A.tapHeave=false;}
+  for(const A of anchors){A.held=true;A.weighing=false;A.paying=false;A.tapHeave=false;}
   updateMooringUI();toast('Chain locked · '+Math.floor(Math.max(...anchors.map(a=>a.L0)))+' m out',1500);
 }
 function bringInAnchors(){
@@ -493,16 +505,14 @@ function step(dt){
     if(A.paying&&!(manual>0)&&!A.weighing){ /* a hand on the brake: the anchor runs to the bottom, then the chain is eased out slowly,
                                              a little faster if she falls back on it, and the brake goes on at a good scope */
       A.held=true;const k=Math.sqrt(Math.max(.25,SL)),dep=7*k,need=Math.hypot(d,dep)+1;
-      const med=A.autoStop==='med',base=med&&A.L0>=need+3?0:dt*.6*k; /* on a Med moor she only eases a little slack out until she backs in */
-      if(!manual)A.L0=Math.min(140,A.L0+(A.L0<dep?dt*2.2*k:Math.max(base,Math.min(Math.max(0,need-A.L0),dt*1.2*k))));
-      if(!manual&&A.L0>=dep&&need-A.L0>.2)A.L0=Math.min(140,A.L0+Math.min(need-A.L0,dt*2.6*k)); /* backing in: let it run with her */
-      if(med&&S.inPos&&Math.hypot(u,v)<.35){A.paying=false;A.autoStop=false;A.scopeSaid=true;if(!S.medBrakeSaid){S.medBrakeSaid=true;toast('In the berth · brake on, get the stern lines ashore',2600);}}
-      else if(A.autoStop&&!med&&A.L0>=SCOPE_OF()&&A.L0>=need-.4){A.L0=Math.max(A.L0,SCOPE_OF());A.paying=false;A.autoStop=false;A.scopeSaid=true;toast('Brake on · '+Math.floor(A.L0)+' m out · + for more',2400);}
-      if(A.L0>=dep&&!A.bottomSaid&&Math.hypot(u,v)<.3&&A.L0<SCOPE_OF()){A.bottomSaid=true;toast('Anchor on the bottom · paying out chain',2200);}
+      /* the hand keeps a few metres of slack out and lets it run with her as she falls back or backs in, until you press Lock */
+      if(!manual){const base=A.L0>=need+3?0:dt*.6*k;A.L0=Math.min(140,A.L0+(A.L0<dep?dt*2.2*k:Math.max(base,Math.min(Math.max(0,need-A.L0),dt*2.6*k))));}
+      if(A.med&&S.inPos&&Math.hypot(u,v)<.35&&!S.medLockSaid){S.medLockSaid=true;toast('In the berth · tap Lock to hold her off the quay, then stern lines',3000);}
+      if(A.L0>=dep&&!A.bottomSaid&&Math.hypot(u,v)<.3&&A.L0<SCOPE_OF()){A.bottomSaid=true;toast('Anchor on the bottom · back away, the chain runs out with her',2400);}
       if(A.L0>=140){A.paying=false;toast('All the chain is out · locked',1600);}}
     const SCOPE=Math.ceil(18*Math.max(.7,SL)),inAnchorage=!!(stops&&stops[S.stage].anchor&&Math.hypot(A.x-slip.x,A.y-slip.y)<=slip.len/2);
     const readyToSet=!retrieving&&A.held&&!A.paying&&A.L0>=SCOPE;
-    if(A.paying&&A.L0>=SCOPE&&!A.scopeSaid){A.scopeSaid=true;toast('Enough chain out · tap the lock to hold it',2200);}
+    if(A.paying&&!A.med&&A.L0>=SCOPE&&!A.scopeSaid){A.scopeSaid=true;toast('Enough chain out · tap Lock to hold it',2200);}
     A.settle=inAnchorage&&readyToSet&&Math.hypot(u,v)<.2&&Math.abs(r)<.6*D2R?(A.settle||0)+dt:0;
     if(!A.set&&readyToSet&&(inAnchorage?A.settle>=.75:d>=Math.min(A.L0-1.2,SCOPE*.8))){A.set=true;toast('Anchor holding · '+Math.floor(A.L0)+' m out',1800);}
     if(!retrieving&&A.held&&!A.paying&&!A.set&&A.L0<SCOPE&&S.t-(A.warnT||-9)>8){A.warnT=S.t;toast('Short on chain · tap Pay out for more',2200);}
@@ -1973,7 +1983,7 @@ function sync3D(dt){
   lines.forEach((ln,i)=>{
     const r=ropes[i],ld=leads[i],st=ln.state;r.visible=st==='haul'||st==='fast';ld.visible=st==='throw'||st==='haul';
     if(!r.visible&&!ld.visible)return;
-    {const lat=-(ln.bol.x-S.x)*Math.sin(S.psi)+(ln.bol.y-S.y)*Math.cos(S.psi);fairPt(ln.a,lat>=0?1:-1);}v3b.set(ln.bol.x,(ln.bol.top||1.6)+.5,ln.bol.y);
+    {const lat=ln.cross?ln.b:-(ln.bol.x-S.x)*Math.sin(S.psi)+(ln.bol.y-S.y)*Math.cos(S.psi);fairPt(ln.a,lat>=0?1:-1);}v3b.set(ln.bol.x,(ln.bol.top||1.6)+.5,ln.bol.y);
     if(st==='throw'){
       if(!ln.good){const d=ln.dist||1;v3b.set(ln.fx+(ln.bol.x-ln.fx)/d*ln.reach,.2,ln.fy+(ln.bol.y-ln.fy)/d*ln.reach);}
       const t=Math.min(1,ln.t),arc=Math.sin(Math.PI*t)*5;v3b.lerpVectors(v3a,v3b,t);v3b.y+=arc*.4;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y+=arc;
@@ -2163,7 +2173,7 @@ function advanceDeckWork(dt){
   if(S.anchorCmd&&Math.abs(S.bowX-23.2)<.1){
     const c0=Math.cos(S.psi),s0=Math.sin(S.psi);S.anchorCmd=false;
     const dsides=(S.dropSides||[]).filter(sd=>!S.anchors.some(a=>a.side===sd));S.dropSides=null;
-    for(const sd of dsides){const hp=hawseFor(sd),ax=S.x+hp[0]*c0-hp[1]*s0,ay=S.y+hp[0]*s0+hp[1]*c0;S.anchors.push({side:sd,x:ax,y:ay,L0:3,held:true,paying:true,autoStop:medZone()?'med':true,t:0});}
+    for(const sd of dsides){const hp=hawseFor(sd),ax=S.x+hp[0]*c0-hp[1]*s0,ay=S.y+hp[0]*s0+hp[1]*c0;S.anchors.push({side:sd,x:ax,y:ay,L0:3,held:true,paying:true,med:!!medZone(),t:0});}
     if(dsides.length){
       const nm=dsides.length>1?'Both anchors':['Port','Bow','Starboard'][dsides[0]+1]+' anchor';toast(nm+' away · paying out chain',1500);
       const ax=S.x+hawseFor(dsides[0])[0]*c0,ay=S.y+hawseFor(dsides[0])[0]*s0;
