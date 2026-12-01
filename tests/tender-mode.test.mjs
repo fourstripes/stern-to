@@ -17,3 +17,17 @@ test('tender has no mission', t => {
   assert.deepEqual(h.read("[...document.querySelectorAll('#berths .bc')].map(b=>b.hidden)"), [false, false, false, false]);
   assert.deepEqual(h.errors, []);
 });
+
+// Graphics setting: Auto by default, cycles through fixed High, Medium and Low levels, and is remembered.
+test('graphics setting cycles and holds a fixed water level', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  assert.equal(h.element('gfxBtn').textContent, 'Graphics · Auto');
+  h.click('gfxBtn'); assert.equal(h.element('gfxBtn').textContent, 'Graphics · High');
+  assert.equal(h.read('waterTier.segments'), h.read('waterQuality(false,false).segments'));
+  h.click('gfxBtn'); h.click('gfxBtn'); assert.equal(h.element('gfxBtn').textContent, 'Graphics · Low');
+  assert.equal(h.read('waterTier.segments'), h.read('waterQuality(true,true).segments'));
+  assert.equal(h.read('U.uLow.value'), 1);
+  assert.equal(h.window.localStorage.getItem('sternto-gfx'), 'low');
+  h.click('gfxBtn'); assert.equal(h.element('gfxBtn').textContent, 'Graphics · Auto');
+  assert.deepEqual(h.errors, []);
+});

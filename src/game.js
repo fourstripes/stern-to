@@ -712,10 +712,14 @@ const sea=new T3.Mesh(seaGeometry(waterTier.segments),new T3.ShaderMaterial({uni
   vertexShader:SEA_VERT,
   fragmentShader:SEA_FRAG}));
 sea.frustumCulled=false;scene3.add(sea);
+/* Graphics: Auto adapts to the device and the frame rate; High, Medium and Low hold a fixed level. */
+const GFX_MODES=['auto','high','medium','low'],GFX_TIER={high:{coarse:false,low:false,scale:1},medium:{coarse:true,low:false,scale:.85},low:{coarse:true,low:true,scale:.7}};
+let gfx='auto';try{const g=localStorage.getItem('sternto-gfx');if(GFX_MODES.includes(g))gfx=g;}catch(e){}
 function applyWaterQuality(low){
-  const next=waterQuality(waterCoarse,low);
+  const t=GFX_TIER[gfx],coarse=t?t.coarse:waterCoarse;if(t)low=t.low;
+  const next=waterQuality(coarse,low);
   if(next.segments!==waterTier.segments){const old=sea.geometry;sea.geometry=seaGeometry(next.segments);old.dispose();}
-  waterTier=next;U.uLow.value=waterCoarse||low?1:0;
+  waterTier=next;U.uLow.value=coarse||low?1:0;
   U.uRippleCount.value=next.rippleOctaves;U.uWakeStride.value=next.wakeStride;U.uFoamDetail.value=next.foamDetail;
 }
 
@@ -1980,7 +1984,7 @@ function advanceDeckWork(dt){
 function drawFrame(now){
   const raw=Math.max(0,(now-last)/1000),rdt=Math.min(MAX_FRAME_TIME,raw),active=state==='play'&&!hold;
   let dt=active?rdt:0;last=now;measureLayout();
-  if(active&&qualityController.sample(raw)){qual=qualityController.scale;applyWaterQuality(qualityController.low);resize();}
+  if(active&&gfx==='auto'&&qualityController.sample(raw)){qual=qualityController.scale;applyWaterQuality(qualityController.low);resize();}
   else if(!active)qualityController.resetTiming();
   if(active){
     const plan=planSimulationSteps(acc,dt),epoch=frameEpoch;acc=plan.remainder;
@@ -2408,7 +2412,12 @@ $('helpBtn').onclick=openHelp;$('helpClose').onclick=closeHelp;
 $('go').onclick=start;$('resume').onclick=resume;$('pauseBtn').onclick=togglePause;$('secureBtn').onclick=allSecure;
 {const b=$('minBtn'),setMini=m=>{app.classList.toggle('mini',m);b.setAttribute('aria-pressed',m);b.textContent='Mirroring mode · '+(m?'on':'off');try{localStorage.setItem('sternto-mini',m?'1':'0');}catch(e){}};
  try{if(localStorage.getItem('sternto-mini')==='1')setMini(true);}catch(e){}
- b.onclick=()=>setMini(!app.classList.contains('mini'));
+ b.onclick=()=>setMini(!app.classList.contains('mini'));}
+{const b=$('gfxBtn'),label=()=>{b.textContent='Graphics · '+gfx[0].toUpperCase()+gfx.slice(1);b.setAttribute('aria-label','Graphics quality: '+gfx+'. Tap to change');};
+ const setGfx=m=>{gfx=m;try{localStorage.setItem('sternto-gfx',m);}catch(e){}const t=GFX_TIER[gfx];
+   if(t){qual=t.scale;applyWaterQuality(t.low);}else{qualityController.resetTiming();qual=qualityController.scale;applyWaterQuality(qualityController.low);}resize();label();};
+ b.onclick=()=>setGfx(GFX_MODES[(GFX_MODES.indexOf(gfx)+1)%GFX_MODES.length]);
+ if(gfx!=='auto'){const t=GFX_TIER[gfx];qual=t.scale;applyWaterQuality(t.low);}label();
  ['dock','gLines'].forEach(id=>{const el=$(id);let t=0;el.addEventListener('pointerdown',()=>{el.classList.add('woke');clearTimeout(t);},true);
    ['pointerup','pointercancel'].forEach(n=>el.addEventListener(n,()=>{clearTimeout(t);t=setTimeout(()=>el.classList.remove('woke'),2200);},true));});}
 {const P=['pos-m','pos-r','pos-l'],d=$('dock'),setP=c=>{P.forEach(k=>d.classList.toggle(k,k===c));try{localStorage.setItem('sternto-dockpos',c);}catch(e){}};
