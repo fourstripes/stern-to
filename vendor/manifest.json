@@ -3,7 +3,7 @@
   "version": "0.187.0",
   "source": "https://www.npmjs.com/package/three/v/0.187.0",
   "integrity": "sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==",
-  "sha256": "6d8806091796e179ec9aec0967754589aeb6bca91b0ab064bac13b008a620cdb",
+  "sha256": "fe54723bf7ba158932b7fe4af85a69bbd51fa4bc530d1e552692820c0efce51f",
   "exports": [
     "ACESFilmicToneMapping",
     "AdditiveBlending",
@@ -46,7 +46,6 @@
     "ShaderChunk",
     "ShaderMaterial",
     "Shape",
-    "ShapeUtils",
     "SphereGeometry",
     "Sprite",
     "SpriteMaterial",
