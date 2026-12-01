@@ -165,8 +165,8 @@ function dropAnchors(){
   const addSides=anchSides().some(sd=>!S.anchors.some(a=>a.side===sd)&&!(S.dropSides||[]).includes(sd));
   /* adding a missing anchor leaves the one already down as it is; otherwise Drop eases the brake and pays out more */
   const resume=addSides?[]:selectedAnchors().filter(A=>!A.paying&&A.L0<140);
-  for(const A of selectedAnchors()){A.held=true;A.weighing=false;A.tapHeave=false;if(resume.includes(A)){A.paying=true;A.scopeSaid=false;}}
-  if(resume.length)toast('Paying out chain · tap the lock to hold it',1600);
+  for(const A of selectedAnchors()){A.held=true;A.weighing=false;A.tapHeave=false;if(resume.includes(A)){A.paying=true;A.scopeSaid=false;A.autoStop=A.L0<SCOPE_OF()-.5;}}
+  if(resume.length)toast(resume.some(a=>a.autoStop)?'Easing out chain to a good scope':'Paying out chain · tap the lock to hold it',1600);
   const pending=S.dropSides||[],missing=anchSides().filter(sd=>!S.anchors.some(a=>a.side===sd)&&!pending.includes(sd));
   if(!missing.length){updateMooringUI();return;}
   S.dropSides=[...pending,...missing];S.anchorCmd=true;updateMooringUI();toast('Anchor party to the bow',1300);
@@ -174,7 +174,7 @@ function dropAnchors(){
 function lockAnchors(){
   if(!canDrive())return;releaseMooringInputs('anchor');
   const anchors=selectedAnchors();if(!anchors.length)return;
-  for(const A of anchors){A.held=true;A.weighing=false;A.paying=false;A.tapHeave=false;}
+  for(const A of anchors){A.held=true;A.weighing=false;A.paying=false;A.autoStop=false;A.tapHeave=false;}
   updateMooringUI();toast('Chain locked · '+Math.floor(Math.max(...anchors.map(a=>a.L0)))+' m out',1500);
 }
 function bringInAnchors(){
@@ -482,15 +482,17 @@ function step(dt){
   for(const A of S.anchors){
     const wasDrag=A.drag;A.drag=false;A.load=0;
     const manual=anchorHold&&anchorHold.targets.includes(A)?anchorHold.direction:0;
-    if(manual){A.held=true;A.weighing=false;A.paying=false;if(S.t>=anchorHold.after)A.L0=clamp(A.L0+(manual>0?-.8:2.2)*dt,2,140);}
+    if(manual){A.held=true;A.weighing=false;if(manual>0)A.paying=false;if(S.t>=anchorHold.after)A.L0=clamp(A.L0+(manual>0?-.8:2.2)*dt,2,140);}
     else if(A.weighing){A.held=true;A.paying=false;A.L0=Math.max(2,A.L0-.8*dt);}
     const ha=hawseFor(A.side),fx=S.x+ha[0]*cs-ha[1]*sn,fy=S.y+ha[0]*sn+ha[1]*cs;let dx=A.x-fx,dy=A.y-fy,d=Math.hypot(dx,dy)||1;
     const retrieving=A.tapHeave||(manual?manual>0:A.weighing);A.tapHeave=false;
     if(retrieving&&A.L0<=2.05&&d<=2.5){weighed.push(A);continue;}
     if(retrieving&&A.L0<3&&d<3)A.set=false;
-    if(A.paying&&!manual&&!A.weighing){ /* the windlass pays chain out steadily, stopped or not; faster while she falls back on it */
+    if(A.paying&&!(manual>0)&&!A.weighing){ /* a hand on the brake: the anchor runs to the bottom, then the chain is eased out slowly,
+                                             a little faster if she falls back on it, and the brake goes on at a good scope */
       A.held=true;const k=Math.sqrt(Math.max(.25,SL)),dep=7*k,need=Math.hypot(d,dep)+1;
-      A.L0=Math.min(140,A.L0+Math.max(dt*1.3*k,Math.min(Math.max(0,need-A.L0),dt*2.5*k)));
+      if(!manual)A.L0=Math.min(140,A.L0+(A.L0<dep?dt*2.2*k:Math.max(dt*.6*k,Math.min(Math.max(0,need-A.L0),dt*1.2*k))));
+      if(A.autoStop&&A.L0>=SCOPE_OF()){A.L0=Math.max(A.L0,SCOPE_OF());A.paying=false;A.autoStop=false;A.scopeSaid=true;toast('Brake on · '+Math.floor(A.L0)+' m out · + for more',2400);}
       if(A.L0>=dep&&!A.bottomSaid&&Math.hypot(u,v)<.3&&A.L0<SCOPE_OF()){A.bottomSaid=true;toast('Anchor on the bottom · paying out chain',2200);}
       if(A.L0>=140){A.paying=false;toast('All the chain is out · locked',1600);}}
     const SCOPE=Math.ceil(18*Math.max(.7,SL)),inAnchorage=!!(stops&&stops[S.stage].anchor&&Math.hypot(A.x-slip.x,A.y-slip.y)<=slip.len/2);
@@ -2130,7 +2132,7 @@ function advanceDeckWork(dt){
   if(S.anchorCmd&&Math.abs(S.bowX-23.2)<.1){
     const c0=Math.cos(S.psi),s0=Math.sin(S.psi);S.anchorCmd=false;
     const dsides=(S.dropSides||[]).filter(sd=>!S.anchors.some(a=>a.side===sd));S.dropSides=null;
-    for(const sd of dsides){const hp=hawseFor(sd),ax=S.x+hp[0]*c0-hp[1]*s0,ay=S.y+hp[0]*s0+hp[1]*c0;S.anchors.push({side:sd,x:ax,y:ay,L0:3,held:true,paying:true,t:0});}
+    for(const sd of dsides){const hp=hawseFor(sd),ax=S.x+hp[0]*c0-hp[1]*s0,ay=S.y+hp[0]*s0+hp[1]*c0;S.anchors.push({side:sd,x:ax,y:ay,L0:3,held:true,paying:true,autoStop:true,t:0});}
     if(dsides.length){
       const nm=dsides.length>1?'Both anchors':['Port','Bow','Starboard'][dsides[0]+1]+' anchor';toast(nm+' away · paying out chain',1500);
       const ax=S.x+hawseFor(dsides[0])[0]*c0,ay=S.y+hawseFor(dsides[0])[0]*s0;
@@ -2250,7 +2252,7 @@ function bindHoldButton(button,command,before){
 }
 // Tap changes chain by one metre. A deliberate hold then runs the same selected windlass(es).
 function adjustAnchorChain(targets,direction){
-  for(const A of targets)if(S.anchors.includes(A)){A.held=true;A.weighing=false;A.paying=false;A.tapHeave=direction>0;A.L0=clamp(A.L0-direction,2,140);}
+  for(const A of targets)if(S.anchors.includes(A)){A.held=true;A.weighing=false;if(direction>0)A.paying=false;A.tapHeave=direction>0;A.L0=clamp(A.L0-direction,2,140);}
   updateMooringUI();
 }
 function bindChainButton(button,direction){
