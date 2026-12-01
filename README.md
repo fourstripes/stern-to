@@ -1,6 +1,6 @@
 # Stern-To
 
-A browser docking simulator with a 12 m foiling tender, 50 m superyacht and 74 m megayacht. Practise three berths or sail the four-stop mission with wind, swell, traffic, mooring lines, fenders and anchors. The tender is just for fun: it plays the three harbours, and the mission is for the yachts.
+A browser docking simulator with a 12 m foiling tender, 50 m superyacht and 74 m megayacht. Practise three berths or sail the four-stop mission (it opens at night and dawn breaks on the way to the shipyard) with wind, swell, traffic, mooring lines, fenders and anchors. The tender is just for fun: it plays the three harbours, and the mission is for the yachts.
 
 ## Run the game
 
@@ -57,7 +57,7 @@ Anchors, Lines and Fenders share one skinny panel with three icons and start clo
 
 The equipment cards fit without an internal scroll area. On short landscape screens they use the space beside the helm, with the helm on the opposite side. A layout change releases momentary touches before controls move, while latched throttle stays set. Escape closes an open equipment card before opening the main menu.
 
-The Anchors panel works like a real foredeck with three one-tap buttons. Tap the Port or Starboard anchor at the bow, or the pair for Both (the tender has one Bow anchor). The down arrow lets the anchor go, and the bosun then works the brake: enough chain to reach the bottom, then only as fast as the yacht moves away, so it never runs free. The down arrow pulses while chain is running. Tap the padlock to lock it off; it turns green when the chain is held. Tap the down arrow again to pay out more, or the up arrow to bring the anchor in (tap again to stop). The crew tell you when enough chain is out. The rendered chain and anchor shackle share the hull's anchor socket and remain connected through vessel movement, dropping and retrieval. The Lines panel has its own separate actions. All stop selects neutral; use astern thrust to brake the boat's momentum.
+The Anchors panel works like a real foredeck with three one-tap buttons. Pay out runs the windlass, so chain goes out steadily even when she is stopped. Holding power depends on the anchor having set and on the scope: on a short chain it ploughs out. When an anchor drags, its button, the chain readout and the Anchors tab all turn red; under load the chain lifts and runs bar tight, shivering, with a splash where it snatches up. Tap the Port or Starboard anchor at the bow, or the pair for Both (the tender has one Bow anchor). The down arrow lets the anchor go, and the bosun then works the brake: enough chain to reach the bottom, then only as fast as the yacht moves away, so it never runs free. The down arrow pulses while chain is running. Tap the padlock to lock it off; it turns green when the chain is held. Tap the down arrow again to pay out more, or the up arrow to bring the anchor in (tap again to stop). The crew tell you when enough chain is out. The rendered chain and anchor shackle share the hull's anchor socket and remain connected through vessel movement, dropping and retrieval. The Lines panel has its own separate actions. All stop selects neutral; use astern thrust to brake the boat's momentum.
 
 ## Mission navigation and the final anchorage
 

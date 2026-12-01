@@ -54,7 +54,7 @@ const LEVELS=[
    o.boat(-13,62,-90,28,7);o.boat(172,-45.2,0,36,8);}},
  // Mission: one island, three stops, sailed in one go. Fuel on the south quay (easy), the yard's dock cut into the east side (medium),
  // then stern-to between the piers of the north basin, behind its breakwater (hard).
- {name:'Mission',mission:true,sub:'Fuel, the shipyard, collect the owner, then anchor off the little island. One run, one score.',wind:[10,250],swell:[.3,200],start:[-330,300,0],par:1300,
+ {name:'Mission',mission:true,sub:'A night run for fuel, dawn at the shipyard, collect the owner, then anchor off the little island at dusk. One run, one score.',wind:[10,250],swell:[.3,200],start:[-330,300,0],par:1300,
   stops:[{name:'Fuel dock',dur:9,doing:'Taking fuel',done:'Fuel on board',slip:{x:-60,y:206.6,h:0,len:64,wid:13.5,either:true}},
          {name:'Shipyard',dur:10,doing:'Yard crew at work',done:'Repairs done',slip:{x:181,y:0,h:180,len:60,wid:15.4,either:true}},
          {name:"Owner's berth",dur:14,doing:'Owner flying in',done:'Owner aboard',slip:{x:0,y:-229.5,h:-90,len:58,wid:13.4}},
@@ -80,6 +80,7 @@ const LEVELS=[
   }}
 ];
 let buoys=[],obstacles=[],lvI=0,LV=LEVELS[0],slip=LV.slip,stops=null,allSlips=[];
+const MISSION_NIGHT=.85; /* how dark the mission's opening night run is (1 = the full anchorage night) */
 let navigationPolygons=[],navigationJunctions=[],trafficPolygons=[],navCache={key:'',path:[],index:0,check:0,advice:{text:'',speedLimit:null},blocked:false,finalTarget:null};
 /* mooring: fairleads on the yacht (body coords), bollards on the dock, two dockhands */
 // kind: 1 leads forward, -1 leads aft, 2 forward spring (leads aft from forward of midships), -2 aft spring (leads forward from the quarter)
@@ -241,7 +242,7 @@ function reset(){
   parts=[];$('rud').value=0;cam.x=S.x;cam.y=S.y;
   lines=LINE_DEF.map((d,i)=>({i,name:d[0],kind:d[3],a:d[1]*SL,b:d[2]*SB,state:'stowed',bol:null,L0:0,t:0,ten:0,strain:0,fx:S.x,fy:S.y,ready:false,dist:999,prog:0,reach:0,good:false}));S.bowY=0;sel=-1;haul=0;anchorHold=null;$('result').hidden=true;
   setMooringSection(null);
-  if(stops){slip=stops[0].slip;buildSlipMarker();}
+  if(stops){slip=stops[0].slip;buildSlipMarker();S.night=MISSION_NIGHT;applyNight(S.night);}
   resetTraffic();homeHands();resetVisuals();
 }
 function resetTraffic(){
@@ -479,7 +480,7 @@ function step(dt){
   }
   const weighed=[];
   for(const A of S.anchors){
-    A.drag=false;
+    const wasDrag=A.drag;A.drag=false;A.load=0;
     const manual=anchorHold&&anchorHold.targets.includes(A)?anchorHold.direction:0;
     if(manual){A.held=true;A.weighing=false;A.paying=false;if(S.t>=anchorHold.after)A.L0=clamp(A.L0+(manual>0?-.8:2.2)*dt,2,140);}
     else if(A.weighing){A.held=true;A.paying=false;A.L0=Math.max(2,A.L0-.8*dt);}
@@ -487,22 +488,29 @@ function step(dt){
     const retrieving=A.tapHeave||(manual?manual>0:A.weighing);A.tapHeave=false;
     if(retrieving&&A.L0<=2.05&&d<=2.5){weighed.push(A);continue;}
     if(retrieving&&A.L0<3&&d<3)A.set=false;
-    if(A.paying&&!manual&&!A.weighing){ /* the bosun works the brake: enough to reach the bottom, then only as fast as she moves away */
-      A.held=true;const dep=7*Math.sqrt(Math.max(.25,SL)),need=Math.hypot(d,dep)+1;
-      A.L0=Math.min(140,A.L0+Math.min(Math.max(0,need-A.L0),dt*2.5*Math.sqrt(Math.max(.25,SL))));
-      if(A.L0>=dep&&!A.bottomSaid&&Math.hypot(u,v)<.3&&A.L0<SCOPE_OF()){A.bottomSaid=true;toast('Anchor on the bottom · back away to lay out chain',2200);}
+    if(A.paying&&!manual&&!A.weighing){ /* the windlass pays chain out steadily, stopped or not; faster while she falls back on it */
+      A.held=true;const k=Math.sqrt(Math.max(.25,SL)),dep=7*k,need=Math.hypot(d,dep)+1;
+      A.L0=Math.min(140,A.L0+Math.max(dt*1.3*k,Math.min(Math.max(0,need-A.L0),dt*2.5*k)));
+      if(A.L0>=dep&&!A.bottomSaid&&Math.hypot(u,v)<.3&&A.L0<SCOPE_OF()){A.bottomSaid=true;toast('Anchor on the bottom · paying out chain',2200);}
       if(A.L0>=140){A.paying=false;toast('All the chain is out · locked',1600);}}
     const SCOPE=Math.ceil(18*Math.max(.7,SL)),inAnchorage=!!(stops&&stops[S.stage].anchor&&Math.hypot(A.x-slip.x,A.y-slip.y)<=slip.len/2);
     const readyToSet=!retrieving&&A.held&&!A.paying&&A.L0>=SCOPE;
     if(A.paying&&A.L0>=SCOPE&&!A.scopeSaid){A.scopeSaid=true;toast('Enough chain out · tap the lock to hold it',2200);}
     A.settle=inAnchorage&&readyToSet&&Math.hypot(u,v)<.2&&Math.abs(r)<.6*D2R?(A.settle||0)+dt:0;
     if(!A.set&&readyToSet&&(inAnchorage?A.settle>=.75:d>=Math.min(A.L0-1.2,SCOPE*.8))){A.set=true;toast('Anchor holding · '+Math.floor(A.L0)+' m out',1800);}
-    if(!retrieving&&A.held&&!A.paying&&!A.set&&A.L0<SCOPE&&S.t-(A.warnT||-9)>8){A.warnT=S.t;toast('Short on chain · tap the down arrow and back away',2200);}
+    if(!retrieving&&A.held&&!A.paying&&!A.set&&A.L0<SCOPE&&S.t-(A.warnT||-9)>8){A.warnT=S.t;toast('Short on chain · tap Pay out for more',2200);}
     {const al=(A.x-S.x)*cs+(A.y-S.y)*sn,la=-(A.x-S.x)*sn+(A.y-S.y)*cs;if(al<ha[0]-3&&al>-LEN/2&&Math.abs(la)<BEAM*.55){S.damage=Math.min(100,S.damage+dt*(.6+Math.hypot(u,v)*2));if(S.t-(A.scrT||-9)>4){A.scrT=S.t;toast('Chain scraping the hull · back away from it',2000);}}}
     if(!A.held){A.run=(A.run||0)+dt;if(A.run>.9&&A.run<4.4)A.L0+=4*(1-(A.run-.9)/3.5)*Math.max(.5,SL)*dt;A.L0=Math.max(A.L0,d+1);} /* free chain rumbles out to the sea bed */
-    else{let ext=d-A.L0;if(ext>0){
-      const cap=A.set?3:.5;A.drag=ext>cap&&A.set;if(ext>cap){A.x-=dx/d*(ext-cap);A.y-=dy/d*(ext-cap);ext=cap;} // overloaded or not yet set: she drags
-      const open=-((vx-r*(fy-S.y))*dx+(vy+r*(fx-S.x))*dy)/d,tn=Math.max(0,30e3*ext+25e3*open)*LK;
+    else{let ext=d-A.L0;if(ext<=0&&!A.paying&&!retrieving){A.dragV=(A.dragV||0)*Math.exp(-dt/1.2);A.drag=wasDrag&&A.dragV>.06;}if(ext>0){
+      const cap=A.set?3:.5;let mv=Math.max(0,ext-cap);if(mv>0){A.x-=dx/d*mv;A.y-=dy/d*mv;ext=cap;} // overloaded or not yet set: she drags
+      const open=-((vx-r*(fy-S.y))*dx+(vy+r*(fx-S.x))*dy)/d;let tn=Math.max(0,30e3*ext+25e3*open)*LK;
+      /* holding power: a set anchor on a good scope holds hard; on a short scope the shank lifts and it ploughs out */
+      const hold=(A.set?120e3:30e3)*Math.pow(clamp(A.L0/SCOPE,.3,1),2)*LK;
+      if(tn>hold){const slip=Math.min(.6,(tn-hold)/(30e3*LK))*dt*2.5;A.x-=dx/d*slip;A.y-=dy/d*slip;mv+=slip;tn=hold+(tn-hold)*.35;}
+      A.dragV=(A.dragV||0)+(mv/Math.max(dt,1e-4)-(A.dragV||0))*(1-Math.exp(-dt/1.2)); /* how fast the anchor is ploughing across the bottom */
+      if(A.set&&mv>.005)A.dragV=Math.max(A.dragV,.2); /* a set anchor torn out is dragging at once */
+      A.load=clamp(tn/(60e3*LK),0,1.5); /* 1 = chain bar tight */
+      if(!A.paying&&!retrieving)A.drag=A.dragV>(wasDrag?.06:.12);
       const Fx=tn*dx/d,Fy=tn*dy/d,bx=Fx*cs+Fy*sn,by=-Fx*sn+Fy*cs;X+=bx;Y+=by;N+=ha[0]*by-ha[1]*bx;}}
   }
   if(weighed.length){
@@ -1743,7 +1751,17 @@ const hullHW=xm=>{const x=xm/SL,P=[[25,0],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3]];
 // a point just outboard of the hull at a fairlead: lines and chain start here, so they never cut through the ship
 const fairPt=(xm,sd,lift)=>{const y=(shipId==='tender'?deckY-.25:deckY-.46*SL)+sheerAt(xm)+(lift||0),x=shipId==='tender'?xm:rakeX(xm/SL,y/SL)*SL;return v3a.set(x,y,sd*(HULL_SIDE(xm/SL)*SB+.14)).applyMatrix4(own.matrixWorld);};
 // Weather and mission clocks advance with the simulation, including during frame catch-up.
+/* The mission opens at night: the run to the fuel dock and the fuelling are in the dark, and dawn breaks over the leg to
+   the shipyard, full day by the time she is alongside. The final leg runs on into dusk and night as before. */
+function missionDawn(){
+  if(!stops||S.nightOn)return null;
+  if(S.stage===0)return MISSION_NIGHT;
+  if(S.stage===1){const d=Math.hypot(slip.x-S.x,slip.y-S.y);if(!S.dawn0)S.dawn0=Math.max(d,80);
+    const f=clamp(1-d/S.dawn0,0,1),t=clamp((f-.05)/.8,0,1);return MISSION_NIGHT*(1-t*t*(3-2*t));}
+  return S.stage===2?0:null;}
 function advanceMissionEnvironment(dt){
+  {const n=missionDawn();if(n!=null&&Math.abs(n-(S.night||0))>1e-4){
+    S.night=n;applyNight(n);if(S.stage===1&&n<MISSION_NIGHT*.8&&!S.dawnSaid){S.dawnSaid=true;toast('Dawn breaking over the yard',2400);}}}
   if(stops&&stops[S.stage].anchor&&!S.nightOn&&state==='play'){
     const d=Math.hypot(slip.x-S.x,slip.y-S.y);if(!S.leg0)S.leg0={d:Math.max(d,80),wk:env.wk,sh:env.sh};
     const f=clamp(1-d/S.leg0.d,0,1),ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);},up=ss(0,.3,f),down=ss(.55,1,f);
@@ -1887,8 +1905,8 @@ function sync3D(dt){
       /* The chain leaves the hawse at the angle a hanging chain would take: straight up and down while the
          anchor is under the bow, opening out progressively as she falls back, and pulling straight when tight. */
       const dh=Math.hypot(A.x-v3a.x,A.y-v3a.z),depth=7*Math.sqrt(Math.max(.25,SL)),rise=Math.max(.5,v3a.y)+depth;
-      const slack=Math.max(0,A.L0-Math.hypot(dh,rise));taut=clamp(1-slack/(rise*.8+2),0,1);
-      const tanA=dh/rise*Math.pow(taut,1.3),drop=Math.max(.5,v3a.y+2.5);
+      const slack=Math.max(0,A.L0-Math.hypot(dh,rise));const ld=clamp(A.load||0,0,1);taut=Math.max(clamp(1-slack/(rise*.8+2),0,1),ld);
+      const tanA=dh/rise*Math.pow(taut,1.3)*(1+.8*ld),drop=Math.max(.5,v3a.y+2.5)*(1-.35*ld); /* under load the chain lifts and runs flatter towards the anchor */
       v3d.set(A.x,v3a.y,A.y);own.worldToLocal(v3d);let lx=v3d.x-hp.x,lz=v3d.z-hp.z;const ll=Math.hypot(lx,lz);
       const out=Math.min(drop*tanA,dh);lx=ll>1e-4?lx/ll*out:0;lz=ll>1e-4?lz/ll*out:0;
       if(!tnd){ /* hang just clear of the hull side: when the chain leads aft, where the hull widens, push it out far enough to clear it */
@@ -1898,7 +1916,13 @@ function sync3D(dt){
     }
     const span=v3a.distanceTo(v3b);if(span<1e-5)continue;
     /* slack chain drops from the hawse before curving away; tight chain runs straight */
-    v3c.addVectors(v3a,v3b).multiplyScalar(.5);if(!movingEye){v3c.x+=(v3a.x-v3c.x)*(1-taut)*.6;v3c.z+=(v3a.z-v3c.z)*(1-taut)*.6;}
+    v3c.addVectors(v3a,v3b).multiplyScalar(.5);if(!movingEye){v3c.x+=(v3a.x-v3c.x)*(1-taut)*.6;v3c.z+=(v3a.z-v3c.z)*(1-taut)*.6;
+      const ld=clamp(A.load||0,0,1.5);if(ld>.5)v3c.y+=Math.sin(T*38+i*2)*.05*(ld-.5); /* a bar-tight chain shivers */
+      if(ld>.85&&!(A.snapT>T-1.2)&&(A.ldPrev||0)<=.85){A.snapT=T;v3d.copy(v3a).lerp(v3b,.92); /* snatching tight: water jumps off the chain where it enters the sea */
+        for(let k=0;k<6;k++)spawn(1,v3d.x+rnd(-.6,.6),v3d.z+rnd(-.6,.6),rnd(-1,1),rnd(-1,1),rnd(.4,.8),rnd(.8,1.6),.5);
+        for(let k=0;k<5;k++){const q=puff(v3d.x,Math.max(.2,v3d.y+.3),v3d.z,false);if(!q)break;q.spray=true;q.mist=Math.random()<.6;q.bright=true;q.dr=1.2;q.g=9.8;q.sp.material.color.setHex(0xeef3f5);
+          q.life=q.max=rnd(.5,.9);q.s=rnd(.2,.4);q.vx=rnd(-.8,.8);q.vz=rnd(-.8,.8);q.vy=rnd(1.5,3);}}
+      A.ldPrev=ld;}
     /* links ride on the chain itself: as chain pays out or heaves in they slide out of / back into the pocket, and the paint marks travel with them */
     const Lc=v3a.distanceTo(v3c)+v3c.distanceTo(v3b),ls=tnd?.5:1,P=.2*ls;
     const V=movingEye?Lc:Math.max(A.L0,Lc),limit=Math.min(LINK_MAX,nLinks+LINK_MAX/(tnd?1:2)); /* keep a link budget for each hawse */
@@ -1997,6 +2021,7 @@ function updateMooringUI(){
   const out=lines.filter(l=>l.state!=='stowed'),fast=out.filter(l=>l.state==='fast'),a=S.anchors[0];
   const statuses={anchors:S.anchorCmd?'Working':S.anchors.some(a=>a.weighing)?'Weighing':S.anchors.length>1?'Both':a?(a.side<0?'Port':a.side>0?'Starboard':'Bow'):'',lines:out.length?out.length+' '+(fast.length===out.length?'fast':'out'):'',fenders:FENDL[S.fend]||(S.fendN.some(n=>n>0)?'Stowing':'')};
   for(const section of ['anchors','lines','fenders']){const text=statuses[section],status=$(section+'Status');if(status.textContent!==text)status.textContent=text;$(section+'T').classList.toggle('has-equipment',!!text);}
+  {const dr=S.anchors.some(a=>a.drag);$('anchorsT').classList.toggle('alarm',dr);if(dr&&$('anchorsStatus').textContent!=='Dragging')$('anchorsStatus').textContent='Dragging';}
   {const diagram=$('anchorDiagram'),tender=shipId==='tender',mode=tender?'bow':'paired';
     if(diagram.dataset.mode!==mode)diagram.dataset.mode=mode;
     for(const button of ANCH_BTNS){
@@ -2025,7 +2050,7 @@ function updateMooringUI(){
     if(chain.textContent!==chainText)chain.textContent=chainText;
     chain.setAttribute('aria-label',sides.map(sd=>{const A=anchors.find(a=>a.side===sd);return(sd<0?'Port':sd>0?'Starboard':'Bow')+': '+(A?length(A)+' of chain out':'stowed');}).join('; '));
     const tx=$('scopeTx'),dragging=anchors.some(a=>a.drag),holding=anchors.length&&anchors.every(a=>a.set&&!a.drag),sc=Math.ceil(18*Math.max(.7,SL));
-    const text=pending.length?'Preparing anchor'+(pending.length>1?'s':''):paying?'Paying out':retrieving?'Bringing in':dragging?'Dragging':!anchors.length?'Stowed':holding?'Holding':anchors.some(a=>a.L0<sc)?'Locked · pay out more':'Locked';
+    const text=pending.length?'Preparing anchor'+(pending.length>1?'s':''):paying?'Paying out':retrieving?'Bringing in':dragging?'Dragging':!anchors.length?'Stowed':holding?(anchors.some(a=>(a.load||0)>.8)?'Holding · chain tight':'Holding'):anchors.some(a=>a.L0<sc)?'Locked · pay out more':'Locked';
     if(tx.textContent!==text)tx.textContent=text;tx.className='lt'+(holding?' ok':dragging?' bad':'');
   }
   const one=sel>=0&&lines[sel].state==='fast'?lines[sel]:null,hd=mooringSection==='lines'&&fast.length>0,ab=$('actBox');

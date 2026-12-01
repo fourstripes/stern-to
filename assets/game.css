@@ -536,6 +536,12 @@ html #app,html #app.mooring-wide{--mooring-width:132px;--c:30px}
 @media (pointer:coarse){#app #gLines .mooring-toggle{min-height:38px;height:38px}}
 #app #gLines .mooring-label,#app #gLines .mooring-status,#app #gLines .equipment-label,#app #gLines .equipment-state,#app #gLines .line-label,#app #gLines #actName,#app #gLines .anchor-chain-label,#app #gLines #scopeTx,#app #gLines .anchor-goal .eyebrow,#app #gLines .anchor-goal p{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .tool-icon{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#app #gLines .mooring-toggle.alarm{color:var(--port);border-color:var(--port);animation:anchorAlarm 1s ease-in-out infinite}
+#app #gLines .mooring-toggle.alarm .tool-icon{stroke:var(--port)}
+#app #gLines .mooring-toggle.alarm .mooring-status{color:var(--port)}
+#app #gLines .mooring-toggle.alarm::after{background:var(--port)!important}
+@keyframes anchorAlarm{50%{background:rgba(120,24,18,.55)}}
+@media (prefers-reduced-motion:reduce){#app #gLines .mooring-toggle.alarm{animation:none;background:rgba(120,24,18,.55)}}
 #app #gLines .mooring-toggle.has-equipment::after{content:"";position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--stbd);box-shadow:0 0 0 2px rgba(6,22,32,.94)}
 #app #gLines #cornerBtn{width:18px;height:32px;min-height:0;padding:0;border:0;background:none;color:var(--dim);font-size:13px}
 #app #gLines #cornerBtn:hover{color:var(--ink)}
