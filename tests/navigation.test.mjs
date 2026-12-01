@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as levels from '../src/levels.js';
 import vm from 'node:vm';
 import { closestApproach, classifyEncounter, planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from '../src/navigation.js';
 
@@ -8,7 +9,7 @@ const boat=(id,x,y,heading,speed=3)=>({id,x,y,heading,speed,length:30,beam:7,cru
 const rectangle=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
 const source=readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
 const definitions=source.slice(source.indexOf('/* ---------- ship ---------- */'),source.indexOf('/* mooring:'));
-const context=vm.createContext({createVesselPhysics:()=>({thrusterArm:0})});
+const context=vm.createContext({createVesselPhysics:()=>({thrusterArm:0}),...levels});
 vm.runInContext('const D2R=Math.PI/180,TAU=Math.PI*2;'+definitions,context);
 
 function harbour(ship,index){

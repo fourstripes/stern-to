@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import * as physics from '../src/physics.js';
 import * as navigation from '../src/navigation.js';
 import * as water from '../src/water.js';
+import * as levels from '../src/levels.js';
 
 const source = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
 
@@ -42,7 +43,7 @@ function game() {
   const math = Object.create(Math);
   math.random = () => .5;
   const context = vm.createContext({
-    ...physics, ...navigation, ...water,
+    ...physics, ...navigation, ...water, ...levels,
     Math: math, Set, Map, console, $: element, clearTimeout() {},
     toast() {}, spawn() {}, spray() {}, wakeDrop() {},
     build3D() {}, buildSlipMarker() {}, resetVisuals() {},

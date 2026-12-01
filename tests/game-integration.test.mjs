@@ -94,7 +94,7 @@ test('restart clears transient wake, foam, smoke, ropes and vessel motion', t =>
   h.run('reset();');
   assert.equal(h.run('puffs.every(puff=>puff.life===0&&!puff.sp.visible)'), true);
   assert.equal(h.run('U.uWake.value.every(wake=>wake.w===0)'), true);
-  assert.equal(h.run('[...ropes,...leads,...whip,chainM,chainM2,hose].every(mesh=>!mesh.visible)'), true);
+  assert.equal(h.run('[...ropes,...leads,...whip,hose].every(mesh=>!mesh.visible)'), true);
   assert.deepEqual(h.read('[chainLinks.count,sGeo.instanceCount,stamps.visible,ownDyn.vy,ownDyn.acc]'), [0, 0, false, 0, 0]);
   assert.equal(h.renderer.clearCalls - clearCalls, 2, 'both foam render targets are cleared');
   assert.equal(h.renderer.getRenderTarget(), null, 'the prior render target is restored');

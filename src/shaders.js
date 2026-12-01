@@ -1,0 +1,158 @@
+/* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
+import { WATER_GLSL } from './water.js?v=20261130-arcs';
+
+export const SKY_GLSL=`
+uniform float uT,uNight;uniform vec3 uSun,uFog;
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float s=0.,w=.5;for(int i=0;i<4;i++){s+=w*noise(p);p=p*2.03+17.1;w*=.5;}return s;}
+vec3 sky(vec3 d,float fine){
+  float h=max(d.y,0.);
+  vec3 c=mix(uFog,vec3(.1,.14,.18),pow(h,.5));
+  vec2 uv=d.xz/(h+.18);
+  float cl=fine<-.5?.42+.3*noise(uv*1.3+uT*.005):fbm(uv*.9+vec2(uT*.006,uT*.003));
+  if(fine>.5)cl=cl*.72+fbm(uv*2.7-uT*.004)*.28;
+  float m=smoothstep(.36,.7,cl)*smoothstep(.02,.3,h);
+  float sd=max(dot(d,uSun),0.);
+  vec3 cloud=mix(vec3(.62,.66,.67),vec3(.05,.065,.08),smoothstep(.42,.8,cl));
+  cloud+=vec3(1.,.93,.8)*pow(sd,5.)*(fine>.5?.55:.2)*(1.-smoothstep(.5,.85,cl));
+  c=mix(c,cloud,m*.92);
+  c+=vec3(1.,.95,.86)*(pow(sd,9.)*(fine>.5?.35:.1)+pow(sd,80.)*(fine>.5?1.8:.9))*(1.-m*.7);
+  if(uNight>0.){ // moonlit night: dark blue sky, stars, a milky moon
+    vec3 nc=c*vec3(.14,.17,.26);
+    if(d.y>0.){vec2 sp=d.xz/(d.y+.25)*70.;float st=step(.9965,hash(floor(sp)))*smoothstep(.02,.35,d.y)*(1.-m*.9);nc+=vec3(.85,.9,1.)*st*(.6+.4*sin(uT*3.+hash(floor(sp))*40.));}
+    float md=max(dot(d,uSun),0.);nc+=vec3(1.,.98,.92)*smoothstep(.99935,.99965,md)*1.3+vec3(.55,.6,.72)*pow(md,40.)*.3;
+    c=mix(c,nc,uNight);}
+  return c;
+}`;
+/* the water the hull pushes aside: a hump at the leading end, shoulder waves trailing aft, a pile-up when she moves sideways,
+   boil at the props and thruster */
+export const HULL_GLSL=`
+#define SQ(x) ((x)*(x))
+uniform vec4 uShip,uHull;uniform vec2 uProp;uniform float uQuarter;
+float hullH(vec2 p){
+  vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
+  if(dot(d,d)>L*L*36.)return 0.;
+  float lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),U=uHull.z,V=uHull.w,sc=clamp(L/25.,.35,1.),fw=U<0.?-1.:1.;
+  float back=(fw*L-lx)*fw;
+  float h=min(.5,.03*U*U)*sc*exp(-SQ((back+1.)/(4.5*sc))-SQ(ly/(B*1.6)));
+  /* Kelvin wake: divergent arms at 19.5 deg (tan .354) that close up above a length Froude number of 0.5,
+     crest spacing growing with speed squared, and a soft transverse train inside the wedge astern */
+  float U2=max(U*U,1.5),frL=abs(U)/sqrt(19.62*L),wedge=.354*min(1.,.5/max(frL,.01));
+  h+=min(.28,.018*U*U)*sc*exp(-SQ((abs(ly)-B*.8-wedge*back)/(2.4*sc)))*smoothstep(0.,8.*sc,back)*exp(-back/(L*2.4))*(.75*cos(back*14.7/U2)+.45*cos(back*1.25/sc));
+  float sb=back-2.*L;
+  if(sb>0.)h+=min(.1,.005*U*U)*sc*cos(sb*9.81/U2)*smoothstep(0.,5.*sc,sb)*exp(-sb/(L*2.5))*(1.-smoothstep(.6,1.,abs(ly)/max(B,wedge*back)));
+  float sv=V<0.?-1.:1.;
+  h+=min(.3,.45*V*V)*sc*exp(-SQ((ly-sv*(B+1.2*sc))/(2.2*sc)))*(1.-smoothstep(L*.6,L*1.1,abs(lx)));
+  float pc=uProp.x>0.?-L-4.*sc:-L+7.*sc;
+  h+=.34*abs(uProp.x)*sc*(1.-.8*smoothstep(.5,3.,abs(U)))*exp(-SQ((lx-pc)/(5.5*sc))-SQ(ly/(B*.95)))*(1.+.35*sin(uT*8.+lx*1.9)*cos(uT*6.3+ly*2.3));
+  h-=min(.22,.012*U*U)*sc*exp(-SQ((lx+fw*(L+3.*sc))/(6.5*sc))-SQ(ly/(B*.95)));
+  if(uQuarter>0.&&U>.5)h+=uQuarter*min(.32,.014*U*U)*sc*exp(-SQ((lx+L*.82)/(5.5*sc))-SQ((abs(ly)-B-1.1*sc)/(1.8*sc))); /* a small rise off each quarter, flattening behind the transom */
+  float ts=uProp.y<0.?-1.:1.;
+  h+=.12*abs(uProp.y)*sc*exp(-SQ((lx-L*.8)/(3.*sc))-SQ((ly+ts*(B+2.*sc))/(3.*sc)))*(1.+.4*sin(uT*9.+ly*2.1));
+  return h;
+}`;
+export const SKY_VERT=`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+export const SKY_FRAG=SKY_GLSL+`varying vec3 vD;void main(){gl_FragColor=vec4(sky(normalize(vD),1.),1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  }`;
+export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16];uniform float uLandN;`+WATER_GLSL+HULL_GLSL+`varying vec3 vP;varying vec2 vQ;
+  void main(){
+    vec2 u=position.xy,q=sign(u)*pow(abs(u),vec2(3.))*3000.,p=uCtr+q;
+    vec3 o,tx,tz;waterSurface(p,o,tx,tz);o.y+=hullH(o.xz);
+    for(int i=0;i<16;i++){if(float(i)>=uLandN)break;vec4 r=uLand[i];if(o.x>r.x&&o.x<r.z&&o.z>r.y&&o.z<r.w)o.y=min(o.y,1.1);} /* waves never show through land */
+    vP=o;vQ=p;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);
+  }`;
+export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;varying vec3 vP;varying vec2 vQ;
+  vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
+  void main(){
+    vec2 p=vP.xz;float dist=length(cameraPosition-vP);
+    vec3 surface,tx,tz;waterSurface(vQ,surface,tx,tz);vec3 baseNormal=cross(tz,tx);
+    vec2 g=-baseNormal.xz/max(baseNormal.y,.0001);float hh=surface.y;
+    float kingFoam=0.;if(uKing.w>0.){float X=dot(vQ,uKing.xy)-uKing.z,W=X>0.?11.:24.,e=exp(-X*X/(W*W));
+      kingFoam=smoothstep(.55,.95,e)*smoothstep(-2.,6.,X)*(.4+.6*noise(p*.35+uT*.5))*smoothstep(1.5,3.,uKing.w);}
+    float sh=waterShelter(vQ).x;
+    float h0=hullH(p);g+=vec2(hullH(p+vec2(.5,0.))-h0,hullH(p+vec2(0.,.5))-h0)*2.;hh+=h0;
+    vec2 sd=p-uShip.xy;float slx=dot(sd,uShip.zw),sly=dot(sd,vec2(-uShip.w,uShip.z));
+    float boil=abs(uProp.x)*exp(-SQ((slx-(uProp.x>0.?-uHull.x-5.:-uHull.x+7.))/7.)-SQ(sly/(uHull.y*1.1)));
+    g+=boil*.3*vec2(sin(p.x*3.1+uT*7.)+sin(p.y*5.3-uT*9.),cos(p.y*2.7-uT*6.3)+cos(p.x*4.7+uT*8.));
+    // swell running into the hull bounces back off it as a short train of ripples, strongest on the weather side
+    // distance to the hull's actual waterline outline: fine bow, parallel sides, and a transom with rounded corners
+    // like the drawn hull, so the rim of light and ripples wraps the stern instead of drawing a square
+    float fx0=clamp(slx/uHull.x,-1.,1.),hw0=uHull.y*(fx0>.1?1.-pow((fx0-.1)/.9,2.15):.93+.07*clamp(fx0+.9,0.,1.)); /* fitted to the drawn hull: fine bow, slight taper aft */
+    float rc=uHull.y*.34,dSide=abs(sly)-hw0,dEnd=max(-uHull.x-slx,slx-uHull.x);
+    vec2 qa=vec2(dSide,dEnd)+rc,qp=max(qa,0.);float ql=length(qp),hd0=ql+min(max(qa.x,qa.y),0.)-rc;
+    vec2 nl=ql>1e-4?qp/ql:(dEnd>dSide?vec2(0.,1.):vec2(1.,0.));
+    float shade=.4*exp(-max(hd0,0.)*.45); /* the hull's shadow on the water hugs its real outline, bow included */
+    vec2 fwd=uShip.zw,sideN=normalize(fwd*(slx<0.?-1.:1.)*nl.y+vec2(-uShip.w,uShip.z)*(sly<0.?-1.:1.)*nl.x+1e-5);
+    float incid=max(0.,-dot(sideN,uW[0].xy))+.15,nearH=exp(-max(hd0,0.)/1.3)*step(-.2,hd0);
+    float swPh=uW[0].z*dot(uW[0].xy,p)-uOm[0]*uT;
+    g+=sideN*(uW[0].w*.55+uSlop*.3)*nearH*incid*.45*sin(3.6*max(hd0,0.)-uT*3.4+swPh);
+    // short wind ripples: lighting only, faded with distance
+    vec3 V=normalize(cameraPosition-vP);
+    float foot=max(.001,max(length(dFdx(p)),length(dFdy(p)))),lam=foot<1.7?3.2:0.,amp=uDet*.05;
+    if(lam>2.*foot){float stir=exp(-max(length(p-uShip.xy)-uHull.x,0.)/22.);vec2 pos=p+(4.+7.*stir)*vec2(noise(p*.06+uT*.04),noise(p*.06+5.3-uT*.04))+stir*3.*vec2(noise(p*.31-uT*.2),noise(p*.29+4.2+uT*.18));float am=.45+1.1*noise(p*.11-uT*.05);
+    for(int i=0;i<9;i++){if(lam<=2.*foot||float(i)>=uRippleCount)break;float fi=float(i);vec2 d=rot(uWind,sin(fi*2.4+.6)*(.5+.06*fi));
+      float k=6.2832/lam,x=k*dot(d,pos)-k*1.25*sqrt(lam)*uT+fi*1.7,w=exp(sin(x)-1.),dx=w*cos(x);
+      g+=amp*am*(.45+.55*sh)*k*dx*d*smoothstep(2.,6.,lam/foot);pos-=d*dx*lam*.08;lam*=.7;amp*=.74;}}
+    // rings spreading from where the hull has been: they overlap into a wake
+    float wf=smoothstep(2.,6.,2.6/foot);
+    if(wf>0.&&length(p-uShip.xy)<460.&&length(p-uWakeB.xy)<uWakeB.z)for(int i=0;i<32;i++){if(uWakeStride>1.&&mod(float(i),uWakeStride)>.5)continue;vec4 w=uWake[i];if(w.w<=0.)continue;
+      float age=uT-w.z;if(age>48.)continue;vec2 dv=p-w.xy;float r=length(dv)+.001,x=r-1.15*age;if(abs(x)>5.)continue;
+      float a=w.w*.09*exp(-age*.075)/(1.+r*.06)*exp(-x*x*.2)*wf;
+      g+=dv/r*a*(-.4*x*cos(2.42*x)-2.42*sin(2.42*x));}
+    vec3 n=normalize(vec3(-g.x,1.,-g.y));
+    float fres=.02+.98*pow(1.-max(dot(n,V),0.),5.);
+    vec3 R=reflect(-V,n);R.y=abs(R.y)+.02;R=normalize(R);
+    vec3 deep=vec3(.005,.026,.04);
+    vec3 sss=vec3(.018,.075,.095)*(.3+.7*clamp(hh*.8+.5,0.,1.))*(.6+.4*max(dot(n,uSun),0.));
+    vec3 c=mix(deep+sss,sky(R,(uLow>0.||dist>520.)?-1.:0.),fres);
+    c*=1.-shade;
+    // underwater lights: a turquoise glow round the hull, rippling with the surface
+    if(uUW>0.)c+=vec3(.04,.6,.68)*uUW*exp(-max(hd0,0.)/3.9)*step(-.4,hd0)*(.6+.55*noise(p*.32+vec2(uT*.25,-uT*.2))*noise(p*.9-uT*.3))*(.6+.4*n.y);
+    {float band=(1.-smoothstep(0.,.45,hd0))*step(-.12,hd0);
+     c=mix(c,vec3(.6,.7,.73),band*((.04+.07*noise(p*4.+vec2(uT*1.1,-uT*.8)))*(.4+.6*min(1.,length(uHull.zw)*.5))+(uW[0].w*.9+uSlop*.4)*incid*(.2+.8*max(0.,sin(swPh)))*(.5+.5*noise(p*3.-uT*.5))*.3));}
+    if(uIsle.z>0.){float di=length(p-uIsle.xy)-uIsle.z;c=mix(c,c*.5+vec3(.03,.19,.19)*(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.)),smoothstep(34.,2.,di)*.65);} /* turquoise shallows round the island */
+    c*=1.-.15*uCloud*(1.-uNight)*smoothstep(.5,.78,noise(p*.0032+vec2(uT*.005,uT*.0032))); /* slow cloud shadows drifting across the sea */
+    c=mix(c,c*vec3(.3,.36,.5),uNight);
+    float sp=max(dot(R,uSun),0.);
+    c+=vec3(1.,.95,.85)*(pow(sp,500.)*10.+pow(sp,60.)*.1);
+    // foam field: thick foam is solid, thinning foam opens into a lace of bubble rims, churned water shows dark blue
+    vec2 fu=(p-uFoamC.xy)/uFoamC.z+.5;
+    if(fu.x>0.&&fu.x<1.&&fu.y>0.&&fu.y<1.){vec4 fm=texture2D(tFoam,fu);
+      // fade out irregularly towards the edge of the foam window so the wash never ends in a straight line
+      {vec2 ed=min(fu,1.-fu);float en=.06+.08*noise(p*.07+uT*.02);fm*=smoothstep(0.,en,ed.x)*smoothstep(0.,en,ed.y);}
+      if(fm.r+fm.g>.004){
+        float rim=.35;
+        if(uFoamDetail>.5){vec2 cq=p*(.7+.4*noise(p*.07))+1.8*vec2(noise(p*.23+uT*.03),noise(p*.23+9.1-uT*.03))+vec2(uT*.05,-uT*.04),ci=floor(cq),cf=fract(cq);float f1=9.,f2=9.;
+          for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),hv=vec2(hash(ci+o),hash(ci+o+7.31));hv=.5+.4*sin(uT*.6+6.2832*hv);float dd=length(o+hv-cf);if(dd<f1){f2=f1;f1=dd;}else if(dd<f2)f2=dd;}
+          rim=1.-smoothstep(.02,.24,f2-f1);}
+        float dens=fm.r*2.4,fine=noise(p*5.+uT*.4);
+        float foam=clamp(smoothstep(.8,1.3,dens)+rim*smoothstep(.1,.7,dens)+(fine-.55)*dens*.8,0.,1.);
+        float churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(p*2.1-uT*.3));
+        c+=vec3(.012,.085,.09)*smoothstep(0.,.6,dens)*(1.-foam);
+        c=mix(c,vec3(.07,.21,.23)*(1.-.7*uNight),churn*.5*(1.-foam*.6));
+        c=mix(c,vec3(.7,.78,.8)*(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.)),foam*.9);
+      }}
+    // Crests collect a little wind-driven froth where the analytic surface
+    // compresses. Keep it sparse and fade subpixel detail before the horizon.
+    float crest=smoothstep(.13,.34,1.-baseNormal.y)*smoothstep(.7,1.6,uDet)*smoothstep(.1,.5,hh)*(1.-smoothstep(.3,1.,foot));
+    if(crest>.002){float flecks=smoothstep(.48,.78,noise(p*1.25+vec2(uT*.2,-uT*.1)));c=mix(c,vec3(.7,.78,.8)*(1.-.68*uNight),crest*flecks*.65);}
+    if(kingFoam>0.)c=mix(c,vec3(.8,.86,.88)*(1.-.6*uNight),kingFoam*.7); // the crest breaking along its face
+    c=mix(c,uFog,1.-exp(-dist*dist*uFogK*uFogK));
+    gl_FragColor=vec4(c,1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+export const FOAM_FADE_VERT=`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+export const FOAM_FADE_FRAG=`uniform sampler2D tPrev;uniform vec2 uShift;uniform float uDecay,uTexel,uSpread;varying vec2 vUv;
+  void main(){vec2 u=vUv+uShift;vec4 c=vec4(0.);float e=uTexel;
+    if(u.x>e&&u.x<1.-e&&u.y>e&&u.y<1.-e)c=texture2D(tPrev,u)*(1.-4.*uSpread)+(texture2D(tPrev,u+vec2(e,0.))+texture2D(tPrev,u-vec2(e,0.))+texture2D(tPrev,u+vec2(0.,e))+texture2D(tPrev,u-vec2(0.,e)))*uSpread;
+    gl_FragColor=c*uDecay;}`;
+export const FOAM_STAMP_VERT=`attribute vec4 aP;attribute vec3 aC;uniform vec3 uC;varying vec2 vUv,vI;
+  void main(){float c=cos(aP.w),s=sin(aP.w);vec2 q=vec2(c*position.x-s*position.y,s*position.x+c*position.y)*aP.z+aP.xy;
+    vUv=vec2((uv.x*.96+.02+aC.z)/4.,uv.y);vI=aC.xy;gl_Position=vec4((q-uC.xy)/(uC.z*.5),0.,1.);}`;
+export const FOAM_STAMP_FRAG=`uniform sampler2D map;varying vec2 vUv,vI;void main(){gl_FragColor=vec4(vI*texture2D(map,vUv).a,0.,1.);}`;
+export const TRAIL_FOAM_VERT=`uniform vec3 uC;varying vec2 vUv;varying float vA;void main(){vUv=uv;vA=color.a;gl_Position=vec4((position.xz-uC.xy)/(uC.z*.5),0.,1.);}`;
+export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW;varying vec2 vUv;varying float vA;void main(){gl_FragColor=vec4(texture2D(map,vUv).a*vA*uW,0.,0.,1.);}`;
