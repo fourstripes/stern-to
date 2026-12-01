@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createGameHarness } from './helpers/game-harness.mjs';
+
+// The row is a Med moor: the arrow leads to a drop zone ahead of the berth, the chain runs out with her as she backs in,
+// and two anchors holding ahead score best; the tender and the other harbours have no zone.
+test('the row guides to a drop zone, pays chain out while backing in and rewards two anchors', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.run("openMenu();setShip('super');pick(1);state='play';obstacles=[];env.wk=env.sh=0;updateNavigation(0);");
+  const zone = h.read('medZone()');
+  assert.ok(zone && zone.r > 10, 'a drop zone exists');
+  assert.deepEqual(h.read('navCache.finalTarget'), [zone.x, zone.y], 'the arrow leads to the zone first');
+  h.run('S.x=medZone().x;S.y=medZone().y;S.psi=slip.h;S.u=S.v=S.r=0;S.anchSel=2;dropAnchors();S.bowX=23.2;advanceDeckWork(1/60);');
+  assert.deepEqual(h.read("S.anchors.map(a=>a.autoStop)"), ['med', 'med']);
+  h.run('for(let i=0;i<60*12;i++)step(1/60);');
+  const held = h.read('S.anchors.map(a=>a.L0)');
+  h.run('for(let i=0;i<60*90&&Math.hypot(S.x-slip.x,S.y-slip.y)>2;i++){S.lever=[-.32,-.32];S.psi=slip.h;S.r=0;S.v=0;step(1/60);}');
+  const out = h.read('S.anchors.map(a=>a.L0)');
+  assert.ok(out[0] > held[0] + 30, `chain ran out with her (${held[0].toFixed(1)} -> ${out[0].toFixed(1)} m)`);
+  assert.ok(h.read('Math.hypot(S.x-slip.x,S.y-slip.y)') < 3, 'she reached the berth');
+  h.run('for(let i=0;i<60*4;i++){S.lever=[0,0];S.u*=.9;S.psi=slip.h;S.r=0;S.v=0;step(1/60);}S.u=S.v=S.r=0;mooredStart();for(let i=0;i<60*8&&!S.done;i++)step(1/60);');
+  assert.equal(h.read('S.done'), true);
+  assert.equal(h.read('medAnchors()'), 2);
+  assert.equal(h.element('rScore').textContent, '100');
+  assert.match(h.element('rText').textContent, /Med moor/);
+  h.run("setShip('tender');pick(1);");assert.equal(h.read('medZone()'), null);
+  h.run("setShip('super');pick(0);");assert.equal(h.read('medZone()'), null);
+  assert.deepEqual(h.errors, []);
+});
