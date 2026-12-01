@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261130-arcs';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261201-punch';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261201-punch';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261201-slim';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261201-slim';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1119,7 +1119,7 @@ const mkRope=()=>{const m=new T3.Mesh(new T3.BufferGeometry(),ropeM);m.visible=f
 const ropes=[0,1,2,3,4,5].map(mkRope),leads=[0,1,2,3,4,5].map(mkRope);
 const ROPE_WHITE=col(0xf1ece0),ROPE_AMBER=col(0xffb547),ROPE_RED=col(0xff2a1a);ropes.forEach(r=>{r.material=new T3.MeshBasicMaterial({color:ROPE_WHITE.clone()});});
 /* ropes keep at least about a pixel and a half of thickness on screen, so a distant line never breaks up into dashes */
-const ropeRad=(base,p)=>Math.max(base,camera.position.distanceTo(p)*.0017);
+let ropePx=.0008;const ropeRad=(base,p)=>Math.max(base,camera.position.distanceTo(p)*ropePx); /* never thinner than about 1.5 px on screen */
 const whip=[mkRope(),mkRope()];whip.forEach(w=>w.material=ropeRed);
 const LINK_MAX=220,chainLinks=new T3.InstancedMesh(new T3.TorusGeometry(.085,.028,5,10).scale(1.75,1,1),new T3.MeshStandardMaterial({color:0xffffff,roughness:.45,metalness:.55}),LINK_MAX);
 /* at night the chain glows softly in its own colours (paint marks included) so it stays readable against dark water */
@@ -1351,7 +1351,7 @@ function updateMooringLines(){
   for(const o of obstacles){if(!o.lines)continue;o.mesh.updateMatrixWorld();const sc=o.l/50;
     for(const l of o.lines){const [lx,lz,b]=l,y=3.1+SHEER(lx);v3a.set(rakeX(lx,y),y,lz).applyMatrix4(o.mesh.matrixWorld);v3b.set(b.x,(b.top||1.6)+.55,b.y);
       const d=v3a.distanceTo(v3b);if(!l.L0)l.L0=d*1.03;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(.2,v3c.y-Math.min(3,Math.sqrt(Math.max(0,l.L0-d)*d)*.35));
-      tubeFill(pos,k*(ML_N+1)*ML_R,v3a,v3c,v3b,ropeRad(.06*Math.max(.8,sc),v3c),ML_N,ML_R);k++;}}
+      tubeFill(pos,k*(ML_N+1)*ML_R,v3a,v3c,v3b,ropeRad(.035*Math.max(.8,sc),v3c),ML_N,ML_R);k++;}}
   mooringLines.geometry.attributes.position.needsUpdate=true;
 }
 function build3D(){
@@ -1738,7 +1738,8 @@ function sync3D(dt){
   }
   {const q=S.cineT==null?0:clamp((S.cineT-1.2)/2.2,0,1);anchMast.scale.y=Math.max(.001,q);anchMast.visible=q>0;anchLamp.visible=q>=1;}
   {const nv=U.uNight.value;navGlow.forEach(g=>{g.material.opacity=nv*.55;g.visible=nv>.02;});}
-  U.uUW.value=S.uw||0;
+  U.uUW.value=Math.max(S.uw||0,shipId==='tender'?0:ssm(.4,.75,U.uNight.value)); /* the yacht's underwater lights come on after dark */
+  ropePx=.75*2*Math.tan(camera.fov*D2R/2)/Math.max(200,AH||720);
   U.uT.value=T;setWaves();updateWakeBounds();U.uCloud.value=EX.cloudShadow?1:0;U.uQuarter.value=EX.quarter?1-(S.foil||0):0;U.uKing.value.set(KW.d[0],KW.d[1],KW.pos,KW.on?KW.A:0);U.uSlip.value.set(shC.x,shC.y,GEO);
   // heel in the turn, trim with the throttle, and a lurch when she hits something
   ownDyn.acc+=((S.u-ownDyn.pu)/Math.max(dt,.001)-ownDyn.acc)*(1-Math.exp(-dt*3));ownDyn.pu=S.u;
@@ -1833,12 +1834,12 @@ function sync3D(dt){
       const t=Math.min(1,ln.t),arc=Math.sin(Math.PI*t)*5;v3b.lerpVectors(v3a,v3b,t);v3b.y+=arc*.4;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y+=arc;
       setTube(ld,v3a,v3c,v3b,.03);
     }else if(st==='haul'){
-      const qTop=(ln.bol.top||1.6)+.3;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(qTop,v3c.y-1.2);setTube(ld,v3a,v3c,v3b,ropeRad(.03,v3c));
+      const qTop=(ln.bol.top||1.6)+.3;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(qTop,v3c.y-1.2);setTube(ld,v3a,v3c,v3b,ropeRad(.02,v3c));
       const t=Math.max(.03,ln.prog),u1=1-t;v3d.copy(v3a).multiplyScalar(u1*u1).addScaledVector(v3c,2*u1*t).addScaledVector(v3b,t*t);
-      v3c.lerpVectors(v3a,v3c,t);setTube(r,v3a,v3c,v3d,ropeRad(.085,v3c));r.material.color.copy(ROPE_WHITE);
+      v3c.lerpVectors(v3a,v3c,t);setTube(r,v3a,v3c,v3d,ropeRad(.045,v3c));r.material.color.copy(ROPE_WHITE);
     }else{
       const d=Math.hypot(ln.bol.x-ln.fx,ln.bol.y-ln.fy);v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max((ln.bol.top||1.6)+.3,v3c.y-Math.min(3,Math.sqrt(Math.max(0,ln.L0-d)*d)*.35)); /* at worst it rests on the quay edge, never through it */
-      const sx=ln.strain||0;v3c.y+=Math.sin(T*70)*sx*.3;setTube(r,v3a,v3c,v3b,ropeRad(.085+Math.min(.12,sx*.09),v3c));
+      const sx=ln.strain||0;v3c.y+=Math.sin(T*70)*sx*.3;setTube(r,v3a,v3c,v3b,ropeRad(.045+Math.min(.06,sx*.05),v3c));
       ln.loadS=(ln.loadS||0)+((ln.ten||0)/(50e3*LK)-(ln.loadS||0))*(1-Math.exp(-dt/.8));ln.redS=(ln.redS||0)+((sx>.35?1:0)-(ln.redS||0))*(1-Math.exp(-dt/.4));
       r.material.color.copy(ROPE_WHITE).lerp(ROPE_AMBER,clamp((ln.loadS-.75)/.5,0,1)).lerp(ROPE_RED,clamp(ln.redS,0,1)); /* eases white to amber to red, no flicker */
     }
