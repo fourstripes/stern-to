@@ -64,7 +64,7 @@ export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16]
     for(int i=0;i<16;i++){if(float(i)>=uLandN)break;vec4 r=uLand[i];if(o.x>r.x&&o.x<r.z&&o.z>r.y&&o.z<r.w)o.y=min(o.y,1.1);} /* waves never show through land */
     vP=o;vQ=p;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);
   }`;
-export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;varying vec3 vP;varying vec2 vQ;
+export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
   vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
   void main(){
     vec2 p=vP.xz;float dist=length(cameraPosition-vP);
@@ -92,6 +92,10 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     // short wind ripples: lighting only, faded with distance
     vec3 V=normalize(cameraPosition-vP);
     float foot=max(.001,max(length(dFdx(p)),length(dFdy(p)))),lam=foot<1.7?3.2:0.,amp=uDet*.05;
+    /* a middle cascade of wind chop between the swell and the ripples (about 13 to 6 m), so the sea is not smooth up close */
+    if(uLow<.5&&foot<5.){float lm=13.,am2=.075*uDet;vec2 pm=p+6.*vec2(noise(p*.017+uT*.015),noise(p*.017+7.3-uT*.015));
+      for(int i=0;i<3;i++){float fi=float(i);vec2 d=rot(uWind,(fi-1.)*.62+.25*sin(fi*3.1));float k=6.2832/lm,x=k*dot(d,pm)-sqrt(9.81*k)*uT+fi*2.3,w=exp(sin(x)-1.);
+        g+=am2*(.35+.65*sh)*k*w*cos(x)*d*smoothstep(5.,1.5,foot);lm*=.72;am2*=.8;}}
     if(lam>2.*foot){float stir=exp(-max(length(p-uShip.xy)-uHull.x,0.)/22.);vec2 pos=p+(4.+7.*stir)*vec2(noise(p*.06+uT*.04),noise(p*.06+5.3-uT*.04))+stir*3.*vec2(noise(p*.31-uT*.2),noise(p*.29+4.2+uT*.18));float am=.45+1.1*noise(p*.11-uT*.05);
     for(int i=0;i<9;i++){if(lam<=2.*foot||float(i)>=uRippleCount)break;float fi=float(i);vec2 d=rot(uWind,sin(fi*2.4+.6)*(.5+.06*fi));
       float k=6.2832/lam,x=k*dot(d,pos)-k*1.25*sqrt(lam)*uT+fi*1.7,w=exp(sin(x)-1.),dx=w*cos(x);
@@ -106,8 +110,18 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     float fres=.02+.98*pow(1.-max(dot(n,V),0.),5.);
     vec3 R=reflect(-V,n);R.y=abs(R.y)+.02;R=normalize(R);
     vec3 deep=vec3(.005,.026,.04);
-    vec3 sss=vec3(.018,.075,.095)*(.3+.7*clamp(hh*.8+.5,0.,1.))*(.6+.4*max(dot(n,uSun),0.));
-    vec3 c=mix(deep+sss,sky(R,(uLow>0.||dist>520.)?-1.:0.),fres);
+    float nv=max(dot(n,V),0.),crestT=clamp(hh*.55+.45,0.,1.);
+    vec3 Ls=normalize(uSun);float sunUp=(1.-uNight)*smoothstep(-.05,.3,Ls.y);
+    /* looking down into the water shows a little more colour than at a glancing angle */
+    vec3 body=deep+vec3(.004,.022,.026)*nv*nv;
+    vec3 sss=vec3(.018,.075,.095)*(.3+.7*crestT)*(.6+.4*max(dot(n,Ls),0.));
+    /* sunlight passing through the thin tops of the waves: a turquoise glow on crests seen towards the sun */
+    float back=pow(max(dot(V,-normalize(Ls+n*.75)),0.),2.5)*(.25+.75*crestT*crestT),face=pow(max(dot(n,normalize(V*vec3(1.,0.,1.)+vec3(0.,.4,0.))),0.),3.)*crestT;
+    sss+=vec3(.03,.27,.24)*(back+.18*face)*sunUp*(.55+.45*smoothstep(.8,1.5,uDet));
+    vec3 c=mix(body+sss,sky(R,(uLow>0.||dist>520.)?-1.:0.),fres);
+    /* reflections of the yachts, quays and town (High graphics), rippled by the surface */
+    if(uRefl>0.){vec4 rp=uReflMat*vec4(vP.x,0.,vP.z,1.);vec2 ruv=rp.xy/rp.w+n.xz*(.022+.03*min(uDet,1.4))/(1.+dist*.004);
+      vec4 rc=texture2D(tRefl,clamp(ruv,.001,.999));c=mix(c,rc.rgb*.92,rc.a*uRefl*clamp(fres*1.5+.07,0.,.85)*exp(-dist/420.));} /* local: boats and quays, fading with distance */
     c*=1.-shade;
     // underwater lights: a turquoise glow round the hull, rippling with the surface
     if(uUW>0.)c+=vec3(.04,.6,.68)*uUW*exp(-max(hd0,0.)/3.9)*step(-.4,hd0)*(.6+.55*noise(p*.32+vec2(uT*.25,-uT*.2))*noise(p*.9-uT*.3))*(.6+.4*n.y);
@@ -138,7 +152,13 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     // Crests collect a little wind-driven froth where the analytic surface
     // compresses. Keep it sparse and fade subpixel detail before the horizon.
     float crest=smoothstep(.13,.34,1.-baseNormal.y)*smoothstep(.7,1.6,uDet)*smoothstep(.1,.5,hh)*(1.-smoothstep(.3,1.,foot));
-    if(crest>.002){float flecks=smoothstep(.48,.78,noise(p*1.25+vec2(uT*.2,-uT*.1)));c=mix(c,vec3(.7,.78,.8)*(1.-.68*uNight),crest*flecks*.65);}
+    if(crest>.002){float flecks=smoothstep(.48,.78,noise(p*1.25+vec2(uT*.2,-uT*.1)));c=mix(c,vec3(.7,.78,.8)*(1.-.68*uNight),crest*flecks*.5);}
+    /* whitecaps: where the waves fold over (the surface squeezes together) the crest breaks white, more in a stronger wind;
+       the foam is streaked along the wind and tears into patches */
+    {float J=tx.x*tz.z-tx.z*tz.x,fold=smoothstep(1.-.17*uChop,1.-.4*uChop,J)*smoothstep(1.,1.55,uDet)*(1.-smoothstep(.6,2.4,foot));
+     if(fold>.002){vec2 wd=uWind,wp=vec2(dot(p,wd),dot(p,vec2(-wd.y,wd.x)));
+       float streak=noise(vec2(wp.x*.18,wp.y*.9)+vec2(-uT*.25,0.))*.6+noise(p*.9+uT*.1)*.4,tear=smoothstep(.42,.74,streak+fold*.28);
+       c=mix(c,vec3(.78,.84,.86)*(1.-.66*uNight)*(.8+.2*max(dot(n,Ls),0.)),clamp(fold*tear*1.15,0.,.92));}}
     if(kingFoam>0.)c=mix(c,vec3(.8,.86,.88)*(1.-.6*uNight),kingFoam*.7); // the crest breaking along its face
     c=mix(c,uFog,1.-exp(-dist*dist*uFogK*uFogK));
     gl_FragColor=vec4(c,1.);

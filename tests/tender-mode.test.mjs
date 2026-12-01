@@ -31,3 +31,16 @@ test('graphics setting cycles and holds a fixed water level', t => {
   h.click('gfxBtn'); assert.equal(h.element('gfxBtn').textContent, 'Graphics · Auto');
   assert.deepEqual(h.errors, []);
 });
+
+// Restarting on the spot must not poison the wake trail: its smoothed heading and speed stay finite and it keeps drawing.
+test('wake trail survives a restart in place', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.run("openMenu();setShip('super');pick(0);start();obstacles=[];S.x=-500;S.y=300;S.psi=0;S.u=5;");
+  h.run('for(let i=0;i<60*6;i++){S.u=5;T+=1/60;updateTrail(1/60);}');
+  assert.ok(h.read('trail.length') > 10);
+  h.run("start();obstacles=[];S.x=-500;S.y=300;S.psi=0;S.u=5;for(let i=0;i<60*6;i++){S.u=5;T+=1/60;updateTrail(1/60);}");
+  assert.equal(h.read('Number.isFinite(S.trPsi)&&Number.isFinite(S.trU)'), true);
+  assert.equal(h.read('trail.every(q=>Number.isFinite(q.psi)&&Number.isFinite(q.u))'), true);
+  assert.equal(h.read('[...trailMesh.geometry.attributes.position.array].every(Number.isFinite)'), true);
+  assert.deepEqual(h.errors, []);
+});

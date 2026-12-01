@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261130-arcs';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261201-split';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261201-split';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261201-water';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261201-water';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -205,7 +205,7 @@ function reset(){
   lines=LINE_DEF.map((d,i)=>({i,name:d[0],kind:d[3],a:d[1]*SL,b:d[2]*SB,state:'stowed',bol:null,L0:0,t:0,ten:0,strain:0,fx:S.x,fy:S.y,ready:false,dist:999,prog:0,reach:0,good:false}));S.bowY=0;sel=-1;haul=0;anchorHold=null;$('result').hidden=true;
   setMooringSection(null);
   if(stops){slip=stops[0].slip;buildSlipMarker();S.night=MISSION_NIGHT;applyNight(S.night);}
-  resetTraffic();homeHands();resetVisuals();
+  resetTraffic();homeHands();resetVisuals();resetTrail();
 }
 function resetTraffic(){
   for(const o of obstacles)if(o.tr){
@@ -686,7 +686,7 @@ function waveSampleAt(x,z){
   return sampleWater(WV,waterSettings,x,z,T,waterProbe);
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uOm:{value:uOm},uChop:{value:WV.chop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uOm:{value:uOm},uChop:{value:WV.chop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
 const shelter=(x,z)=>{const t=clamp((Math.hypot(x-shC.x,z-shC.y)-45*GEO)/(165*GEO),0,1);return .22+.78*t*t*(3-2*t);};
@@ -702,7 +702,7 @@ const wakeDrop=(x,y,amp)=>{U.uWake.value[wkI].set(x,y,T,amp);wkI=(wkI+1)%32;};
 const skyM=new T3.Mesh(new T3.SphereGeometry(5000,32,16),new T3.ShaderMaterial({uniforms:U,side:T3.BackSide,depthWrite:false,fog:false,
   vertexShader:SKY_VERT,
   fragmentShader:SKY_FRAG}));
-skyM.frustumCulled=false;scene3.add(skyM);
+skyM.frustumCulled=false;skyM.layers.set(1);scene3.add(skyM);
 function seaGeometry(segments){
   const geometry=new T3.PlaneGeometry(2,2,segments,segments);
   // This shader supplies its own coordinates and analytic normals.
@@ -711,7 +711,7 @@ function seaGeometry(segments){
 const sea=new T3.Mesh(seaGeometry(waterTier.segments),new T3.ShaderMaterial({uniforms:U,fog:false,side:T3.DoubleSide,
   vertexShader:SEA_VERT,
   fragmentShader:SEA_FRAG}));
-sea.frustumCulled=false;scene3.add(sea);
+sea.frustumCulled=false;sea.layers.set(1);scene3.add(sea);
 /* Graphics: Auto adapts to the device and the frame rate; High, Medium and Low hold a fixed level. */
 const GFX_MODES=['auto','high','medium','low'],GFX_TIER={high:{coarse:false,low:false,scale:1},medium:{coarse:true,low:false,scale:.85},low:{coarse:true,low:true,scale:.7}};
 let gfx='auto';try{const g=localStorage.getItem('sternto-gfx');if(GFX_MODES.includes(g))gfx=g;}catch(e){}
@@ -928,7 +928,7 @@ const makeWaveSheet=sd=>{const geo=new T3.BufferGeometry(),uv=[],idx=[];
   for(let i=0;i<BW_N-1;i++)for(let r=0;r<BW_R-1;r++){const a=i*BW_R+r,b=a+BW_R;idx.push(a,b,b+1,a,b+1,a+1);}
   geo.setAttribute('position',new T3.Float32BufferAttribute(new Float32Array(BW_N*BW_R*3),3).setUsage(T3.DynamicDrawUsage));geo.setAttribute('uv',new T3.Float32BufferAttribute(uv,2).setUsage(T3.DynamicDrawUsage));geo.setIndex(idx);
   geo.setAttribute('color',new T3.Float32BufferAttribute(new Float32Array(BW_N*BW_R*4).fill(1),4).setUsage(T3.DynamicDrawUsage));
-  const m=new T3.Mesh(geo,bowWaveMat);m.frustumCulled=false;m.visible=false;m.userData.sd=sd;scene3.add(m);return m;};
+  const m=new T3.Mesh(geo,bowWaveMat);m.frustumCulled=false;m.visible=false;m.userData.sd=sd;m.layers.set(1);scene3.add(m);return m;};
 const bowWave=[-1,1].map(makeWaveSheet),quarterWave=[-1,1].map(makeWaveSheet);
 /* Wake ribbons. The yacht's recent track (four samples a second, about half a minute) carries a beam-wide wake and the
    four thin Kelvin lines that peel off the bow shoulders and the stern quarters at about 19.5 degrees. Each is a strip
@@ -952,7 +952,7 @@ function resetTrail(){trail.length=0;trAcc=0;if(typeof trailFoam!=='undefined')t
 function updateTrail(dt){
   const on=(state==='play'||state==='menu')&&shipId!=='tender'&&!S.passing;trailFoam.visible=on&&trail.length>1;if(!on){resetTrail();return;}
   const u=S.u,k=clamp((u-1.1)/3,0,1)*(1-(S.foil||0));trOdo+=Math.max(0,u)*dt;trAcc+=dt;
-  {const a=1-Math.exp(-dt/2.5);if(!trail.length){S.trPsi=S.psi;S.trU=u;}S.trPsi+=Math.atan2(Math.sin(S.psi-S.trPsi),Math.cos(S.psi-S.trPsi))*a;S.trU+=(u-S.trU)*a;}
+  {const a=1-Math.exp(-dt/2.5);if(!trail.length||!Number.isFinite(S.trPsi)||!Number.isFinite(S.trU)){S.trPsi=S.psi;S.trU=u;}S.trPsi+=Math.atan2(Math.sin(S.psi-S.trPsi),Math.cos(S.psi-S.trPsi))*a;S.trU+=(u-S.trU)*a;}
   if(trAcc>=TR_DT||!trail.length){trAcc=0;trail.unshift({x:S.x,y:S.y,psi:S.trPsi,u:S.trU,k,odo:trOdo,t:T});if(trail.length>TR_N)trail.pop();}
   if(trail.length>1&&Math.hypot(trail[0].x-trail[1].x,trail[0].y-trail[1].y)>40){resetTrail();return;} /* a restart or mission skip moved her */
   if(trail.length<2)return;
@@ -1228,10 +1228,10 @@ function advanceFoam(){
     const x0=Math.cos(a0)*r0,z0=Math.sin(a0)*r0,x1=Math.cos(a1)*r1,z1=Math.sin(a1)*r1;
     pos.push(x0,-5,z0,x1,-5,z1,x1,h1,z1,x0,-5,z0,x1,h1,z1,x0,h0,z0);}
   const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));
-  scene3.add(new T3.Mesh(g,new T3.MeshBasicMaterial({color:col(0x1d2529),side:T3.DoubleSide})));})();
+  const m=new T3.Mesh(g,new T3.MeshBasicMaterial({color:col(0x1d2529),side:T3.DoubleSide}));m.layers.set(1);scene3.add(m);})(); /* too far off to reflect */
 // berth marker
 const slipG=new T3.Group(),slipFill=new T3.MeshBasicMaterial({color:0xffb547,transparent:true,opacity:.14,depthWrite:false,fog:false}),slipLine=new T3.LineBasicMaterial({color:0xffb547,fog:false});
-scene3.add(slipG);
+scene3.add(slipG);slipG.layers.set(1);
 /* Med moor drop zone: a dashed ring with an anchor mark on the water, the same amber as the berth */
 const medG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)continue;const a0=k/N*TAU,a1=(k+1)/N*TAU;pts.push(new T3.Vector3(Math.cos(a0),0,Math.sin(a0)),new T3.Vector3(Math.cos(a1),0,Math.sin(a1)));}
   g.add(new T3.LineSegments(new T3.BufferGeometry().setFromPoints(pts),slipLine));
@@ -1242,7 +1242,7 @@ const medG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)
   const fl=(sx)=>{const a=Math.PI*(sx<0?1.12:1.88),x=Math.cos(a)*.62,z=-.25+Math.sin(a)*.62;ap.push(P(x,z),P(x+sx*.14,z+.16),P(x,z),P(x-sx*.04,z+.2));};fl(-1);fl(1);
   for(let k=0;k<12;k++){const a0=k/12*TAU,a1=(k+1)/12*TAU,r=.11;ap.push(P(Math.cos(a0)*r,.73+Math.sin(a0)*r),P(Math.cos(a1)*r,.73+Math.sin(a1)*r));}
   g.add(new T3.LineSegments(new T3.BufferGeometry().setFromPoints(ap),slipLine));
-  g.visible=false;scene3.add(g);return g;})();
+  g.visible=false;g.traverse(o=>o.layers.set(1));scene3.add(g);return g;})();
 let lvG=null,pirate=null,mooringLines=null;
 let lampSpots=[],treeSpots=[],glowSpots=[];
 /* Quay detail along every water-facing edge near the harbour: a dark weed line at the waterline and timber fenders
@@ -1341,7 +1341,7 @@ function buildQuayDetail(rand){
   if(box.length){const bm=new T3.InstancedMesh(new T3.BoxGeometry(1,1,1),new T3.MeshStandardMaterial({roughness:.92}),box.length),m=new T3.Matrix4(),r=new T3.Matrix4(),cc=new T3.Color();
     box.forEach((q,i)=>{m.makeRotationY(q[6]).multiply(r.makeScale(q[3],q[4],q[5]));m.setPosition(q[0],q[1],q[2]);bm.setMatrixAt(i,m);bm.setColorAt(i,cc.setRGB(q[7],q[8],q[9]));});lvG.add(bm);}
   if(ribbon.length){const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(ribbon,3));g.setAttribute('aAlong',new T3.Float32BufferAttribute(along,1));g.setAttribute('uv',new T3.Float32BufferAttribute(uvs,2));g.setIndex(idx);
-    const lap=new T3.Mesh(g,lapMat);lap.frustumCulled=false;lap.renderOrder=2;lvG.add(lap);}
+    const lap=new T3.Mesh(g,lapMat);lap.frustumCulled=false;lap.renderOrder=2;lap.layers.set(1);lvG.add(lap);}
 }
 /* the neighbours' lines are real rope: each has a little slack at rest, so as the boat surges on the swell it sags and
    comes taut again, just like our own lines */
@@ -1484,6 +1484,27 @@ function clearFoamField(){
   }finally{
     renderer.setClearColor(resetClearColor,previousAlpha);renderer.setRenderTarget(previousTarget);
   }
+}
+/* Reflections (High graphics, or Auto on a capable screen): the scene above the water, minus the sea, sky and white
+   water, drawn from a camera mirrored in the sea surface into a half-size target, which the sea shader samples. */
+const reflRT=new T3.WebGLRenderTarget(4,4,{minFilter:T3.LinearFilter,magFilter:T3.LinearFilter}),reflCam=new T3.PerspectiveCamera();
+const reflClip=[{normal:new T3.Vector3(0,1,0),constant:0}],reflBias=new T3.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
+const reflV=new T3.Vector3(),reflT=new T3.Vector3(),reflM=new T3.Matrix4(),reflSize=new T3.Vector2();
+camera.layers.enable(1);U.tRefl.value=reflRT.texture;
+const reflectionsOn=()=>gfx==='high'||(gfx==='auto'&&!waterCoarse&&!qualityController.low&&qual>=.95);
+function renderReflection(){
+  const on=reflectionsOn();U.uRefl.value=on?1:0;if(!on)return;
+  renderer.getDrawingBufferSize(reflSize);const w=Math.max(4,Math.round(reflSize.x/2)),h=Math.max(4,Math.round(reflSize.y/2));
+  if(reflRT.width!==w||reflRT.height!==h)reflRT.setSize(w,h);
+  camera.updateMatrixWorld();reflM.extractRotation(camera.matrixWorld);
+  reflV.setFromMatrixPosition(camera.matrixWorld);reflCam.position.set(reflV.x,-reflV.y,reflV.z);
+  reflT.set(0,0,-1).applyMatrix4(reflM).add(reflV);reflT.y=-reflT.y;
+  reflCam.up.set(0,1,0).applyMatrix4(reflM);reflCam.up.y=-reflCam.up.y;reflCam.lookAt(reflT);
+  reflCam.near=camera.near;reflCam.far=camera.far;reflCam.updateMatrixWorld();reflCam.projectionMatrix.copy(camera.projectionMatrix);reflCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+  U.uReflMat.value.copy(reflBias).multiply(reflCam.projectionMatrix).multiply(reflCam.matrixWorldInverse);
+  const prevTarget=renderer.getRenderTarget(),prevAlpha=renderer.getClearAlpha();renderer.getClearColor(resetClearColor);
+  renderer.setRenderTarget(reflRT);renderer.setClearColor(0x000000,0);renderer.clear();renderer.clippingPlanes=reflClip;
+  try{renderer.render(scene3,reflCam);}finally{renderer.clippingPlanes=[];renderer.setRenderTarget(prevTarget);renderer.setClearColor(resetClearColor,prevAlpha);}
 }
 function resize(){
   AW=Math.max(1,app.clientWidth);AH=Math.max(60,app.clientHeight-topH);glc.style.top=topH+'px';glc.style.height=AH+'px';
@@ -2032,7 +2053,7 @@ function drawFrame(now){
   const sx=(px*.5+.5)*AW,sy=topH+(-py*.5+.5)*AH,top=topH+14,bot=topH+AH-botH-14,acy=topH+(AH-botH)/2,acx=AW/2;
   const off=sx<10||sx>AW-10||sy<top||sy>bot;ptr.hidden=!off;
   if(off){ptr.style.left=clamp(sx,22,AW-22)+'px';ptr.style.top=clamp(sy,top+8,bot-8)+'px';ptr.style.transform='rotate('+Math.atan2(sy-acy,sx-acx)+'rad)';}
-  renderer.render(scene3,camera);hud();
+  renderReflection();renderer.render(scene3,camera);hud();
 }
 const hudEl=document.querySelector('.hud'),ptr=$('ptr'),compact=matchMedia('(orientation:landscape) and (max-height:520px)');
 

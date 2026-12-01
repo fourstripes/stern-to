@@ -134,7 +134,7 @@ export function createGameHarness(options = {}) {
     }
     render(scene, camera) {
       if (this.contextLost) throw new Error('Game rendered while graphics context was lost');
-      this.renderCalls++; if (this.target) this.foamPasses++;
+      this.renderCalls++; if (this.target && !camera?.isPerspectiveCamera) this.foamPasses++; // the reflection pass renders to a target too, through a perspective camera
       scene.updateMatrixWorld(); camera.updateMatrixWorld();
       scene.traverse(object => {
         this.track('geometries', object.geometry);
