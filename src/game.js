@@ -116,8 +116,10 @@ function lineClick(i){
   if(ln.state!=='stowed'){sel=sel===i?-1:i;updateMooringUI();return;} /* tap a working line to single it out, tap again for all */
   const [best,bd,near]=pickBol(ln);
   if(!best){toast(near<60?'Too far to throw · '+Math.round(near)+' m to a bollard':'No bollard in reach',1500);return;}
-  ln.bol=best;ln.dist=bd;ln.reach=bd;ln.good=true;ln.state='throw';ln.t=0;ln.ten=ln.tl=ln.strain=0;sendHand(best);toast(ln.name+' line away',1100);
+  ln.bol=best;ln.dist=bd;ln.reach=bd;ln.good=true;ln.state='throw';ln.t=0;ln.ten=ln.tl=ln.strain=0;lineSide(ln);sendHand(best);toast(ln.name+' line away',1100);
 }
+/* which side of the hull a line leaves from is fixed when it is thrown, so it never jumps across the transom */
+function lineSide(ln){const lat=-(ln.bol.x-S.x)*Math.sin(S.psi)+(ln.bol.y-S.y)*Math.cos(S.psi);ln.side=ln.cross?Math.sign(ln.b)||1:Math.abs(lat)<BEAM*.25?Math.sign(ln.b)||1:Math.sign(lat);}
 function pickBol(ln){
   const cs=Math.cos(S.psi),sn=Math.sin(S.psi),spring=Math.abs(ln.kind)===2;
   if(spring){ // springs go out on whichever side the dock is
@@ -154,7 +156,7 @@ function mooredStart(){
   for(const q of bollards){const al=(q.x-S.x)*cs+(q.y-S.y)*sn,la=-(q.x-S.x)*sn+(q.y-S.y)*cs;if(Math.abs(al)<LEN*.55&&Math.abs(la)<BEAM*.5+8)hit[la<0?0:1]++;}
   S.fend=(hit[0]?1:0)|(hit[1]?2:0);S.fendN[0]=hit[0]?4:0;S.fendN[1]=hit[1]?4:0; /* a pen gets fenders both sides */
   for(const ln of lines){ln.fx=S.x+ln.a*cs-ln.b*sn;ln.fy=S.y+ln.a*sn+ln.b*cs;const [best,bd]=pickBol(ln);
-    if(best){ln.bol=best;ln.dist=ln.reach=bd;ln.good=true;ln.state='fast';ln.prog=1;
+    if(best){ln.bol=best;ln.dist=ln.reach=bd;ln.good=true;ln.state='fast';ln.prog=1;lineSide(ln);
       const fx=S.x+ln.a*cs-ln.b*sn,fy=S.y+ln.a*sn+ln.b*cs;ln.L0=Math.hypot(best.x-fx,best.y-fy)+.4;}}
 }
 // Every anchor command uses the selected sides; accepted crew work keeps its own side snapshot.
@@ -609,7 +611,8 @@ function step(dt){
     if(inZ&&!S.anchors.length&&!S.anchorCmd&&!S.medZoneSaid){S.medZoneSaid=true;toast('In the drop zone · pick Both and Drop, then back in',3000);}
     if(S.anchors.length&&!S.medBackSaid&&S.anchors.every(a=>!a.paying||a.L0>8)){S.medBackSaid=true;toast('Anchors away · back her in, the chain runs out with you',2800);}
     if(lined&&nFast>=2&&!S.anchors.length&&!S.medNoneSaid){S.medNoneSaid=true;toast('Lines ashore but no anchor out · the bow is free to swing',2800);}}}
-  if(!anchStop&&lined&&still&&nFast>=2&&!S.done){S.hold+=dt;if(S.hold>=3){if(!stops){S.done=true;finish(true);}else if(S.svc==null){S.svc=0;toast(stops[S.stage].doing+' · hold her there',2600);}}}
+  if(S.secureReady&&!(lined&&nFast>=2&&Math.hypot(S.u,S.v)<.5))S.secureReady=false; /* drifted out or a line went: not secure any more */
+  if(!anchStop&&lined&&still&&nFast>=2&&!S.done){S.hold=Math.min(3.5,S.hold+dt);if(S.hold>=3){if(!stops){if(!S.secureReady&&S.mode!=='depart'){S.secureReady=true;S.secureT=S.t;if(!S.secureSaid){S.secureSaid=true;toast('Made fast · trim the lines and anchors, then tap All secure',3400);}}}else if(S.svc==null){S.svc=0;toast(stops[S.stage].doing+' · hold her there',2600);}}}
   else{if(lined&&S.t-toastT>6){toast(still?'In the box · get two lines ashore':'In the box · take the way off',1800);toastT=S.t;}S.hold=Math.max(0,S.hold-dt*2);}
   if(S.svc!=null){
     if(anchStop?anchOK:lined&&still&&nFast>=2){
@@ -637,12 +640,13 @@ const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const target=()=>navCache.path[navCache.index]||navCache.waitAt||navCache.finalTarget||[slip.x,slip.y];
 const nextName=()=>LEVELS[(lvI+1)%3].name;
 let banner='';
+function allSecure(){if(state!=='play'||!S.secureReady||S.done)return;S.done=true;S.secureReady=false;finish(true);}
 function medAnchors(){const cs=Math.cos(S.psi),sn=Math.sin(S.psi);
   return S.anchors.filter(a=>a.held&&!a.paying&&!a.weighing&&!a.drag&&(a.x-S.x)*cs+(a.y-S.y)*sn>LEN*.45).length;}
 function finish(won){
   banner=won==='dep'?'dep':won==='mission'?'mission':won?'won':'lost';
 
-  const t=S.t-S.legT0,hits=S.hits-S.legHits0;
+  const t=(banner==='won'&&S.secureT!=null?S.secureT:S.t)-S.legT0,hits=S.hits-S.legHits0; /* the clock stops when she is first made fast; trimming after is free */
   const medN=medZone()&&banner==='won'?medAnchors():-1,medAdj=medN<0?0:medN>=2?8:medN===1?0:-12;
   const score=banner==='lost'?0:banner==='mission'?Math.max(0,Math.round(100-(S.dmgBank+S.damage)*.8-hits*5-Math.max(0,t-LV.par)*.05)):Math.min(100,Math.max(0,Math.round(100-S.damage*1.5-hits*6-Math.max(0,t-(banner==='dep'?120:LV.par))*.15+medAdj)));
   let best=0;if(banner==='won')try{const b=JSON.parse(localStorage.getItem('sternto-best')||'{}');best=b[lvI]||0;if(score>best){b[lvI]=score;localStorage.setItem('sternto-best',JSON.stringify(b));}}catch(e){}
@@ -1325,7 +1329,7 @@ function updateSmoke(dt){
 }
 const handF=[makeFigure('#ff8a3d'),makeFigure('#ff8a3d')];handF.forEach(f=>scene3.add(f));
 // mooring lines
-const ropeM=new T3.MeshBasicMaterial({color:col(0xf3ead0)}),ropeHot=new T3.MeshBasicMaterial({color:col(0xffb547)}),ropeRed=new T3.MeshBasicMaterial({color:col(0xff2a1a)});
+const ropeM=new T3.MeshBasicMaterial({color:col(0x23446c)}),ropeHot=new T3.MeshBasicMaterial({color:col(0xffb547)}),ropeRed=new T3.MeshBasicMaterial({color:col(0xff2a1a)});
 const mkRope=()=>{const m=new T3.Mesh(new T3.BufferGeometry(),ropeM);m.visible=false;m.frustumCulled=false;scene3.add(m);return m;};
 const ropes=[0,1,2,3,4,5].map(mkRope),leads=[0,1,2,3,4,5].map(mkRope);
 const whip=[mkRope(),mkRope()];whip.forEach(w=>w.material=ropeRed);
@@ -1983,7 +1987,7 @@ function sync3D(dt){
   lines.forEach((ln,i)=>{
     const r=ropes[i],ld=leads[i],st=ln.state;r.visible=st==='haul'||st==='fast';ld.visible=st==='throw'||st==='haul';
     if(!r.visible&&!ld.visible)return;
-    {const lat=ln.cross?ln.b:-(ln.bol.x-S.x)*Math.sin(S.psi)+(ln.bol.y-S.y)*Math.cos(S.psi);fairPt(ln.a,lat>=0?1:-1);}v3b.set(ln.bol.x,(ln.bol.top||1.6)+.5,ln.bol.y);
+    {if(!ln.side)lineSide(ln);fairPt(ln.a,ln.side);}v3b.set(ln.bol.x,(ln.bol.top||1.6)+.5,ln.bol.y);
     if(st==='throw'){
       if(!ln.good){const d=ln.dist||1;v3b.set(ln.fx+(ln.bol.x-ln.fx)/d*ln.reach,.2,ln.fy+(ln.bol.y-ln.fy)/d*ln.reach);}
       const t=Math.min(1,ln.t),arc=Math.sin(Math.PI*t)*5;v3b.lerpVectors(v3a,v3b,t);v3b.y+=arc*.4;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y+=arc;
@@ -1994,7 +1998,7 @@ function sync3D(dt){
       v3c.lerpVectors(v3a,v3c,t);setTube(r,v3a,v3c,v3d,.07);r.material=ropeM;
     }else{
       const d=Math.hypot(ln.bol.x-ln.fx,ln.bol.y-ln.fy);v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(.2,v3c.y-Math.min(3,Math.sqrt(Math.max(0,ln.L0-d)*d)*.35));
-      const sx=ln.strain||0;v3c.y+=Math.sin(T*70)*sx*.3;setTube(r,v3a,v3c,v3b,.07+Math.min(.12,sx*.09));r.material=sx>.35?ropeRed:ln.ten>50e3*LK?ropeHot:ropeM;
+      const sx=ln.strain||0;v3c.y+=Math.sin(T*70)*sx*.3;setTube(r,v3a,v3c,v3b,.085+Math.min(.12,sx*.09));r.material=sx>.35?ropeRed:ln.ten>50e3*LK?ropeHot:ropeM;
     }
   });
   // a parted line whips back from both ends
@@ -2104,6 +2108,7 @@ function updateMooringUI(){
     $('hvBtn').classList.toggle('on',haul>0);$('slBtn').classList.toggle('on',haul<0);}
 }
 function hud(){
+  {const sb=$('secureBtn'),show=state==='play'&&!!S.secureReady&&!S.done&&S.mode!=='depart';if(sb.hidden===show){sb.hidden=!show;invalidateLayout&&invalidateLayout();}}
   hudFast();const now=performance.now();if(now-hudLast<1000/15)return;hudLast=now;
   $('bTime').textContent=fmt(S.t);$('dmgBar').style.width=(100-S.damage)+'%';$('dmgBar').style.background=S.damage>60?'var(--port)':S.damage>25?'var(--amber)':'var(--stbd)';hullMeter.setAttribute('aria-valuenow',Math.round(100-S.damage));
   const u=S.u*KN;$('iSpd').firstChild.nodeValue=(Math.abs(u)<.05?'0.0':(u<0?'▼ ':'')+Math.abs(u).toFixed(1));
@@ -2622,7 +2627,7 @@ $('rKeep').onclick=()=>{
   }
 };
 $('helpBtn').onclick=openHelp;$('helpClose').onclick=closeHelp;
-$('go').onclick=start;$('resume').onclick=resume;$('pauseBtn').onclick=togglePause;
+$('go').onclick=start;$('resume').onclick=resume;$('pauseBtn').onclick=togglePause;$('secureBtn').onclick=allSecure;
 {const b=$('minBtn'),setMini=m=>{app.classList.toggle('mini',m);b.setAttribute('aria-pressed',m);b.textContent='Mirroring mode · '+(m?'on':'off');try{localStorage.setItem('sternto-mini',m?'1':'0');}catch(e){}};
  try{if(localStorage.getItem('sternto-mini')==='1')setMini(true);}catch(e){}
  b.onclick=()=>setMini(!app.classList.contains('mini'));

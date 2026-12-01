@@ -20,7 +20,10 @@ test('the row guides to a drop zone, pays chain out while backing in and rewards
   assert.ok(h.read('Math.hypot(S.x-slip.x,S.y-slip.y)') < 3, 'she reached the berth');
   h.run('for(let i=0;i<60*4;i++){S.lever=[0,0];S.u*=.9;S.psi=slip.h;S.r=0;S.v=0;step(1/60);}');
   assert.deepEqual(h.read('S.anchors.map(a=>a.paying)'), [true, true], 'the chain keeps paying out until Lock');
-  h.run('lockAnchors();S.u=S.v=S.r=0;mooredStart();for(let i=0;i<60*8&&!S.done;i++)step(1/60);');
+  h.run('lockAnchors();S.u=S.v=S.r=0;mooredStart();for(let i=0;i<60*12;i++)step(1/60);hud();');
+  assert.equal(h.read('S.done'), false, 'made fast, she stays on the berth until All secure');
+  assert.equal(h.read('S.secureReady'), true);assert.equal(h.element('secureBtn').hidden, false);
+  h.click('secureBtn');
   assert.equal(h.read('S.done'), true);
   assert.equal(h.read('medAnchors()'), 2);
   assert.equal(h.element('rScore').textContent, '100');
