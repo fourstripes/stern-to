@@ -611,7 +611,8 @@ function step(dt){
     if(inZ&&!S.anchors.length&&!S.anchorCmd&&!S.medZoneSaid){S.medZoneSaid=true;toast('In the drop zone · pick Both and Drop, then back in',3000);}
     if(S.anchors.length&&!S.medBackSaid&&S.anchors.every(a=>!a.paying||a.L0>8)){S.medBackSaid=true;toast('Anchors away · back her in, the chain runs out with you',2800);}
     if(lined&&nFast>=2&&!S.anchors.length&&!S.medNoneSaid){S.medNoneSaid=true;toast('Lines ashore but no anchor out · the bow is free to swing',2800);}}}
-  if(S.secureReady&&!(lined&&nFast>=2&&Math.hypot(S.u,S.v)<.5))S.secureReady=false; /* drifted out or a line went: not secure any more */
+  if(S.secureReady){const okNow=nFast>=2&&Math.hypot(S.u,S.v)<.8&&(lined||Math.hypot(S.x-slip.x,S.y-slip.y)<Math.max(4,LEN*.12));
+    S.secureLost=okNow?0:(S.secureLost||0)+dt;if(nFast<2||S.secureLost>2.5){S.secureReady=false;S.secureLost=0;}} /* a surge on the lines is fine; only properly out, or a line gone, ends it */
   if(!anchStop&&lined&&still&&nFast>=2&&!S.done){S.hold=Math.min(3.5,S.hold+dt);if(S.hold>=3){if(!stops){if(!S.secureReady&&S.mode!=='depart'){S.secureReady=true;S.secureT=S.t;if(!S.secureSaid){S.secureSaid=true;toast('Made fast · trim the lines and anchors, then tap All secure',3400);}}}else if(S.svc==null){S.svc=0;toast(stops[S.stage].doing+' · hold her there',2600);}}}
   else{if(lined&&S.t-toastT>6){toast(still?'In the box · get two lines ashore':'In the box · take the way off',1800);toastT=S.t;}S.hold=Math.max(0,S.hold-dt*2);}
   if(S.svc!=null){
@@ -1329,9 +1330,12 @@ function updateSmoke(dt){
 }
 const handF=[makeFigure('#ff8a3d'),makeFigure('#ff8a3d')];handF.forEach(f=>scene3.add(f));
 // mooring lines
-const ropeM=new T3.MeshBasicMaterial({color:col(0x23446c)}),ropeHot=new T3.MeshBasicMaterial({color:col(0xffb547)}),ropeRed=new T3.MeshBasicMaterial({color:col(0xff2a1a)});
+const ropeM=new T3.MeshBasicMaterial({color:col(0xf1ece0)}),ropeHot=new T3.MeshBasicMaterial({color:col(0xffb547)}),ropeRed=new T3.MeshBasicMaterial({color:col(0xff2a1a)});
 const mkRope=()=>{const m=new T3.Mesh(new T3.BufferGeometry(),ropeM);m.visible=false;m.frustumCulled=false;scene3.add(m);return m;};
 const ropes=[0,1,2,3,4,5].map(mkRope),leads=[0,1,2,3,4,5].map(mkRope);
+const ROPE_WHITE=col(0xf1ece0),ROPE_AMBER=col(0xffb547),ROPE_RED=col(0xff2a1a);ropes.forEach(r=>{r.material=new T3.MeshBasicMaterial({color:ROPE_WHITE.clone()});});
+/* ropes keep at least about a pixel and a half of thickness on screen, so a distant line never breaks up into dashes */
+const ropeRad=(base,p)=>Math.max(base,camera.position.distanceTo(p)*.0017);
 const whip=[mkRope(),mkRope()];whip.forEach(w=>w.material=ropeRed);
 const chainM=mkRope(),chainM2=mkRope(); // kept as stand-ins; the chain itself is drawn as links below
 const LINK_MAX=220,chainLinks=new T3.InstancedMesh(new T3.TorusGeometry(.085,.028,5,10).scale(1.75,1,1),new T3.MeshStandardMaterial({color:0xffffff,roughness:.45,metalness:.55}),LINK_MAX);
@@ -1570,7 +1574,7 @@ function updateMooringLines(){
   for(const o of obstacles){if(!o.lines)continue;o.mesh.updateMatrixWorld();const sc=o.l/50;
     for(const l of o.lines){const [lx,lz,b]=l,y=3.1+SHEER(lx);v3a.set(rakeX(lx,y),y,lz).applyMatrix4(o.mesh.matrixWorld);v3b.set(b.x,(b.top||1.6)+.55,b.y);
       const d=v3a.distanceTo(v3b);if(!l.L0)l.L0=d*1.03;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(.2,v3c.y-Math.min(3,Math.sqrt(Math.max(0,l.L0-d)*d)*.35));
-      tubeFill(pos,k*(ML_N+1)*ML_R,v3a,v3c,v3b,.06*Math.max(.8,sc),ML_N,ML_R);k++;}}
+      tubeFill(pos,k*(ML_N+1)*ML_R,v3a,v3c,v3b,ropeRad(.06*Math.max(.8,sc),v3c),ML_N,ML_R);k++;}}
   mooringLines.geometry.attributes.position.needsUpdate=true;
 }
 function build3D(){
@@ -1993,12 +1997,14 @@ function sync3D(dt){
       const t=Math.min(1,ln.t),arc=Math.sin(Math.PI*t)*5;v3b.lerpVectors(v3a,v3b,t);v3b.y+=arc*.4;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y+=arc;
       setTube(ld,v3a,v3c,v3b,.03);
     }else if(st==='haul'){
-      v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(.2,v3c.y-1.2);setTube(ld,v3a,v3c,v3b,.03);
+      const qTop=(ln.bol.top||1.6)+.3;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(qTop,v3c.y-1.2);setTube(ld,v3a,v3c,v3b,ropeRad(.03,v3c));
       const t=Math.max(.03,ln.prog),u1=1-t;v3d.copy(v3a).multiplyScalar(u1*u1).addScaledVector(v3c,2*u1*t).addScaledVector(v3b,t*t);
-      v3c.lerpVectors(v3a,v3c,t);setTube(r,v3a,v3c,v3d,.07);r.material=ropeM;
+      v3c.lerpVectors(v3a,v3c,t);setTube(r,v3a,v3c,v3d,ropeRad(.085,v3c));r.material.color.copy(ROPE_WHITE);
     }else{
-      const d=Math.hypot(ln.bol.x-ln.fx,ln.bol.y-ln.fy);v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(.2,v3c.y-Math.min(3,Math.sqrt(Math.max(0,ln.L0-d)*d)*.35));
-      const sx=ln.strain||0;v3c.y+=Math.sin(T*70)*sx*.3;setTube(r,v3a,v3c,v3b,.085+Math.min(.12,sx*.09));r.material=sx>.35?ropeRed:ln.ten>50e3*LK?ropeHot:ropeM;
+      const d=Math.hypot(ln.bol.x-ln.fx,ln.bol.y-ln.fy);v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max((ln.bol.top||1.6)+.3,v3c.y-Math.min(3,Math.sqrt(Math.max(0,ln.L0-d)*d)*.35)); /* at worst it rests on the quay edge, never through it */
+      const sx=ln.strain||0;v3c.y+=Math.sin(T*70)*sx*.3;setTube(r,v3a,v3c,v3b,ropeRad(.085+Math.min(.12,sx*.09),v3c));
+      ln.loadS=(ln.loadS||0)+((ln.ten||0)/(50e3*LK)-(ln.loadS||0))*(1-Math.exp(-dt/.8));ln.redS=(ln.redS||0)+((sx>.35?1:0)-(ln.redS||0))*(1-Math.exp(-dt/.4));
+      r.material.color.copy(ROPE_WHITE).lerp(ROPE_AMBER,clamp((ln.loadS-.75)/.5,0,1)).lerp(ROPE_RED,clamp(ln.redS,0,1)); /* eases white to amber to red, no flicker */
     }
   });
   // a parted line whips back from both ends

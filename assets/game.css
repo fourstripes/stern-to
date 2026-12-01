@@ -227,11 +227,11 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 @media (orientation:landscape) and (max-height:520px) and (min-width:621px){.dock{grid-template-columns:auto auto 230px auto auto;padding:6px 10px;bottom:6px}}
 /* Menu lives in the top bar, away from the controls */
 .hud #pauseBtn,.hud #menuBtn{order:4;flex:none;pointer-events:auto;min-height:22px;padding:1px 10px;font-size:11px;letter-spacing:.1em}
-.hud #secureBtn{order:3;flex:none;pointer-events:auto;min-height:22px;padding:1px 10px;font-size:11px;letter-spacing:.1em;color:#06161f;background:var(--stbd);border-color:var(--stbd);font-weight:600;animation:securePulse 1.8s ease-in-out infinite}
-.hud #secureBtn[hidden]{display:none}
-@keyframes securePulse{50%{box-shadow:0 0 0 4px rgba(52,199,89,.28)}}
-@media (prefers-reduced-motion:reduce){.hud #secureBtn{animation:none}}
-@media (max-width:620px){.hud #secureBtn{padding:1px 6px;font-size:10px;letter-spacing:.04em}}
+#app #gLines #secureBtn{margin-top:6px;width:100%;min-height:46px;font-size:15px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#06161f;background:var(--stbd);border:1px solid var(--stbd);border-radius:9px;pointer-events:auto;animation:securePulse 1.8s ease-in-out infinite}
+#app #gLines #secureBtn[hidden]{display:none}
+#app #gLines #secureBtn:active{filter:brightness(.92)}
+@keyframes securePulse{50%{box-shadow:0 0 0 5px rgba(52,199,89,.3)}}
+@media (prefers-reduced-motion:reduce){#app #gLines #secureBtn{animation:none}}
 .nav{margin-left:auto}
 @media (min-width:621px) and (max-width:820px){.dock{grid-template-columns:auto auto 210px auto auto;padding:7px 8px;gap:5px 7px}.trio{grid-template-columns:1fr 1.3fr 1.15fr}.trio .btn{letter-spacing:.02em;font-size:11px;padding:2px}}
 @media (max-width:620px){.hud #pauseBtn,.hud #menuBtn{padding:1px 7px;font-size:10px}}
@@ -354,7 +354,7 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 }
 @media (pointer:coarse){
   .hud{flex-wrap:nowrap}
-  .hud #pauseBtn,.hud #menuBtn,.hud #secureBtn{min-height:40px;min-width:44px}
+  .hud #pauseBtn,.hud #menuBtn{min-height:40px;min-width:44px}
   .dock .bmp{min-height:40px;min-width:44px}
   .dock .trio .btn,.dock .btn.big{min-height:44px}
   .dock .thr .btn{width:44px;height:44px}
@@ -373,7 +373,7 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   .nav{margin-left:0;gap:3px;font-size:11px;padding:1px 5px 1px 2px}
   .nav svg{width:16px;height:16px;flex:none}
   .hud-actions{gap:4px}
-  .hud #pauseBtn,.hud #menuBtn,.hud #secureBtn{min-width:44px;min-height:40px;padding:1px 4px;font-size:10px;letter-spacing:.02em}
+  .hud #pauseBtn,.hud #menuBtn{min-width:44px;min-height:40px;padding:1px 4px;font-size:10px;letter-spacing:.02em}
 }
 @media (max-width:380px){
   .inst{grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr))}
