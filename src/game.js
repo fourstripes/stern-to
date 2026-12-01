@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261130-arcs';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261201-water';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261201-water';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261201-punch';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261201-punch';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1105,7 +1105,7 @@ function updateSmoke(dt){
         const dx=(v3b.x-v3a.x)*AW,dy=(v3b.y-v3a.y)*AH,spd=Math.hypot(q.vx,q.vy,q.vz);q.sp.material.rotation=Math.atan2(dy,dx);
         const L=q.s*(2.2+spd*.45)*(1+(1-f)*.5),W=q.s*(q.jet?.9:.55)*(1+(1-f)*1.2);q.sp.scale.set(L,W,1);
         q.sp.material.opacity=(q.jet?.35:.75)*Math.min(1,f*2.2)*Math.min(1,(q.max-q.life)*10);}
-      else{const sc=q.s*(1+(1-f)*(q.mist?2.4:1.4));q.sp.scale.set(sc,sc,1);q.sp.material.opacity=(q.mist?.22:.6)*Math.min(1,f*2.5)*Math.min(1,(q.max-q.life)*8);}
+      else{const sc=q.s*(1+(1-f)*(q.mist?2.4:1.4));q.sp.scale.set(sc,sc,1);q.sp.material.opacity=(q.mist?.22:.6)*(q.bright?1.7:1)*Math.min(1,f*2.5)*Math.min(1,(q.max-q.life)*8);}
       continue;}
     if(q.exh){q.vx+=(wvx-q.vx)*.9*dt;q.vz+=(wvz-q.vz)*.9*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;const f=q.life/q.max,sc=q.s*(1+(1-f)*(q.faint?2:1.8));
       q.sp.position.set(q.x,q.y,q.z);q.sp.scale.set(sc,sc,1);q.sp.material.opacity=(q.faint?.07:q.dk?.3:.22)*f*Math.min(1,(q.max-q.life)*4);continue;}
@@ -1447,10 +1447,12 @@ function pose(g,st,x,z,psi,l,b,roll,pitch,dt,gn){gn=gn||1;
   const hf=waveH(x+cs*hl,z+sn*hl),ha=waveH(x-cs*hl,z-sn*hl),hp=waveH(x+sn*hb,z-cs*hb),hs=waveH(x-sn*hb,z+cs*hb);
   const ty=(waveH(x,z)*.4+(hf+ha+hp+hs)*.15)*k*Math.min(gn,1.5),trx=-Math.atan2(hs-hp,2*hb)*k*1.1*gn-roll,trz=Math.atan2(hf-ha,2*hl)*k*1.2*gn+pitch;
   // each boat has its own roll, pitch and heave period, so it lags the wave and overshoots
-  const wr=TAU/(1.6*Math.sqrt(b)),wp=TAU/(.5*Math.sqrt(l)),wh=TAU/2.2;
-  stepDampedSpring(st,'rx','vrx',trx,wr,.22,dt);
-  stepDampedSpring(st,'rz','vrz',trz,wp,.35,dt);
-  stepDampedSpring(st,'y','vy',ty,wh,.5,dt);
+  /* periods of a real yacht: roll about 0.78 s per metre of beam (a 50 m yacht about 7 s, the 74 m about 10 s), pitch and
+     heave a few seconds; lightly damped in roll, so a big yacht leans slowly into a sea and keeps rolling after it */
+  const wr=TAU/Math.max(2.6,.78*b),wp=TAU/Math.max(1.6,.62*Math.sqrt(l)),wh=TAU/Math.max(1.8,.55*Math.sqrt(l));
+  stepDampedSpring(st,'rx','vrx',trx,wr,.28,dt); /* stabilisers keep a slow roll from building up in a beam sea */
+  stepDampedSpring(st,'rz','vrz',trz,wp,.3,dt);
+  stepDampedSpring(st,'y','vy',ty,wh,.45,dt);
   g.position.set(x,st.y,z);g.rotation.set(st.rx,-psi,st.rz);
 }
 const ownDyn=newDyn();
@@ -1645,6 +1647,42 @@ function updateGulls(dt){
     _gs.set(1.6,1+.9*flap,1.6);_gm.makeRotationY((i%2?Math.PI:0)-g.a).multiply(_gr.makeRotationZ(Math.sin(T*.7+g.ph)*.25)).scale(_gs).setPosition(_gp);gulls.setMatrixAt(i,_gm);});
   gulls.instanceMatrix.needsUpdate=true;
 }
+/* Hull impacts. Fourteen probes ring the waterline from the stem round to the transom corners. Each compares how fast the
+   sea is rising at that point of the hull (following the hull as she moves, so driving into a rising face counts) with how
+   fast the hull itself is moving up or down there. Where the water slams up against her, or she drops into a crest, it
+   bursts out and up from the hull in proportion to the blow: spray thrown off the flare, white water fanning out across
+   the surface. At speed into a swell the bow punches through and the sea explodes outwards. (After directed-ocean.) */
+const HP_X=[24,22,20,17,13,6,-20];const HP=[];HP_X.forEach(x=>[-1,1].forEach(sd=>{if(x===24&&sd>0)return;HP.push({x,sd:x===24?0:sd,eta:0,hy:0,ok:false,imp:0});}));
+HP.push({x:-24.4,sd:-1,eta:0,hy:0,ok:false,imp:0},{x:-24.4,sd:1,eta:0,hy:0,ok:false,imp:0});
+const hpOut=(x,sd)=>{if(!sd)return[1,0];const w0=HULL_SIDE(clamp(x+.5,-25,25)),w1=HULL_SIDE(clamp(x-.5,-25,25)),dw=(w0-w1)*SB/SL;const l=Math.hypot(dw,1);return[-dw/l,sd/l];};
+function updateHullImpacts(dt){
+  const on=(state==='play'||state==='menu')&&shipId!=='tender'&&!S.passing&&dt>0&&dt<.1;S.impFwd=0;
+  if(!on){for(const p of HP)p.ok=false;return;}
+  const c0=Math.cos(S.psi),s0=Math.sin(S.psi),k=Math.sqrt(SL),spd=Math.hypot(S.u,S.v),sw=windTo(),ws=windSpd()*.35;
+  /* the bow meets the sea harder the faster she goes: more of her way turns into water thrown up and out */
+  const bowGain=1.6*(.35+.65*Math.min(1.4,Math.max(0,S.u)/6))/k;
+  for(const p of HP){
+    const xm=p.x>23?STEM_X()-.3*SL:p.x*SL,zm=p.sd*(p.x<-24?HULL_SIDE(-24)*SB*.8:HULL_SIDE(clamp(p.x,-25,25))*SB);
+    v3a.set(xm,0,zm).applyMatrix4(own.matrixWorld);const eta=waveH(v3a.x,v3a.z),hy=v3a.y;
+    let imp=0;
+    if(p.ok&&Math.hypot(v3a.x-p.wx,v3a.z-p.wz)<spd*dt*3+2){const relV=(eta-p.eta)/dt-(hy-p.hy)/dt,wet=ssm(-.55*k,.2*k,eta-hy);
+      const bow=p.x>=13;imp=clamp((relV-(bow?.22:.4)*k)*(bow?bowGain:.5/k),0,2.5)*wet;}
+    p.imp+=(imp-p.imp)*(1-Math.exp(-dt/.08));p.eta=eta;p.hy=hy;p.wx=v3a.x;p.wz=v3a.z;p.ok=true;
+    if(p.x>=13)S.impFwd=Math.max(S.impFwd,p.imp);
+    if(p.imp<.06||state!=='play'||hold)continue;
+    const [nx,nz]=hpOut(p.x,p.sd),ox=nx*c0-nz*s0,oz=nx*s0+nz*c0,boost=.65+.55*p.imp,big=Math.sqrt(SL)*1.25;
+    /* spray thrown up and out from the hull */
+    for(let j=0,m=cnt2(p.imp*30*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x+ox*.3,Math.max(hy,eta)+.15,v3a.z+oz*.3,false);if(!q)break;
+      /* a mix of soft mist, chunky white water and flying droplets */
+      const r2=Math.random(),r3=Math.random(),tg=rnd(-.7,.7),kind=Math.random(),mist=kind<.45,chunk=!mist&&kind<.8;
+      const out=(2+4*r2)*boost*big*(chunk?.8:1),up=(2.6+4.4*r3)*boost*big*(mist?.7:1);
+      q.spray=true;q.mist=mist;q.bright=true;q.dr=mist?rnd(1,1.6):chunk?rnd(.3,.6):rnd(.4,.8);q.g=mist?4:9.8;q.streak=!mist&&!chunk;if(q.streak)q.sp.material.map=streakTex;
+      q.sp.material.color.setHex(0xf1f6f7);q.life=q.max=mist?rnd(.9,1.6):chunk?rnd(.7,1.1):rnd(.55,.95);q.s=(mist?rnd(.7,1.3):chunk?rnd(.45,.85):rnd(.2,.36))*big*(.8+.35*p.imp);
+      q.vx=S.u*c0*.75+ox*out-oz*tg*1.4+sw[0]*ws;q.vz=S.u*s0*.75+oz*out+ox*tg*1.4+sw[1]*ws;q.vy=up;}
+    /* white water fanning out across the surface from where she struck */
+    for(let j=0,m=cnt2(p.imp*40*dt);j<m;j++){const o=rnd(2.5,6)*boost*big;spawn(1,v3a.x+ox*rnd(.3,1.5),v3a.z+oz*rnd(.3,1.5),S.u*c0*.5+ox*o+rnd(-.8,.8),S.u*s0*.5+oz*o+rnd(-.8,.8),rnd(1.1,2)*big,rnd(3,5),.65);}
+  }
+}
 function updateBowWave(dt){
   /* Built in world space on the real water surface, so the curl rides the waves instead of the hull. Its foam streams
      aft at exactly the speed the water passes the hull. How deep the bow digs into a sea drives a surge and a burst of
@@ -1657,7 +1695,7 @@ function updateBowWave(dt){
     const sw=windTo(),wl=-sw[0]*Math.sin(S.psi)+sw[1]*Math.cos(S.psi);S.sprayT=T;
     S.sprayQ={t:0,k:clamp(dive*1.6/Math.sqrt(SL),.25,1.6)*clamp(spd/5,.5,1.3),bias:clamp(-wl*.5,-1,1),dur:rnd(.25,.45),peak:clamp(dive*1.4,.5,1.3)};}
   S.bowSurge=Math.max((S.bowSurge||0)-dt*2.4,Math.min(1.6,dive*2.4/Math.sqrt(SL)));
-  {const tgt=Math.min(1.8,dive*2.4/Math.sqrt(SL)),p0=S.bowPush||0;S.bowPush=p0+(tgt-p0)*(1-Math.exp(-dt*(tgt>p0?7:1.8)));} /* rises smoothly, eases off slower */
+  {const tgt=Math.min(1.8,Math.max(dive*2.4/Math.sqrt(SL),(S.impFwd||0)*.9)),p0=S.bowPush||0;S.bowPush=p0+(tgt-p0)*(1-Math.exp(-dt*(tgt>p0?7:1.8)));} /* rises smoothly, eases off slower */
   bwAcc+=dt;while(bwAcc>=1/BW_HZ){bwAcc-=1/BW_HZ;bwHi=(bwHi+1)%bwHist.length;bwHist[bwHi]=S.bowPush;}
   const pushAt=d=>{const n=Math.min(bwHist.length-1,Math.round(d/Math.max(spd,.6)*BW_HZ));return bwHist[(bwHi-n+bwHist.length)%bwHist.length];};
   bowWaveMat.opacity=Math.min(1,.82*(.8+.2*BOW_WASH))*k;bowWave.forEach(m=>{m.visible=k>.01;});quarterWave.forEach(m=>{m.visible=k>.01&&!!EX.quarter;});if(k<=.01)return;
@@ -1714,7 +1752,7 @@ function sync3D(dt){
   const trim=clamp(ownDyn.acc*.03,-.04,.04)+(shipId==='tender'?.09*ss(.2,.5,fr)*(1-.55*ss(.55,1,fr))*(1-fl)+.38*fl*(1-fl)+.02*fl:.012*ss(.12,.4,fr));
   if(!isFinite(ownDyn.y+ownDyn.rx+ownDyn.rz+ownDyn.acc))Object.assign(ownDyn,newDyn());
   pose(own,ownDyn,RX,RY,RP,LEN,BEAM,S.roll*.6+heel-(S.listV||0),trim,dt,1-.75*fl);stepDampedSpring(S,'foilH','foilVH',(S.rideH||0)-Math.abs(heel)*1.1*fl,6.5,.38,dt);own.position.y+=S.foilH; /* she leaps up with a bounce, flies high and sinks on the inside of a hard turn */
-  updateBowWave(dt);updateTrail(dt);
+  updateHullImpacts(dt);updateBowWave(dt);updateTrail(dt);
   if(ownModel&&ownModel.userData.radar)ownModel.userData.radar.rotation.y+=dt*2.6;
   updateGulls(dt);updateGlows();
   for(const o of obstacles)if(o.kind==='boat'&&o.mesh.userData.radar)o.mesh.userData.radar.rotation.y+=dt*2.2;
