@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-wake';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-wake';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-foam';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-foam';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1359,7 +1359,7 @@ const stampMat=new T3.ShaderMaterial({uniforms:{map:{value:washTex},uC:{value:ne
   fragmentShader:FOAM_STAMP_FRAG});
 const stamps=new T3.Mesh(sGeo,stampMat);stamps.frustumCulled=false;stamps.renderOrder=1;fScene.add(stamps);
 /* pass 2b: the wake and Kelvin-line ribbons, stamped as foam density with their streak texture */
-const trailFoamMat=new T3.ShaderMaterial({uniforms:{map:{value:trailTex},uC:{value:new T3.Vector3(0,0,FW)},uW:{value:0}},vertexColors:true,blending:T3.AdditiveBlending,transparent:true,depthTest:false,depthWrite:false,side:T3.DoubleSide,
+const trailFoamMat=new T3.ShaderMaterial({uniforms:{map:{value:trailTex},uC:{value:new T3.Vector3(0,0,FW)},uW:{value:0},uL:{value:52}},vertexColors:true,blending:T3.AdditiveBlending,transparent:true,depthTest:false,depthWrite:false,side:T3.DoubleSide,
   vertexShader:TRAIL_FOAM_VERT,
   fragmentShader:TRAIL_FOAM_FRAG});
 const trailFoam=new T3.Mesh(trailMesh.geometry,trailFoamMat);trailFoam.frustumCulled=false;trailFoam.renderOrder=2;trailFoam.visible=false;fScene.add(trailFoam);
@@ -1384,7 +1384,7 @@ function advanceFoam(){
     if(q.k===0)sC.setXYZ(n,.3*a,0,0);else if(q.k===1)sC.setXYZ(n,.95*a,0,3);else if(q.k===4)sC.setXYZ(n,.12*a,1.1*a,2);else sC.setXYZ(n,.1*a,.8*a,1);
     n++;}
   sGeo.instanceCount=n;stamps.visible=n>0;uploadActive(sP,n);uploadActive(sC,n);stampMat.uniforms.uC.value.set(fC.x,fC.y,FW);
-  trailFoamMat.uniforms.uC.value.set(fC.x,fC.y,FW);trailFoamMat.uniforms.uW.value=add*TRAIL_FOAM;
+  trailFoamMat.uniforms.uC.value.set(fC.x,fC.y,FW);trailFoamMat.uniforms.uW.value=add*TRAIL_FOAM;trailFoamMat.uniforms.uL.value=52*Math.max(.6,SL);
   if(n||trailFoam.visible)foamLife=3;
   else if(foamLife>0){foamLife=Math.max(0,foamLife-FOAM_STEP);if(!foamLife){clearFoamField();return;}}
   else return;
@@ -2273,9 +2273,11 @@ function drawFrame(now){
   if(!isFinite(cam.x+cam.y)){cam.x=S.x;cam.y=S.y;}
   const wd=windTo(),wsp=windSpd()*.012;
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life-=dt;if(p.life<=0||p.k===3){parts[i]=parts[parts.length-1];parts.pop();continue;}
-    const tb=p.k===2?0:1.1;
-    p.vx+=(Math.cos(p.y*.4+T*1.3+p.s)*tb+wd[0]*wsp)*dt;p.vy+=(Math.sin(p.x*.4-T*1.1+p.s)*tb+wd[1]*wsp)*dt;
-    p.x+=p.vx*dt;p.y+=p.vy*dt;const d=1-.75*dt;p.vx*=d;p.vy*=d;p.size+=p.g*dt;}
+    /* each patch has its own brief eddy that dies within a second or so (no shared, clockwork swirl), then it settles
+       and lies still on the water, only creeping with the wind */
+    const age=p.max-p.life,tb=p.k===2?0:.9*Math.max(0,1-age/1.3),ea=p.s+age*1.7;
+    p.vx+=(Math.cos(ea)*tb+wd[0]*wsp)*dt;p.vy+=(Math.sin(ea)*tb+wd[1]*wsp)*dt;
+    p.x+=p.vx*dt;p.y+=p.vy*dt;const d=Math.exp(-1.5*dt);p.vx*=d;p.vy*=d;p.size+=p.g*dt;}
   const VW=AW;
   // leave ripples where the hull has been
   if(active&&dt>0){const sp=Math.hypot(S.u,S.v),c0=Math.cos(S.psi),s0=Math.sin(S.psi),act=Math.max(Math.abs(S.rpm[0]),Math.abs(S.rpm[1]));

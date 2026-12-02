@@ -151,7 +151,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     float sp=max(dot(R,uSun),0.);
     c+=vec3(1.,.95,.85)*(pow(sp,500.)*10.+pow(sp,60.)*.1);
     // foam field: thick foam is solid, thinning foam opens into a lace of bubble rims, churned water shows dark blue
-    vec2 fu=(p-uFoamC.xy)/uFoamC.z+.5;
+    vec2 fu=(vQ-uFoamC.xy)/uFoamC.z+.5; /* read at the water's own point, so the foam rides each passing wave with the water */
     if(fu.x>0.&&fu.x<1.&&fu.y>0.&&fu.y<1.){vec4 fm=texture2D(tFoam,fu);
       // fade out irregularly towards the edge of the foam window so the wash never ends in a straight line
       {vec2 ed=min(fu,1.-fu);float en=.06+.08*noise(p*.07+uT*.02);fm*=smoothstep(0.,en,ed.x)*smoothstep(0.,en,ed.y);}
@@ -160,19 +160,19 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         /* Never the same twice: all the detail is made here in world space, warped and drifting slowly, and streaked
            along the yacht's track, so the wake has no tile to repeat. Dense foam breaks into white clumps and streaks
            over pale turquoise bubbly water; where it thins it opens into lace and loose bubbles. */
-        vec2 fw=uShip.zw,fp=vec2(-fw.y,fw.x),wq=p+vec2(noise(p*.045+uT*.02),noise(p*.045+7.3-uT*.02))*9.,sq=vec2(dot(wq,fw),dot(wq,fp));
-        float streak=noise(vec2(sq.x*.05,sq.y*.42))*.5+noise(vec2(sq.x*.13,sq.y*1.1)+uT*.05)*.32+noise(wq*.75-uT*.1)*.18;
-        float clump=noise(wq*.028)*.55+noise(wq*.09+3.1)*.45;
-        /* density only shifts the threshold: dense foam is mostly white with holes and streaks, thin foam only peaks */
-        float k=clamp(dens/1.8,0.,1.),nz=clamp((clump*.5+streak*.5-.5)*2.4+.5+(noise(p*1.7+uT*.12)-.5)*.3+(noise(p*4.6-uT*.2)-.5)*.16,0.,1.), /* frayed, never a clean edge */cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
-        if(uFoamDetail>.5){vec2 cq=wq*(.5+.9*noise(p*.06+1.7))+vec2(uT*.05,-uT*.04),ci=floor(cq),cf=fract(cq);float f1=9.,f2=9.;
-          for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),hv=vec2(hash(ci+o),hash(ci+o+7.31));hv=.5+.4*sin(uT*.6+6.2832*hv);float dd=length(o+hv-cf);if(dd<f1){f2=f1;f1=dd;}else if(dd<f2)f2=dd;}
-          rim=(1.-smoothstep(.02,.18+.16*noise(p*.4),f2-f1))*smoothstep(.2,.65,noise(p*.11+5.));}
-        float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(p*4.3+uT*.5))*smoothstep(.2,.9,cov)*(1.-white)*.55;
-        float foam=clamp(white+lace*.85+fine,0.,1.),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(p*2.1-uT*.3)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
+        vec2 L=vQ,wq=L+vec2(noise(L*.045),noise(L*.045+7.3))*9.; /* the water's own point: foam rides each passing wave and otherwise stays put */
+        float clump=noise(wq*.028)*.55+noise(wq*.09+3.1)*.45,grain=noise(wq*.33)*.6+noise(wq*.9)*.4;
+        /* density only shifts the threshold: dense foam is mostly white with holes, thin foam only peaks (the streaks along
+           the track are already in the density, laid down where she ran) */
+        float k=clamp(dens/1.8,0.,1.),nz=clamp((clump*.55+grain*.45-.5)*2.4+.5+(noise(L*1.7)-.5)*.3+(noise(L*4.6)-.5)*.16,0.,1.),cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
+        /* thinning foam opens into marbled veins of different sizes (ridged noise), not a net of even cells */
+        if(uFoamDetail>.5){float r1=1.-abs(2.*noise(wq*.42)-1.),r2=1.-abs(2.*noise(wq*1.15+4.2)-1.),r3=1.-abs(2.*noise(L*2.9+1.3)-1.);
+          rim=clamp(pow(r1,7.)*.75+pow(r2,9.)*.55+pow(r3,12.)*.35,0.,1.)*(.45+.55*noise(L*.11+5.));}
+        float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(vQ*4.3))*smoothstep(.2,.9,cov)*(1.-white)*.55;
+        float foam=clamp(white+lace*.85+fine,0.,1.),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
         c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
         c=mix(c,vec3(.07,.21,.23)*(1.-.7*uNight),churn*.45*(1.-foam*.6));
-        c=mix(c,vec3(.72,.8,.82)*lit*(.9+.1*noise(p*.5)),foam*.92);
+        c=mix(c,vec3(.72,.8,.82)*lit*(.9+.1*noise(vQ*.5)),foam*.92);
       }}
     // Crests collect a little wind-driven froth where the analytic surface
     // compresses. Keep it sparse and fade subpixel detail before the horizon.
@@ -200,4 +200,10 @@ export const FOAM_STAMP_VERT=`attribute vec4 aP;attribute vec3 aC;uniform vec3 u
     vUv=vec2((uv.x*.96+.02+aC.z)/4.,uv.y);vI=aC.xy;gl_Position=vec4((q-uC.xy)/(uC.z*.5),0.,1.);}`;
 export const FOAM_STAMP_FRAG=`uniform sampler2D map;varying vec2 vUv,vI;void main(){gl_FragColor=vec4(vI*texture2D(map,vUv).a,0.,1.);}`;
 export const TRAIL_FOAM_VERT=`uniform vec3 uC;varying vec2 vUv;varying float vA;void main(){vUv=uv;vA=color.a;gl_Position=vec4((position.xz-uC.xy)/(uC.z*.5),0.,1.);}`;
-export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW;varying vec2 vUv;varying float vA;void main(){gl_FragColor=vec4(texture2D(map,vUv).a*vA*uW,0.,0.,1.);}`;
+/* the trail is streaked along its length here, in metres run, so the streaks are pinned to the water where she left
+   them and never repeat (vUv.x counts the distance she has run) */
+export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL;varying vec2 vUv;varying float vA;
+  float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
+  void main(){float a=vUv.x*uL,s=n(vec2(a*.045,vUv.y*9.))*.6+n(vec2(a*.12,vUv.y*23.))*.4;
+    gl_FragColor=vec4(texture2D(map,vUv).a*vA*uW*(.3+1.4*s),0.,0.,1.);}`;
