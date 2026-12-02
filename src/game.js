@@ -2,9 +2,9 @@ import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-reef';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-reef';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-reef';
+import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-wake';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-wake';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1003,12 +1003,15 @@ const bowWave=[-1,1].map(makeWaveSheet),quarterWave=[-1,1].map(makeWaveSheet);
    laid on the sea; its foam texture is pinned to the water by the distance run, so the white water stays where it was
    left while she sails on, and the lines curve with her track through a turn. Five strips, one draw call. */
 const TR_N=120,TR_DT=.25,TR_STRIPS=5,trail=[];let trAcc=0,trOdo=0;
+/* The trail texture carries only how much foam there is: a soft cross-section with long, irregular swells and thin
+   patches along it. All visible detail (streaks, clumps, lace, bubbles) is made by the sea shader in world space, so the
+   wake has no small tile repeating along it. */
 const trailTex=new T3.CanvasTexture((()=>{const w=512,h=64,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
-  g.fillStyle='rgba(255,255,255,.34)';g.fillRect(0,0,w,h); /* aerated base */
-  for(let i=0;i<1100;i++){const x=Math.random()*w,y=h*(.08+.84*Math.random()),l=8+Math.random()*60,a=.18+Math.random()*.45;g.strokeStyle=`rgba(255,255,255,${a})`;g.lineWidth=.6+Math.random()*2.2;
-    g.beginPath();g.moveTo(x,y);g.lineTo(x+l,y+(Math.random()-.5)*3);g.stroke();if(x+l>w){g.beginPath();g.moveTo(x-w,y);g.lineTo(x+l-w,y);g.stroke();}} /* streaks run with the water */
-  for(let i=0;i<260;i++){const x=Math.random()*w,y=h*(.15+.7*Math.random()),r=2+Math.random()*7,rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,'rgba(255,255,255,.55)');rg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=rg;g.fillRect(x-r,y-r,2*r,2*r);}
-  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,0,0,h);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(.3,'rgba(0,0,0,.9)');vg.addColorStop(.5,'rgba(0,0,0,1)');vg.addColorStop(.7,'rgba(0,0,0,.9)');vg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=vg;g.fillRect(0,0,w,h);return c;})());
+  g.fillStyle='rgba(255,255,255,.55)';g.fillRect(0,0,w,h);
+  for(let i=0;i<46;i++){const x=Math.random()*w,y=h*(.2+.6*Math.random()),rx=30+Math.random()*90,ry=h*(.12+.25*Math.random()),a=(Math.random()<.45?-1:1)*(.12+.3*Math.random());
+    for(const ox of [0,-w,w]){const rg=g.createRadialGradient(0,0,0,0,0,1);rg.addColorStop(0,`rgba(255,255,255,${Math.abs(a)})`);rg.addColorStop(1,'rgba(255,255,255,0)');
+      g.save();g.translate(x+ox,y);g.scale(rx,ry);g.globalCompositeOperation=a<0?'destination-out':'source-over';g.fillStyle=rg;g.fillRect(-1,-1,2,2);g.restore();}}
+  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,0,0,h);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(.28,'rgba(0,0,0,.85)');vg.addColorStop(.5,'rgba(0,0,0,1)');vg.addColorStop(.72,'rgba(0,0,0,.85)');vg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=vg;g.fillRect(0,0,w,h);return c;})());
 trailTex.wrapS=1000;trailTex.colorSpace=T3.SRGBColorSpace;
 const trailMesh=(()=>{const n=TR_STRIPS*TR_N*2,g=new T3.BufferGeometry(),idx=[];
   g.setAttribute('position',new T3.Float32BufferAttribute(new Float32Array(n*3),3).setUsage(T3.DynamicDrawUsage));
@@ -1025,7 +1028,7 @@ function updateTrail(dt){
   if(trail.length>1&&Math.hypot(trail[0].x-trail[1].x,trail[0].y-trail[1].y)>40){resetTrail();return;} /* a restart or mission skip moved her */
   if(trail.length<2)return;
   const g=trailMesh.geometry,P=g.attributes.position.array,UV=g.attributes.uv.array,C=g.attributes.color.array,life=TR_N*TR_DT;
-  const nv=U.uNight.value,cr=1-.62*nv,cg=1-.6*nv,cb=1-.55*nv,texLen=14*Math.max(.6,SL);
+  const nv=U.uNight.value,cr=1-.62*nv,cg=1-.6*nv,cb=1-.55*nv,texLen=52*Math.max(.6,SL); /* long, so its slow swells never read as a repeat */
   /* strip 0: the wake, from the transom; strips 1-4: Kelvin lines from each bow shoulder and stern quarter */
   const defs=[[-25.4,0,0,1],[21,2.7,-1,0],[21,2.7,1,0],[-24.6,4.45,-1,0],[-24.6,4.45,1,0]];
   for(let s2=0;s2<TR_STRIPS;s2++){const [ax,bz,sd,wake]=defs[s2];
@@ -1335,6 +1338,8 @@ const MAXW=4200,washTex=new T3.CanvasTexture((()=>{
   g.restore();fade(n*2,.25);
   // 3 crisp foam clumps
   for(let i=0;i<90;i++){const a=Math.random()*6.28,d=Math.pow(Math.random(),.7)*n*.4,r=1.5+Math.random()*n*.07*(1-d/(n*.45));g.fillStyle='rgba(255,255,255,'+(.35+Math.random()*.65)+')';g.beginPath();g.arc(n*3.5+Math.cos(a)*d,n/2+Math.sin(a)*d,r,0,6.2832);g.fill();}
+  /* soften every stamp: they set where the foam is, and the sea shader draws its texture, which never repeats */
+  const b=document.createElement('canvas');b.width=t.width;b.height=t.height;const bg=b.getContext('2d');if(bg){bg.filter='blur(3px)';bg.drawImage(t,0,0);return b;}
   return t;})());
 const FW=340,FR=waterTier.foamResolution,FOAM_STEP=1/30,mkRT=()=>new T3.WebGLRenderTarget(FR,FR,{minFilter:T3.LinearFilter,magFilter:T3.LinearFilter,depthBuffer:false,stencilBuffer:false});
 let foamAccumulator=0,foamLife=0;
@@ -1903,9 +1908,16 @@ function updateBowWave(dt){
     /* the side moving into the water, and the outside of a turn, push up a bigger wave */
     const side=clamp(1+sd*(S.v*.7+S.r*LEN*.25)/Math.max(spd,1),.45,1.6),h=h0*side;
     for(let i=0;i<BW_N;i++){const t=i/(BW_N-1),x=STEM_X()-.5*SL-t*Lw,f=1.45*(1-Math.exp(-t/.07))*Math.pow(1-t,1.4),P=pushAt(STEM_X()-x); /* climbs fast at the stem, eases away to nothing aft */
-      const hp=Math.min(2.1*sc,h*(f+.5*P*Math.sqrt(f))),po=1+1.2*P,zb=sd*(HULL_WL(x/SL)*SB+.06),spread=t*Lw*(.16+.1*P); /* a surge rises and throws water out, but never up to the deck */
+      const rip=1+.07*Math.sin((t*Lw+trOdo)*.9)+.035*Math.sin(T*7.3+i*2.3); /* the crest ripples, its bumps riding aft with the water */
+      const hp=Math.min(2.1*sc,h*(f+.5*P*Math.sqrt(f))*rip),po=1+1.2*P,zb=sd*(HULL_WL(x/SL)*SB+.06),spread=t*Lw*(.16+.1*P); /* a surge rises and throws water out, but never up to the deck */
       bwSlice(arr,ua,i,x,zb,sd,hp,po,spread,t*Lw/texLen,c,sn,ox,oz,m.geometry.attributes.color.array,Math.min(1,t/.06)*(1-ssm(.55,1,t))/(1+.35*P));}
     pa.needsUpdate=true;m.geometry.attributes.uv.needsUpdate=true;m.geometry.attributes.color.needsUpdate=true; /* fades in at the stem, out aft, and thins as a surge spreads it */
+    /* micro spray: tiny droplets torn continuously off the top of the wash all along it, streaming aft and out with the
+       water, thickest near the stem and with every surge, so the white water looks alive rather than painted on */
+    if(spd>1.6&&state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),P0=S.bowPush||0,ox=-s0*sd,oz=c0*sd;
+      for(let j=0,m=cnt2(Math.pow(spd-1.6,1.35)*(30+40*P0)*sc*BOW_WASH*dt);j<m;j++){const i=1+Math.floor(Math.pow(Math.random(),1.5)*(BW_N-6)),r=Math.random()<.7?2:3,o=(i*BW_R+r)*3;
+        const out=rnd(.3,1.3)*(1+.5*P0),up=rnd(.25,1.1)*(.6+.4*Math.min(1.6,spd/6))*(1+.6*P0),fw=S.u*rnd(.15,.5);
+        drops(arr[o],arr[o+1]+.08,arr[o+2],c0*fw+ox*out,up,s0*fw+oz*out,4,.3,.021*sc,rnd(.35,.75),arr[o+1]-.7);}}
     /* the stem cutting the water: a fine fan of droplets peels off each side right where she meets the sea, growing with
        speed and with every surge as she drives into a crest, so the spray keeps time with the bow */
     if(spd>2.2&&state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),P0=S.bowPush||0;

@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261202-reef';
+import { WATER_GLSL } from './water.js?v=20261202-wake';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -156,16 +156,23 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
       // fade out irregularly towards the edge of the foam window so the wash never ends in a straight line
       {vec2 ed=min(fu,1.-fu);float en=.06+.08*noise(p*.07+uT*.02);fm*=smoothstep(0.,en,ed.x)*smoothstep(0.,en,ed.y);}
       if(fm.r+fm.g>.004){
-        float rim=.35;
-        if(uFoamDetail>.5){vec2 cq=p*(.7+.4*noise(p*.07))+1.8*vec2(noise(p*.23+uT*.03),noise(p*.23+9.1-uT*.03))+vec2(uT*.05,-uT*.04),ci=floor(cq),cf=fract(cq);float f1=9.,f2=9.;
+        float dens=fm.r*2.4;
+        /* Never the same twice: all the detail is made here in world space, warped and drifting slowly, and streaked
+           along the yacht's track, so the wake has no tile to repeat. Dense foam breaks into white clumps and streaks
+           over pale turquoise bubbly water; where it thins it opens into lace and loose bubbles. */
+        vec2 fw=uShip.zw,fp=vec2(-fw.y,fw.x),wq=p+vec2(noise(p*.045+uT*.02),noise(p*.045+7.3-uT*.02))*9.,sq=vec2(dot(wq,fw),dot(wq,fp));
+        float streak=noise(vec2(sq.x*.05,sq.y*.42))*.5+noise(vec2(sq.x*.13,sq.y*1.1)+uT*.05)*.32+noise(wq*.75-uT*.1)*.18;
+        float clump=noise(wq*.028)*.55+noise(wq*.09+3.1)*.45;
+        /* density only shifts the threshold: dense foam is mostly white with holes and streaks, thin foam only peaks */
+        float k=clamp(dens/1.8,0.,1.),nz=clamp((clump*.5+streak*.5-.5)*2.4+.5+(noise(p*1.7+uT*.12)-.5)*.3+(noise(p*4.6-uT*.2)-.5)*.16,0.,1.), /* frayed, never a clean edge */cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
+        if(uFoamDetail>.5){vec2 cq=wq*(.5+.9*noise(p*.06+1.7))+vec2(uT*.05,-uT*.04),ci=floor(cq),cf=fract(cq);float f1=9.,f2=9.;
           for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),hv=vec2(hash(ci+o),hash(ci+o+7.31));hv=.5+.4*sin(uT*.6+6.2832*hv);float dd=length(o+hv-cf);if(dd<f1){f2=f1;f1=dd;}else if(dd<f2)f2=dd;}
-          rim=1.-smoothstep(.02,.24,f2-f1);}
-        float dens=fm.r*2.4,fine=noise(p*5.+uT*.4);
-        float foam=clamp(smoothstep(.8,1.3,dens)+rim*smoothstep(.1,.7,dens)+(fine-.55)*dens*.8,0.,1.);
-        float churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(p*2.1-uT*.3));
-        c+=vec3(.012,.085,.09)*smoothstep(0.,.6,dens)*(1.-foam);
-        c=mix(c,vec3(.07,.21,.23)*(1.-.7*uNight),churn*.5*(1.-foam*.6));
-        c=mix(c,vec3(.7,.78,.8)*(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.)),foam*.9);
+          rim=(1.-smoothstep(.02,.18+.16*noise(p*.4),f2-f1))*smoothstep(.2,.65,noise(p*.11+5.));}
+        float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(p*4.3+uT*.5))*smoothstep(.2,.9,cov)*(1.-white)*.55;
+        float foam=clamp(white+lace*.85+fine,0.,1.),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(p*2.1-uT*.3)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
+        c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
+        c=mix(c,vec3(.07,.21,.23)*(1.-.7*uNight),churn*.45*(1.-foam*.6));
+        c=mix(c,vec3(.72,.8,.82)*lit*(.9+.1*noise(p*.5)),foam*.92);
       }}
     // Crests collect a little wind-driven froth where the analytic surface
     // compresses. Keep it sparse and fade subpixel detail before the horizon.
