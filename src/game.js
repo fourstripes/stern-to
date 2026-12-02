@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261130-arcs';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261201-slim';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261201-slim';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-clear';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-clear';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1035,11 +1035,23 @@ function puff(x,y,z,fire){
   let q=puffs.find(o=>o.life<=0);
   if(!q){if(puffs.length>=260)return null;q={life:0,sp:new T3.Sprite(new T3.SpriteMaterial({map:foamTex,transparent:true,depthWrite:false}))};scene3.add(q.sp);puffs.push(q);}
   q.life=q.max=fire?rnd(.45,.9):rnd(3,5.5);q.fire=fire;q.x=x+rnd(-1,1);q.y=y;q.z=z+rnd(-1,1);q.vy=fire?rnd(2,4.5):rnd(1.6,3.2);q.s=fire?rnd(1.6,2.8):rnd(1.6,2.6);
-  q.spray=false;q.mist=false;q.streak=false;q.jet=false;q.hitWater=false;q.exh=false;q.dk=false;q.faint=false;q.dr=0;q.g=9.8;q.sp.material.map=foamTex;q.sp.material.rotation=0;q.sp.material.blending=fire?T3.AdditiveBlending:T3.NormalBlending;q.sp.material.color.setHex(fire?0xff6a14:0x17191b);q.sp.visible=true;q.ex=false;q.bright=false;return q;
+  q.spray=false;q.mist=false;q.streak=false;q.jet=false;q.hitWater=false;q.exh=false;q.dk=false;q.faint=false;q.dr=0;q.g=9.8;q.sp.material.map=foamTex;q.sp.material.rotation=0;q.sp.material.blending=fire?T3.AdditiveBlending:T3.NormalBlending;q.sp.material.color.setHex(fire?0xff6a14:0x17191b);q.sp.visible=true;q.ex=false;q.bright=false;q.hull=false;return q;
 }
 const cnt2=q=>{const n=Math.floor(q);return n+(Math.random()<q-n?1:0);};let puffLive=0;
+/* Spray thrown off the hull must never pass back into it: as she drives on, anything the plating would run through is
+   moved out to just clear of her side, by the sprite's own size, and turned outward so it streams away aft and out. */
+const ownInv=new T3.Matrix4(),hullV=new T3.Vector3();
+function keepOffHull(q){
+  hullV.set(q.x,q.y,q.z).applyMatrix4(ownInv);const xl=hullV.x/SL;
+  if(xl<-25.8||xl>BOW_TIP+.4||hullV.y>deckY+sheerAt(hullV.x)+.8)return;
+  const f=q.life/q.max,size=q.streak?q.s*2:q.s*(1+(1-f)*(q.mist?2.4:1.4)),half=(xl>-25?HULL_SIDE(clamp(xl,-25,25)):HULL_SIDE(-25))*SB,need=half+size*.45+.2;
+  if(Math.abs(hullV.z)>=need)return;
+  const sd=Math.sign(hullV.z)||1;hullV.z=sd*need;hullV.applyMatrix4(own.matrixWorld);q.x=hullV.x;q.z=hullV.z;
+  const c0=Math.cos(S.psi),s0=Math.sin(S.psi),nx=-s0*sd,nz=c0*sd,vn=q.vx*nx+q.vz*nz;if(vn<1){q.vx+=(1-vn)*nx;q.vz+=(1-vn)*nz;}
+}
 function updateSmoke(dt){
   if(dt<=0)return;
+  ownInv.copy(own.matrixWorld).invert();
   // heavy weather: when the bow drops hard into a sea, a sheet of spray goes up and blows back over the foredeck
   /* heavy-weather spray is triggered by how deep the bow digs into a sea (see updateBowWave) */
   if(S.sprayQ&&!hold){const Q=S.sprayQ;Q.t+=dt;
@@ -1053,19 +1065,19 @@ function updateSmoke(dt){
     for(let i=0,n=cnt2((8+20*Q.k)*dt/Q.dur);i<n;i++){
       const sd=Math.random()<pPort?-1:1,weather=(sd<0)===(Q.bias>0),ph=Math.pow(Math.random(),.7)*Math.min(1,Q.t/Q.dur);
       const xm=STEM_X()-(.4+Math.pow(Math.random(),.8)*5)*SL,lift=.2+ph*2.2*SL*Q.peak*rnd(.5,1);
-      v3a.set(xm,lift,sd*(hullHW(xm)+.35)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;
+      v3a.set(xm,lift,sd*(hullHW(xm)+.6)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;q.x=v3a.x;q.z=v3a.z;q.hull=true;
       const sheet=Math.random()<.3,mist=sheet||Math.random()<.94,side=weather?1.25:.55; /* some of it is a curtain flung off the flare */
       const out=(sheet?rnd(2.5,6)*(.6+.4*Q.k):rnd(.4,2))*side,up=(sheet?rnd(2.5,5.5)*Q.peak:rnd(1.2,4)+ph*3.2*Q.peak)*(.7+.3*Q.k)*side;
       q.spray=true;q.mist=mist;q.bright=sheet;q.dr=mist?rnd(1.2,2):rnd(.4,.9);q.g=mist?3:9.8;
       q.streak=!mist;if(!mist)q.sp.material.map=streakTex;q.sp.material.color.setHex(mist?0xe7eef1:0xf4f8f9);q.life=q.max=sheet?rnd(.9,1.4):mist?rnd(1.2,2):rnd(.5,.8);q.s=(sheet?rnd(.9,1.6):mist?rnd(.4,.85):rnd(.15,.3))*(.75+.25*Math.min(1.4,Q.k))*Math.sqrt(SL);
-      q.vx=bvx*.85-s0*sd*out;q.vz=bvz*.85+c0*sd*out;q.vy=up*(mist?.7:1);}
+      q.vx=bvx-s0*sd*out;q.vz=bvz+c0*sd*out;q.vy=up*(mist?.7:1);}
     if(Q.t>Q.dur)S.sprayQ=null;}
   /* a swell crest slapping the weather side bounces up the hull as a burst of spray, bigger in a bigger sea */
   if(state==='play'&&!hold&&shipId!=='tender'&&(S.slapK||0)>.12&&puffLive<170){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),sd=-sgn(S.slapSv||1);
-    for(let j=0,m=cnt2((S.slapK-.12)*34*dt);j<m;j++){const xm=rnd(-22,20)*SL;v3a.set(xm,.3,sd*(hullHW(xm)+.15)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;
+    for(let j=0,m=cnt2((S.slapK-.12)*34*dt);j<m;j++){const xm=rnd(-22,20)*SL;v3a.set(xm,.3,sd*(hullHW(xm)+.5)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;q.x=v3a.x;q.z=v3a.z;q.hull=true;
       const mist=Math.random()<.6,up=rnd(1.4,3.2)*Math.sqrt(env.sh)*(1+.3*S.slapK),out=rnd(.3,1.4);q.spray=true;q.mist=mist;q.bright=true;q.dr=mist?rnd(1,1.6):rnd(.5,.9);q.g=mist?6:9.8;
       q.streak=!mist;if(!mist)q.sp.material.map=streakTex;q.sp.material.color.setHex(0xeef3f5);q.life=q.max=mist?rnd(.8,1.3):rnd(.5,.8);q.s=(mist?rnd(.7,1.2):rnd(.2,.4))*Math.sqrt(SL);
-      q.vx=S.u*c0*.9-s0*sd*out;q.vz=S.u*s0*.9+c0*sd*out;q.vy=up;}}
+      q.vx=S.u*c0-s0*sd*out;q.vz=S.u*s0+c0*sd*out;q.vy=up;}}
   // exhaust outlets low on each side, aft: bubbles when a sea covers them; one subtle black plume when the throttles hit full
   if(state==='play'&&!hold&&shipId!=='tender'){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),n0=Math.abs(S.rpm[0]),n1=Math.abs(S.rpm[1]),nMax=Math.max(n0,n1);
     const ez=hullHW(-19*SL)+.06,ox=-s0,oy=c0; /* outlets on the hull sides; (ox,oy) points out to starboard */
@@ -1098,6 +1110,7 @@ function updateSmoke(dt){
   let waterCeiling=KW.on?KW.A:0;for(const wave of WV)waterCeiling+=wave.amp;
   puffLive=0;for(const q of puffs){if(q.life<=0)continue;q.life-=dt;if(q.life<=0){q.sp.visible=false;continue;}puffLive++;
     if(q.spray){const dr=q.dr||0;q.vy-=(q.g||9.8)*dt;q.vx+=(wvx-q.vx)*dr*dt;q.vz+=(wvz-q.vz)*dr*dt;q.vy*=1-dr*.25*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;
+      if(q.hull&&shipId!=='tender')keepOffHull(q);
       if(!q.hitWater&&q.vy<0&&q.y<=waterCeiling+.05&&q.y<=waveH(q.x,q.z)+.03){q.hitWater=true;q.life=Math.min(q.life,.15);
         if(!q.jet)spawn(1,q.x,q.z,q.vx*.1,q.vz*.1,clamp(q.s*.35,.12,.45),.7,.2);}
       const f=q.life/q.max;q.sp.position.set(q.x,q.y,q.z);
@@ -1670,17 +1683,19 @@ function updateHullImpacts(dt){
     p.imp+=(imp-p.imp)*(1-Math.exp(-dt/.08));p.eta=eta;p.hy=hy;p.wx=v3a.x;p.wz=v3a.z;p.ok=true;
     if(p.x>=13)S.impFwd=Math.max(S.impFwd,p.imp);
     if(p.imp<.06||state!=='play'||hold)continue;
-    const [nx,nz]=hpOut(p.x,p.sd),ox=nx*c0-nz*s0,oz=nx*s0+nz*c0,boost=.65+.55*p.imp,big=Math.sqrt(SL)*1.25;
-    /* spray thrown up and out from the hull */
-    for(let j=0,m=cnt2(p.imp*30*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x+ox*.3,Math.max(hy,eta)+.15,v3a.z+oz*.3,false);if(!q)break;
+    const boost=.65+.55*p.imp,big=Math.sqrt(SL)*1.25;let [nx,nz]=hpOut(p.x,p.sd),ox=nx*c0-nz*s0,oz=nx*s0+nz*c0;
+    /* spray thrown up and out from the hull; at the stem it peels off to both sides rather than ahead of her */
+    for(let j=0,m=cnt2(p.imp*30*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
+      if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
       /* a mix of soft mist, chunky white water and flying droplets */
       const r2=Math.random(),r3=Math.random(),tg=rnd(-.7,.7),kind=Math.random(),mist=kind<.45,chunk=!mist&&kind<.8;
       const out=(2+4*r2)*boost*big*(chunk?.8:1),up=(2.6+4.4*r3)*boost*big*(mist?.7:1);
       q.spray=true;q.mist=mist;q.bright=true;q.dr=mist?rnd(1,1.6):chunk?rnd(.3,.6):rnd(.4,.8);q.g=mist?4:9.8;q.streak=!mist&&!chunk;if(q.streak)q.sp.material.map=streakTex;
       q.sp.material.color.setHex(0xf1f6f7);q.life=q.max=mist?rnd(.9,1.6):chunk?rnd(.7,1.1):rnd(.55,.95);q.s=(mist?rnd(.7,1.3):chunk?rnd(.45,.85):rnd(.2,.36))*big*(.8+.35*p.imp);
-      q.vx=S.u*c0*.75+ox*out-oz*tg*1.4+sw[0]*ws;q.vz=S.u*s0*.75+oz*out+ox*tg*1.4+sw[1]*ws;q.vy=up;}
+      const clr=.5+q.s*.6;q.x=v3a.x+ox*clr;q.z=v3a.z+oz*clr;q.hull=true; /* starts just clear of the plating */
+      q.vx=S.u*c0+ox*out-oz*tg*1.4+sw[0]*ws;q.vz=S.u*s0+oz*out+ox*tg*1.4+sw[1]*ws;q.vy=up;}
     /* white water fanning out across the surface from where she struck */
-    for(let j=0,m=cnt2(p.imp*40*dt);j<m;j++){const o=rnd(2.5,6)*boost*big;spawn(1,v3a.x+ox*rnd(.3,1.5),v3a.z+oz*rnd(.3,1.5),S.u*c0*.5+ox*o+rnd(-.8,.8),S.u*s0*.5+oz*o+rnd(-.8,.8),rnd(1.1,2)*big,rnd(3,5),.65);}
+    for(let j=0,m=cnt2(p.imp*40*dt);j<m;j++){const o=rnd(2.5,6)*boost*big;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.3,1.5),v3a.z+oz*rnd(.3,1.5),S.u*c0*.5+ox*o+rnd(-.8,.8),S.u*s0*.5+oz*o+rnd(-.8,.8),rnd(1.1,2)*big,rnd(3,5),.65);}
   }
 }
 function updateBowWave(dt){
@@ -1716,7 +1731,7 @@ function updateBowWave(dt){
       if(q){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),out=rnd(.6,1.6)*(1+P*.6);
         q.spray=true;q.mist=true;q.dr=rnd(1.3,2.1);q.g=2.2;q.streak=false;q.sp.material.color.setHex(0xf1f6f7);
         q.life=q.max=rnd(1,1.7);q.s=rnd(.28,.6)*sc*(1+P*.35);
-        q.vx=S.u*c0*.75-s0*sd*out;q.vz=S.u*s0*.75+c0*sd*out;q.vy=rnd(.6,1.8)*(1+P*.6);}}}
+        q.x=arr[o];q.z=arr[o+2];q.hull=true;q.vx=S.u*c0-s0*sd*out;q.vz=S.u*s0+c0*sd*out;q.vy=rnd(.6,1.8)*(1+P*.6);}}}
   /* quarter wave: rises along the aft third of the hull, peaks off the quarter, then flattens out behind the transom */
   if(EX.quarter){const hq=Math.min(.75,.011*spd*spd)*sc,x0=-LEN*.16,x1=-LEN/2-LEN*.12,Lq=x0-x1;
     for(const m of quarterWave){const sd=m.userData.sd,arr=m.geometry.attributes.position.array,ua=m.geometry.attributes.uv.array;
