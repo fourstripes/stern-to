@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-foam';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-foam';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-stern';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-stern';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -32,7 +32,7 @@ let buoys=[],obstacles=[],lvI=0,LV=LEVELS[0],slip=LV.slip,stops=null,allSlips=[]
    winding channel marked with red and green lateral buoys (IALA A: red to port coming in from sea). Touching the reef
    holes the yacht; running onto the shore wrecks her. Outside the reef a long ocean swell runs in. */
 let worldEdge=true;
-let FX_STERN=0,FX_THRUST=0; /* how the stern flow and thrust bursts are drawn: 0 clean and subtle, 1 churned and bold */ /* the reef, shore and ocean swell (open-water handling tests switch them off) */
+let FX_STERN=1,FX_THRUST=1; /* the stern flow and thrust bursts are drawn churned (1); 0 is a cleaner, quieter style */ /* the reef, shore and ocean swell (open-water handling tests switch them off) */
 const EXIT_A=Math.PI/2,REEF_RIN=990,REEF_HW=38,OCEAN_R0=1180,OCEAN_R1=1480;
 const REEF_CH=[[0,800],[48,890],[-30,985],[28,1080],[-12,1175],[0,1290],[0,1440]]; /* the channel's centreline (x east, y south) */
 const reefChD=(x,y)=>{let m=1e9;for(let i=0;i<REEF_CH.length-1;i++){const a=REEF_CH[i],b=REEF_CH[i+1],ex=b[0]-a[0],ey=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*ex+(y-a[1])*ey)/(ex*ex+ey*ey)));m=Math.min(m,Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t));}return m;};
@@ -556,19 +556,12 @@ function step(dt){
     const k=Math.min(1,S.eBurst||0);
     if(k>.05&&!S.foil)for(let i=0;i<2;i++){const px=(S.rpm[i]>=0?-25.5:-21),py=(i?1:-1)*3.2;
       /* foam thrown out in a ring from where the burst wells up */
-      for(let j=cnt(k*(30+30*FX_THRUST)*dt);j--;){const an=rnd(0,TAU),v0=rnd(1.5,4)*(1+.4*FX_THRUST);emit(1,px+Math.cos(an)*.8,py+Math.sin(an)*.6,Math.cos(an)*v0,Math.sin(an)*v0*.8,rnd(.8,1.5),rnd(2,4),.6);}
-      if(FX_THRUST&&Math.random()<k*30*dt){v3a.set(px*SL,0,py*SB).applyMatrix4(own.matrixWorld);const an=rnd(0,TAU),o=rnd(.5,2);
-        drops(v3a.x,.2,v3a.z,Math.cos(an)*o+S.u*Math.cos(S.psi)*.5,rnd(1,2.6)*k,Math.sin(an)*o+S.u*Math.sin(S.psi)*.5,6,.6,.035*Math.sqrt(SL),rnd(.5,.9),-.8);}}
-    const tk=Math.min(1,S.tBurst||0);
-    if(tk>.05&&FX_THRUST){const d=-sgn(S.thrAct||1);v3a.set(20*SL,.1,d*(HULL_WL(20)*SB+.2)).applyMatrix4(own.matrixWorld);const sn=Math.sin(S.psi),cs2=Math.cos(S.psi);
-      if(Math.random()<tk*40*dt)drops(v3a.x,.15,v3a.z,-sn*d*rnd(3,6),rnd(.6,1.8),cs2*d*rnd(3,6),6,.7,.03*Math.sqrt(SL),rnd(.4,.8),-.8);} /* the jet throws a little spray from the tunnel */
+      for(let j=cnt(k*(45+55*FX_THRUST)*dt);j--;){const an=rnd(0,TAU),v0=rnd(1.5,4)*(1+.4*FX_THRUST);emit(1,px+Math.cos(an)*.8,py+Math.sin(an)*.6,Math.cos(an)*v0,Math.sin(an)*v0*.8,rnd(.45,.95),rnd(2,4),.45);}
+}
   }
-  /* churned style: at speed, flicks of spray come off the transom corners */
-  if(FX_STERN&&shipId!=='tender'&&S.u>3&&state==='play'&&!hold)for(const sd of [-1,1])if(Math.random()<(S.u-3)*6*dt){v3a.set(-25*SL,.15,sd*HULL_SIDE(-25)*SB).applyMatrix4(own.matrixWorld);
-    drops(v3a.x,v3a.y,v3a.z,Math.cos(S.psi)*S.u*.35-Math.sin(S.psi)*sd*rnd(.5,1.5),rnd(.4,1.3),Math.sin(S.psi)*S.u*.35+Math.cos(S.psi)*sd*rnd(.5,1.5),5,.4,.025*Math.sqrt(SL),rnd(.4,.8),-.8);}
   if(Math.abs(S.thrAct)>.1){
     const d=-sgn(S.thrAct),a=Math.abs(S.thrAct);
-    for(let j=cnt(a*110*dt);j--;)emit(1,20+rnd(-.8,.8),d*4.3,rnd(-1.5,1.5),d*rnd(5,11),rnd(.5,.9),rnd(1.2,2.8),.5);
+    for(let j=cnt(a*170*dt);j--;)emit(1,20+rnd(-.8,.8),d*4.3,rnd(-1.5,1.5),d*rnd(5,11),rnd(.32,.65),rnd(1.2,2.8),.4);
     for(let j=cnt(a*14*dt);j--;)emit(0,20,d*4.6,rnd(-.5,.5),d*rnd(2.5,5.5),1.5,rnd(6,10),.7);
     if(Math.random()<a*9*dt)emit(4,20,d*5,rnd(-.4,.4),d*rnd(2,4),1.2,rnd(3,6),.5,(Math.random()<.5?-1:1)*rnd(.8,1.7));
   }
@@ -1264,6 +1257,17 @@ function updateSmoke(dt){
             q.s=rnd(.55,.85)*Math.sqrt(SL);q.life=q.max=rnd(2.2,3.2);q.sp.material.color.setHex(0x1b1d20);}}}}}
   if(state==='play'&&!hold&&shipId!=='tender'&&Math.random()<dt*.6){v3a.set(-.95*SL,12.75*SL,0).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);
     if(q){q.x=v3a.x;q.z=v3a.z;q.ex=true;q.exh=true;q.faint=true;q.vx=0;q.vz=0;q.vy=rnd(.6,1);q.s=rnd(.4,.6);q.life=q.max=rnd(2,3);q.sp.material.color.setHex(0xa9b1b6);}}
+  /* spray from the stern and from thrust (drawn only: the bursts themselves are timed in the simulation step) */
+  if(state==='play'&&!hold&&shipId!=='tender'){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),k=Math.min(1,S.eBurst||0),tk=Math.min(1,S.tBurst||0),q=Math.sqrt(SL);
+    /* a kick of the engines throws fine droplets up off the boil over each screw */
+    if(FX_THRUST&&k>.05&&!S.foil)for(let i=0;i<2;i++){v3a.set((S.rpm[i]>=0?-25.5:-21)*SL,0,(i?1:-1)*3.2*SB).applyMatrix4(own.matrixWorld);
+      for(let j=cnt2(k*75*dt);j--;){const an=rnd(0,TAU),o=rnd(.5,2);drops(v3a.x,.2,v3a.z,Math.cos(an)*o+S.u*c0*.5,rnd(1,2.6)*k,Math.sin(an)*o+S.u*s0*.5,10,.6,.024*q,rnd(.5,.9),-.8);}}
+    /* the bow thruster's jet throws fine spray out of the tunnel */
+    if(FX_THRUST&&tk>.05){const d=-sgn(S.thrAct||1);v3a.set(20*SL,.1,d*(HULL_WL(20)*SB+.2)).applyMatrix4(own.matrixWorld);
+      for(let j=cnt2(tk*90*dt);j--;)drops(v3a.x,.15,v3a.z,-s0*d*rnd(3,6),rnd(.6,1.8),c0*d*rnd(3,6),10,.7,.022*q,rnd(.4,.8),-.8);}
+    /* at speed, fine flicks of spray come off the transom corners */
+    if(FX_STERN&&S.u>3)for(const sd of [-1,1])for(let j=cnt2((S.u-3)*14*dt);j--;){v3a.set(-25*SL,.15,sd*HULL_SIDE(-25)*SB).applyMatrix4(own.matrixWorld);
+      drops(v3a.x,v3a.y,v3a.z,c0*S.u*.35-s0*sd*rnd(.5,1.5),rnd(.4,1.3),s0*S.u*.35+c0*sd*rnd(.5,1.5),8,.4,.018*q,rnd(.4,.8),-.8);}}
   // generator cooling water: a steady jet from the starboard quarter
   if(state==='play'&&!hold&&shipId!=='tender'){for(let i=0,n=cnt2(dt*20);i<n;i++){const xm=-17*SL,c0=Math.cos(S.psi),s0=Math.sin(S.psi);
     v3a.set(xm,.6,hullHW(xm)+.05).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;
