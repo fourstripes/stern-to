@@ -36,3 +36,16 @@ test('superstructure wall normals follow their faces', t => {
       if(out.length>5)return out;}}return out;})()`);
   assert.deepEqual(bad, []);
 });
+
+// The explorer stem stays round at the deck but fines into a sharp entry at the waterline.
+test('the stem is round at the deck and sharp at the waterline', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const r = h.read(`(()=>{const g=YG_DRAW.find(([,k])=>k==='hull')[0],pa=g.attributes.position;let wl=0,top=0;
+    for(let i=0;i<pa.count;i++){const x=pa.getX(i),y=pa.getY(i),z=Math.abs(pa.getZ(i));if(x>BOW_TIP-.6&&x<BOW_TIP-.4){if(Math.abs(y)<.2)wl=Math.max(wl,z);if(y>3.3)top=Math.max(top,z);}}
+    return {wl,top,fine:HULL_WL(BOW_TIP-.5),round:HULL_SIDE(BOW_TIP-.5),far:HULL_WL(BOW_TIP-6)/HULL_SIDE(BOW_TIP-6)};})()`);
+  assert.ok(r.top > .5, 'the deck keeps its rounded nose');
+  assert.ok(r.wl < r.top * .7, `the waterline entry is fine (${r.wl.toFixed(2)} vs ${r.top.toFixed(2)} m)`);
+  assert.ok(r.fine < r.round * .7);
+  assert.equal(r.far, 1, 'the hull aft of the stem is unchanged');
+  assert.deepEqual(h.errors, []);
+});

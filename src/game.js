@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-swell';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-drops';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-drops';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-stem';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-stem';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -808,6 +808,14 @@ YG.forEach(([g,key],i)=>{if(i<3||i>=YG_TOP||key==='pool'||key==='pocket')return;
 /* below the waterline the hull narrows into a soft V, so a rolling or pitching yacht shows a shaped bottom, not a flat slab */
 const vBottom=(g,depth,keel=.42)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<0)pa.setZ(k,pa.getZ(k)*(1-(1-keel)*Math.pow(Math.min(1,-y/depth),1.25)));}pa.needsUpdate=true;};
 vBottom(YG[0][0],1.6);vBottom(YG[1][0],1.6);
+/* The explorer stem keeps its rounded top, but from the deck down it fines into a sharp entry, knife-like at the waterline:
+   within a few metres of the stem the hull is drawn in towards a straight, fine wedge, blended smoothly into the round. */
+const STEM_FINE=.6,stemFine=(x,tip=BOW_TIP)=>{const d=tip-x;if(d<=0||d>=5)return 1;const w=HULL_SIDE(BOW_TIP-d);if(w<=1e-4)return 1;
+  const a=STEM_FINE*d;return clamp((w+a-Math.hypot(w-a,.18))*.5/w,.02,1);};
+const stemK=y=>ssm(3.1,.6,y); /* round at the deck, sharp from about half a metre above the waterline down */
+const fineStem=(g,tip)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const x=pa.getX(k);if(x>tip-5)pa.setZ(k,pa.getZ(k)*(1-(1-stemFine(x,tip))*stemK(pa.getY(k))));}pa.needsUpdate=true;};
+fineStem(YG[0][0],BOW_TIP);fineStem(YG[1][0],BOW_TIP*1.003);
+const HULL_WL=x=>HULL_SIDE(x)*stemFine(x); /* half-width at the waterline, with the fine entry */
 /* The hull top and the teak deck are rebuilt as fine fore-and-aft strips that follow the sheer exactly. Large extruded caps
    only bend at their corners, and with a strong sheer the hull cap poked up through the deck. */
 const dropTopCap=(g,top,low=false)=>{const pa=g.attributes.position,keep=[];for(let t=0;t<pa.count;t+=3){let up=0;for(let k=0;k<3;k++)if(low?pa.getY(t+k)<top+1e-4:pa.getY(t+k)>top-1e-4)up++;if(up<3)keep.push(t);}
@@ -934,7 +942,10 @@ const BW_N=22,BW_R=7,bowWaveTex=new T3.CanvasTexture((()=>{const w=256,h=128,c=d
   g.fillStyle='rgba(255,255,255,.78)';g.fillRect(0,0,w,h); /* smooth aerated white water, soft clots and faint streaks on top */
   for(let i=0;i<220;i++){const x=Math.random()*w,y=Math.random()*h,r=6+Math.random()*16,a=.18+Math.random()*.32;const rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,`rgba(255,255,255,${a})`);rg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=rg;g.fillRect(x-r,y-r,r*2,r*2);}
   g.strokeStyle='rgba(255,255,255,.22)';for(let i=0;i<30;i++){const y=Math.random()*h;g.lineWidth=.6+Math.random()*1.4;g.beginPath();g.moveTo(Math.random()*w*.3,y);g.lineTo(w*.3+Math.random()*w*.7,y+(Math.random()-.5)*6);g.stroke();}
-  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,0,0,h);vg.addColorStop(0,'rgba(0,0,0,1)');vg.addColorStop(.35,'rgba(0,0,0,1)');vg.addColorStop(1,'rgba(0,0,0,.75)');g.fillStyle=vg;g.fillRect(0,0,w,h);return c;})());
+  /* dense at the base, clearing as it climbs and spreads out (canvas bottom is the sheet's base at the hull) */
+  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,h,0,0);vg.addColorStop(0,'rgba(0,0,0,1)');vg.addColorStop(.25,'rgba(0,0,0,1)');vg.addColorStop(.6,'rgba(0,0,0,.72)');vg.addColorStop(1,'rgba(0,0,0,.5)');g.fillStyle=vg;g.fillRect(0,0,w,h);
+  g.globalCompositeOperation='source-over';{const bg=g.createLinearGradient(0,h,0,h*.55);bg.addColorStop(0,'rgba(255,255,255,.95)');bg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=bg;g.fillRect(0,0,w,h);} /* a solid white root */
+  return c;})());
 bowWaveTex.wrapS=1000; /* RepeatWrapping (the slim vendored bundle omits the named constant) */bowWaveTex.colorSpace=T3.SRGBColorSpace;
 const bowWaveMat=new T3.MeshBasicMaterial({map:bowWaveTex,color:0xf2f7f8,vertexColors:true,transparent:true,opacity:0,depthWrite:false,side:T3.DoubleSide});
 const makeWaveSheet=sd=>{const geo=new T3.BufferGeometry(),uv=[],idx=[];
@@ -991,7 +1002,7 @@ const BW_SEC=[[0,0,-.06],[0,.02,.5],[.02,.1,.95],[0,.3,.8],[-.06,.52,.45],[-.12,
 const BW_HZ=30,bwHist=new Float32Array(150);let bwHi=0,bwAcc=0;
 const BOW_WASH=1.8; /* strength of the white water climbing the bow: height, reach and mist all scale with it */
 /* lay one slice of a sheet on the sea: the water is sampled at the hull, mid and outer edge and blended between */
-const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[1,.8,.4,.4,.34,.2,0]; /* solid where it meets the water at the hull, sparse up the hull and out at the edge */
+const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[1,.9,.42,.28,.17,.08,0]; /* dense where it meets the water at the hull, clearing up the hull, over the crest and out to the edge */
 function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa){
   for(let r=0;r<BW_R;r++){const e=BW_SEC[r],dx=x+e[0]*hp,dz=zb+sd*(e[1]*hp*out+spread*r/(BW_R-1));bwX[r]=ox+dx*c-dz*sn;bwZ[r]=oz+dx*sn+dz*c;}
   const L=BW_R-1,w0=waveH(bwX[0],bwZ[0]),w3=waveH(bwX[3],bwZ[3]),w5=waveH(bwX[L],bwZ[L]);
@@ -1143,7 +1154,11 @@ function updateSmoke(dt){
   if(S.sprayQ&&!hold){const Q=S.sprayQ;Q.t+=dt;
     const c0=Math.cos(S.psi),s0=Math.sin(S.psi),bvx=S.u*c0-S.v*s0,bvz=S.u*s0+S.v*c0,pPort=.5+.42*Q.bias;
     /* the moment she punches in: a patch of white water bursts out across the surface from both bow shoulders */
-    if(!Q.foam){Q.foam=true;for(let i=0,n=Math.round(26*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(.5,7)*SL;v3a.set(xm,0,sd*(hullHW(xm)+.3)).applyMatrix4(own.matrixWorld);
+    if(!Q.foam){/* the moment she punches in, a fan of fine spray is driven forward and out ahead of the stem */
+      for(let i=0,n=Math.round(30*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(0,2.5)*SL;v3a.set(xm,rnd(0,.5)*SL,sd*(hullHW(xm)*.6+.2)).applyMatrix4(own.matrixWorld);
+        const f=rnd(1.5,5)*Q.k*Math.sqrt(SL),o=rnd(.8,4)*(.6+.4*Q.k),u=rnd(2,5.5)*Q.peak*(.7+.3*Q.k);
+        drops(v3a.x,v3a.y,v3a.z,bvx+c0*f-s0*sd*o,u,bvz+s0*f+c0*sd*o,6,1.2,.03*Math.sqrt(SL),rnd(.9,1.5),v3a.y-1.5);}
+      Q.foam=true;for(let i=0,n=Math.round(26*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(.5,7)*SL;v3a.set(xm,0,sd*(hullHW(xm)+.3)).applyMatrix4(own.matrixWorld);
       const o=rnd(1.5,4.5)*(.7+.3*Q.k);spawn(1,v3a.x,v3a.z,bvx*.6-s0*sd*o,bvz*.6+c0*sd*o,rnd(1,1.8)*Math.sqrt(SL),rnd(3.5,6),.5);}}
     /* a heavy plunge ships green water: it rolls back over the foredeck and pours off */
     if(Q.k>1.1&&!Q.green){Q.green=true;for(let i=0;i<26;i++){const xm=STEM_X()-rnd(1,8)*SL;v3a.set(xm,deckY+sheerAt(xm)+rnd(.2,.6),rnd(-1,1)*hullHW(xm)*.55).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;
@@ -1155,9 +1170,10 @@ function updateSmoke(dt){
       const sheet=Math.random()<.3,mist=sheet||Math.random()<.94,side=weather?1.25:.55; /* some of it is a curtain flung off the flare */
       const out=(sheet?rnd(2.5,6)*(.6+.4*Q.k):rnd(.4,2))*side,up=(sheet?rnd(2.5,5.5)*Q.peak:rnd(1.2,4)+ph*3.2*Q.peak)*(.7+.3*Q.k)*side;
       q.spray=true;q.bright=true;const kd=sheet?'sheet':Math.random()<.55?'drops':'mist';sprayKind(q,kd);q.dr=kd==='mist'?rnd(1.2,2):rnd(.3,.7);q.g=kd==='mist'?3:9.8;
-      q.sp.material.color.setHex(kd==='mist'?0xe7eef1:0xf4f8f9);q.life=q.max=sheet?rnd(.9,1.4):kd==='mist'?rnd(1.2,2):rnd(.6,1);q.s=(sheet?rnd(.9,1.5):kd==='mist'?rnd(.5,.9):rnd(.5,.85))*(.75+.25*Math.min(1.4,Q.k))*Math.sqrt(SL);
-      q.vx=bvx-s0*sd*out;q.vz=bvz+c0*sd*out;q.vy=up*(mist?.7:1);
-      drops(q.x,q.y,q.z,q.vx,up,q.vz,Math.round(14+14*Math.min(1.4,Q.k)),1.1*(.7+.3*Q.k),(.05+.035*Math.min(1.4,Q.k))*Math.sqrt(SL),rnd(.9,1.4),v3a.y-lift-.8);}
+      q.sp.material.color.setHex(kd==='mist'?0xe7eef1:0xf4f8f9);q.life=q.max=sheet?rnd(.9,1.4):kd==='mist'?rnd(1.2,2):rnd(.6,1);q.s=(sheet?rnd(.55,.95):kd==='mist'?rnd(.4,.7):rnd(.32,.55))*(.75+.25*Math.min(1.4,Q.k))*Math.sqrt(SL);
+      const fq=rnd(.5,3)*Q.k*(1-ph*.5)*Math.sqrt(SL); /* driven forward as she dives, then streaming aft */
+      q.vx=bvx+c0*fq-s0*sd*out;q.vz=bvz+s0*fq+c0*sd*out;q.vy=up*(mist?.7:1);
+      drops(q.x,q.y,q.z,q.vx,up,q.vz,Math.round(22+22*Math.min(1.4,Q.k)),1.1*(.7+.3*Q.k),(.032+.02*Math.min(1.4,Q.k))*Math.sqrt(SL),rnd(.9,1.4),v3a.y-lift-.8);}
     if(Q.t>Q.dur)S.sprayQ=null;}
   /* a swell crest slapping the weather side bounces up the hull as a burst of spray, bigger in a bigger sea */
   if(state==='play'&&!hold&&shipId!=='tender'&&(S.slapK||0)>.12&&puffLive<170){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),sd=-sgn(S.slapSv||1);
@@ -1328,13 +1344,27 @@ function advanceFoam(){
   try{renderer.setRenderTarget(rtB);renderer.render(fScene,fCam);}finally{renderer.setRenderTarget(previousTarget);}
   const t=rtA;rtA=rtB;rtB=t;fPrev.copy(fC);U.tFoam.value=rtA.texture;U.uFoamC.value.set(fC.x,fC.y,FW);
 }
-// distant cliffs, lost in the murk
-(()=>{const pos=[],N=260,ridge=a=>Math.max(0,(.55+.5*Math.sin(a*3+1)+.3*Math.sin(a*7+2)+.18*Math.sin(a*17))*150*(.5+.5*Math.sin(a*1.5+.4)>.22?1:0));
-  for(let i=0;i<N;i++){const a0=i/N*TAU,a1=(i+1)/N*TAU,r0=1150+90*Math.sin(a0*5),r1=1150+90*Math.sin(a1*5),h0=ridge(a0),h1=ridge(a1);
-    const x0=Math.cos(a0)*r0,z0=Math.sin(a0)*r0,x1=Math.cos(a1)*r1,z1=Math.sin(a1)*r1;
-    pos.push(x0,-5,z0,x1,-5,z1,x1,h1,z1,x0,-5,z0,x1,h1,z1,x0,h0,z0);}
-  const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));
-  const m=new T3.Mesh(g,new T3.MeshBasicMaterial({color:col(0x1d2529),side:T3.DoubleSide}));m.layers.set(1);scene3.add(m);})(); /* too far off to reflect */
+/* Distant land: two ranges of hills ringing the horizon, a nearer one and a taller, paler one behind, built as real
+   slopes the sun lights and shades. Gullies run down them, there is dark scrub low down, rock up high and a pale rocky
+   shore at the water. Only a light haze is laid over them, so they read as solid land rather than flat grey cut-outs. */
+(()=>{const ranges=[[1150,170,150,0,.4,.38],[1500,260,220,1.9,.55,.0]]; /* radius, depth, height, phase, haze, gap */
+  ranges.forEach(([r0,D,hMax,ph,haze,gap],ri)=>{const N=360,R=14,pos=[],colr=[],idx=[];
+    const mask=a=>ssm(gap,gap+.22,.5+.5*Math.sin(a*2+.4+ph)); /* whole cycles round the ring, so there is no seam */
+    const crest=a=>Math.max(0,.55+.5*Math.sin(a*3+1+ph)+.3*Math.sin(a*7+2+ph*2)+.12*Math.sin(a*13+ph)+.035*Math.sin(a*31+.7))*hMax*mask(a);
+    for(let i=0;i<=N;i++){const a=i/N*TAU,h=crest(a),rr=r0+90*Math.sin(a*5+ph),vary=.9+.2*Math.sin(a*29+ph*3)*Math.sin(a*11);
+      for(let j=0;j<=R;j++){const t=j/R,gully=1+.16*Math.sin(a*70+ph+t*2.5)*t*(1-.5*t);
+        const y=-5+(h+5)*(1-Math.pow(1-t,1.8))*gully, /* rounded hilltops */r=rr+D*t,e=h>1?Math.max(0,y)/hMax:0;pos.push(Math.cos(a)*r,y,Math.sin(a)*r);
+        /* shore rock, dark scrub, drier scrub, bare rock towards the tops */
+        let c=e<.08?[.3,.29,.25]:e<.35?[.075,.095,.06]:e<.6?[.12,.125,.085]:[.2,.19,.16];
+        if(y<4&&h>1)c=[.32,.3,.26];colr.push(c[0]*vary,c[1]*vary,c[2]*vary);
+        if(i<N&&j<R){const k=i*(R+1)+j,q=k+R+1;idx.push(k,q,k+1,k+1,q,q+1);}}}
+    const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('color',new T3.Float32BufferAttribute(colr,3));g.setIndex(idx);g.computeVertexNormals();
+    {const n=g.attributes.normal,k=Math.floor(N/4)*(R+1)+Math.floor(R/2),p=g.attributes.position;if(n.getX(k)*p.getX(k)+n.getZ(k)*p.getZ(k)>0){for(let i=0;i<idx.length;i+=3){const t=idx[i+1];idx[i+1]=idx[i+2];idx[i+2]=t;}g.setIndex(idx);g.computeVertexNormals();}} /* slopes face the harbour */
+    const m=new T3.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});
+    m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <fog_fragment>',`#ifdef USE_FOG
+      float fogFactor=1.0-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth*${haze.toFixed(2)});gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);
+      #endif`);};m.customProgramCacheKey=()=>'land'+ri;sharedMaterials.add(m);
+    const mesh=new T3.Mesh(g,m);mesh.layers.set(1);scene3.add(mesh);});})(); /* too far off to reflect */
 // berth marker
 const slipG=new T3.Group(),slipFill=new T3.MeshBasicMaterial({color:0xffb547,transparent:true,opacity:.14,depthWrite:false,fog:false}),slipLine=new T3.LineBasicMaterial({color:0xffb547,fog:false});
 scene3.add(slipG);slipG.layers.set(1);
@@ -1760,7 +1790,7 @@ function updateGulls(dt){
    the surface. At speed into a swell the bow punches through and the sea explodes outwards. (After directed-ocean.) */
 const HP_X=[24,22,20,17,13,6,-20];const HP=[];HP_X.forEach(x=>[-1,1].forEach(sd=>{if(x===24&&sd>0)return;HP.push({x,sd:x===24?0:sd,eta:0,hy:0,ok:false,imp:0});}));
 HP.push({x:-24.4,sd:-1,eta:0,hy:0,ok:false,imp:0},{x:-24.4,sd:1,eta:0,hy:0,ok:false,imp:0});
-const hpOut=(x,sd)=>{if(!sd)return[1,0];const w0=HULL_SIDE(clamp(x+.5,-25,25)),w1=HULL_SIDE(clamp(x-.5,-25,25)),dw=(w0-w1)*SB/SL;const l=Math.hypot(dw,1);return[-dw/l,sd/l];};
+const hpOut=(x,sd)=>{if(!sd)return[1,0];const w0=HULL_WL(clamp(x+.5,-25,25)),w1=HULL_WL(clamp(x-.5,-25,25)),dw=(w0-w1)*SB/SL;const l=Math.hypot(dw,1);return[-dw/l,sd/l];};
 function updateHullImpacts(dt){
   const on=(state==='play'||state==='menu')&&shipId!=='tender'&&!S.passing&&dt>0&&dt<.1;S.impFwd=0;
   if(!on){for(const p of HP)p.ok=false;return;}
@@ -1768,9 +1798,9 @@ function updateHullImpacts(dt){
   /* the bow meets the sea harder the faster she goes: more of her way turns into water thrown up and out */
   const bowGain=1.6*(.35+.65*Math.min(1.4,Math.max(0,S.u)/6))/k;
   for(const p of HP){
-    const xm=p.x>23?STEM_X()-.3*SL:p.x*SL,zm=p.sd*(p.x<-24?HULL_SIDE(-24)*SB*.8:HULL_SIDE(clamp(p.x,-25,25))*SB);
+    const xm=p.x>23?STEM_X()-.3*SL:p.x*SL,zm=p.sd*(p.x<-24?HULL_SIDE(-24)*SB*.8:HULL_WL(clamp(p.x,-25,25))*SB);
     v3a.set(xm,0,zm).applyMatrix4(own.matrixWorld);const eta=waveH(v3a.x,v3a.z),hy=v3a.y;
-    let imp=0;
+    let imp=0;const hv=p.ok?(hy-p.hy)/dt:0;
     if(p.ok&&Math.hypot(v3a.x-p.wx,v3a.z-p.wz)<spd*dt*3+2){const relV=(eta-p.eta)/dt-(hy-p.hy)/dt,wet=ssm(-.55*k,.2*k,eta-hy);
       const bow=p.x>=13;imp=clamp((relV-(bow?.22:.45)*k)*(bow?bowGain:.32/k),0,2.5)*wet;}
     p.imp+=(imp-p.imp)*(1-Math.exp(-dt/.08));p.eta=eta;p.hy=hy;p.wx=v3a.x;p.wz=v3a.z;p.ok=true;
@@ -1779,9 +1809,11 @@ function updateHullImpacts(dt){
     const bow=p.x>=13,hit=Math.min(1.6,p.imp),boost=.65+.55*p.imp,big=Math.sqrt(SL)*1.25;let [nx,nz]=hpOut(p.x,p.sd),ox=nx*c0-nz*s0,oz=nx*s0+nz*c0;
     /* the size of each burst follows the blow: an everyday swell throws small, fine spray; a hard hit at the bow throws
        big sheets. The sides and stern throw less, and smaller. */
-    const grow=bow?.5+.7*hit:.32+.22*hit;
+    const grow=bow?.34+.3*hit:.28+.18*hit;
+    /* as the bow drives down into a sea the water is thrown forward ahead of her as well as out */
+    const dive=bow?clamp(-hv/(1.2*k),0,1.5):0,fwd=bow?(.25+dive)*k:0;
     /* spray thrown up and out from the hull; at the stem it peels off to both sides rather than ahead of her */
-    for(let j=0,m=cnt2(p.imp*(bow?26:7)*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
+    for(let j=0,m=cnt2(p.imp*(bow?14:6)*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
       if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
       /* a mix of soft mist, torn sheets and droplet clusters; sheets only come off a real blow */
       const r2=Math.random(),r3=Math.random(),tg=rnd(-.7,.7),kind=Math.random(),mist=kind<.22,sheet=!mist&&kind<(bow?.22+.3*Math.min(1,hit):.3);
@@ -1789,12 +1821,12 @@ function updateHullImpacts(dt){
       q.spray=true;q.bright=true;sprayKind(q,mist?'mist':sheet?'sheet':'drops');q.dr=mist?rnd(1,1.6):sheet?rnd(.25,.5):rnd(.35,.7);q.g=mist?4:9.8;
       q.sp.material.color.setHex(0xf1f6f7);q.life=q.max=mist?rnd(.9,1.6):sheet?rnd(.75,1.15):rnd(.6,1);q.s=(mist?rnd(.8,1.4):sheet?rnd(.55,.95):rnd(.45,.8))*big*grow;
       const clr=.5+q.s*.6;q.x=v3a.x+ox*clr;q.z=v3a.z+oz*clr;q.hull=true; /* starts just clear of the plating */
-      q.vx=S.u*c0+ox*out-oz*tg*1.4+sw[0]*ws;q.vz=S.u*s0+oz*out+ox*tg*1.4+sw[1]*ws;q.vy=up;}
+      const fk=fwd*rnd(1,3);q.vx=S.u*c0+c0*fk+ox*out-oz*tg*1.4+sw[0]*ws;q.vz=S.u*s0+s0*fk+oz*out+ox*tg*1.4+sw[1]*ws;q.vy=up;}
     /* and a dense spray of fine droplets thrown up and out with it */
-    for(let j=0,m=cnt2(p.imp*(bow?240:50)*dt);j<m;j++){
+    for(let j=0,m=cnt2(p.imp*(bow?380:45)*dt);j<m;j++){
       if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
-      const out=(1.5+4.5*Math.random())*boost*big,up=(2+5*Math.random())*boost*big*(bow?1:.7),tg=rnd(-.9,.9),n=bow?8:4;
-      drops(v3a.x+ox*.6,Math.max(hy,eta)+.2,v3a.z+oz*.6,S.u*c0+ox*out-oz*tg*1.6+sw[0]*ws,up,S.u*s0+oz*out+ox*tg*1.6+sw[1]*ws,n,.8*boost,(bow?.04+.03*hit:.032)*k,rnd(.8,1.3),eta-.8);}
+      const out=(1.5+4.5*Math.random())*boost*big,up=(2+5*Math.random())*boost*big*(bow?1:.7),tg=rnd(-.9,.9),n=bow?10:4,fk=fwd*rnd(1,3.5);
+      drops(v3a.x+ox*.6,Math.max(hy,eta)+.2,v3a.z+oz*.6,S.u*c0+c0*fk+ox*out-oz*tg*1.6+sw[0]*ws,up,S.u*s0+s0*fk+oz*out+ox*tg*1.6+sw[1]*ws,n,.8*boost,(bow?.028+.014*hit:.028)*k,rnd(.8,1.3),eta-.8);}
     /* white water fanning out across the surface from where she struck */
     for(let j=0,m=cnt2(p.imp*(bow?40:16)*dt);j<m;j++){const o=rnd(2.5,6)*boost*big;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.3,1.5),v3a.z+oz*rnd(.3,1.5),S.u*c0*.5+ox*o+rnd(-.8,.8),S.u*s0*.5+oz*o+rnd(-.8,.8),rnd(1.1,2)*big,rnd(3,5),.65);}
   }
@@ -1823,9 +1855,15 @@ function updateBowWave(dt){
     /* the side moving into the water, and the outside of a turn, push up a bigger wave */
     const side=clamp(1+sd*(S.v*.7+S.r*LEN*.25)/Math.max(spd,1),.45,1.6),h=h0*side;
     for(let i=0;i<BW_N;i++){const t=i/(BW_N-1),x=STEM_X()-.5*SL-t*Lw,f=1.45*(1-Math.exp(-t/.07))*Math.pow(1-t,1.4),P=pushAt(STEM_X()-x); /* climbs fast at the stem, eases away to nothing aft */
-      const hp=Math.min(2.1*sc,h*(f+.5*P*Math.sqrt(f))),po=1+1.2*P,zb=sd*(HULL_SIDE(x/SL)*SB+.06),spread=t*Lw*(.16+.1*P); /* a surge rises and throws water out, but never up to the deck */
+      const hp=Math.min(2.1*sc,h*(f+.5*P*Math.sqrt(f))),po=1+1.2*P,zb=sd*(HULL_WL(x/SL)*SB+.06),spread=t*Lw*(.16+.1*P); /* a surge rises and throws water out, but never up to the deck */
       bwSlice(arr,ua,i,x,zb,sd,hp,po,spread,t*Lw/texLen,c,sn,ox,oz,m.geometry.attributes.color.array,Math.min(1,t/.06)*(1-ssm(.55,1,t))/(1+.35*P));}
     pa.needsUpdate=true;m.geometry.attributes.uv.needsUpdate=true;m.geometry.attributes.color.needsUpdate=true; /* fades in at the stem, out aft, and thins as a surge spreads it */
+    /* the stem cutting the water: a fine fan of droplets peels off each side right where she meets the sea, growing with
+       speed and with every surge as she drives into a crest, so the spray keeps time with the bow */
+    if(spd>2.2&&state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),P0=S.bowPush||0;
+      for(let j=0,m=cnt2(Math.pow(spd-2.2,1.3)*(6+14*P0)*sc*dt);j<m;j++){const xm=STEM_X()-rnd(.1,1.6)*SL;v3a.set(xm,0,sd*(HULL_WL(xm/SL)*SB+.08)).applyMatrix4(own.matrixWorld);
+        const wy=waveH(v3a.x,v3a.z),out=rnd(.6,2)*(1+P0),up=rnd(.8,2.4)*(.5+.5*Math.min(1.5,spd/6))*(1+.8*P0),f=rnd(0,1.2)*P0*sc;
+        drops(v3a.x,wy+rnd(.05,.3),v3a.z,S.u*c0+c0*f-s0*sd*out,up,S.u*s0+s0*f+c0*sd*out,4,.45,.026*sc,rnd(.5,.9),wy-.6);}}
     /* a little mist and a few droplets come off the crest, more in a breeze or where a surge is running aft */
     if(spd>3&&Math.random()<dt*(spd-3)*(.8+S.bowPush*3)*sc*BOW_WASH){const i=2+Math.floor(Math.random()*(BW_N-6)),o=(i*BW_R+3)*3,P=pushAt(.5*SL+i/(BW_N-1)*Lw); /* distance aft of the stem */
       const q=puff(arr[o],arr[o+1],arr[o+2],false);
