@@ -112,7 +112,8 @@ test('both sea shaders share the tested analytic model and uniform wave paramete
   assert.match(WATER_GLSL, /waterSurface/);
   h.run('env.sh=5;setWaves();');
   assert.deepEqual(h.read('U.uW.value.map(w=>w.toArray())'), h.read('WV.map(w=>[w.dx,w.dz,w.k,w.amp])'));
-  assert.deepEqual(h.read('U.uOm.value'), h.read('WV.map(w=>w.om)'));
+  h.run('syncWavePhase();WV.forEach((w,i)=>{uPh[i]=w.ph;});');
+  assert.deepEqual(h.read('U.uPh.value'), h.read('WV.map(w=>w.ph)'));
   close(h.run('U.uChop.value'), h.run('WV.chop'));
   assert.equal(h.run('sea.geometry.attributes.normal'), undefined);
   assert.equal(h.run('sea.geometry.attributes.uv'), undefined);
@@ -170,5 +171,27 @@ test('wind-blown spray survives reduced detail and makes foam when it reaches th
   const reused = h.run('puff(S.x,1,S.y,false)');
   assert.equal(reused, puff);
   assert.equal(reused.hitWater, false, 'a recycled sprite can splash again');
+  assert.deepEqual(h.errors.map(String), []);
+});
+
+test('a wave carrying its own running phase matches one worked out from time', () => {
+  const waves = buildWaves({ wFrom: 250, sFrom: 200, wk: 18, lam: 40, sh: 1.4 });
+  const carried = waves.map(w => ({ ...w, ph: w.om * 37.25 }));
+  carried.chop = waves.chop;
+  const a = sampleWater(waves, settings, 12, -30, 37.25), b = sampleWater(carried, settings, 12, -30, 37.25);
+  close(a.height, b.height, 1e-9); close(a.slopeX, b.slopeX, 1e-9);
+});
+
+test('the swell keeps its natural speed when the sea builds and eases late in a long mission', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.run("openMenu();setShip('super');pick(3);state='play';obstacles=[];jumpStage(3);");
+  const r = h.read(`(()=>{T=600;S.t=600;const a=[S.x,S.y],b=[slip.x,slip.y];let worst=0,prev=null,lo=1e9,hi=0,n=0;
+    for(let i=0;i<60*110;i++){const f=i/(60*110);S.x=a[0]+(b[0]-a[0])*f;S.y=a[1]+(b[1]-a[1])*f;S.u=S.v=S.r=0;T+=1/60;step(1/60);syncWavePhase();
+      const w=WV[0];lo=Math.min(lo,env.sh);hi=Math.max(hi,env.sh);
+      if(prev){n++;let d=-((w.k*(w.dx*prev.x+w.dz*prev.y)-w.ph)-prev.ph);d=((d+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;worst=Math.max(worst,Math.abs(d*60/w.om-1));}
+      prev={x:S.x,y:S.y,k:w.k,ph:w.k*(w.dx*S.x+w.dz*S.y)-w.ph};}
+    return {worst,n,range:hi-lo};})()`);
+  assert.ok(r.range > .5 && r.n > 6000, 'the last leg builds and eases the sea');
+  assert.ok(r.worst < .02, 'crests pass at their natural speed, not ' + (1 + r.worst).toFixed(2) + 'x');
   assert.deepEqual(h.errors.map(String), []);
 });

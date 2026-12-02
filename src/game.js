@@ -2,9 +2,9 @@ import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261130-arcs';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-sheets';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-sheets';
+import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-swell';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-swell';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-swell';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -382,7 +382,7 @@ function step(dt){
   X+=41*SB*SB*wu*Math.abs(wu);Y+=yw;N+=3.5*SL*yw;
   // The dominant shared wave supplies the forcing phase. Acceleration is down
   // its slope; short visual chop is filtered out of this planar hull model.
-  const sw=WV[0],sd=[sw.dx,sw.dz],ph=sw.k*(sd[0]*S.x+sd[1]*S.y)-sw.om*T,seaShelter=shelter(S.x,S.y);
+  syncWavePhase();const sw=WV[0],sd=[sw.dx,sw.dz],ph=sw.k*(sd[0]*S.x+sd[1]*S.y)-sw.ph,seaShelter=shelter(S.x,S.y);
   const fs=(-60e3*env.sh*Math.cos(ph)+2500*env.sh*env.sh)*MR*seaShelter*1.4,su=sd[0]*cs+sd[1]*sn,sv=-sd[0]*sn+sd[1]*cs;
   X+=fs*su;Y+=fs*sv;N+=5e5*MR*SL*env.sh*Math.sin(ph)*2*su*sv*seaShelter;
   if(KW.on){KW.pos+=KW.c*dt;const xb=kingX(S.x,S.y);
@@ -665,13 +665,26 @@ const sunL=new T3.DirectionalLight(col(0xfff0da),.85*LIGHT_SCALE);sunL.position.
 const waterCoarse=matchMedia('(pointer: coarse)').matches||innerWidth<600;
 let waterTier=waterQuality(waterCoarse,false);
 const WV=buildWaves(env);
-const uW=WV.map(()=>new T3.Vector4()),uOm=[0,0,0,0,0,0];
+const uW=WV.map(()=>new T3.Vector4()),uPh=[0,0,0,0,0,0];
 let waveWFrom,waveSFrom,waveKn,waveLength,waveHeight;
+/* Each wave carries its own running phase, advanced by its own frequency as time passes. Working the phase out as
+   frequency x total time made the swell race (or run backwards) whenever a building or easing sea changed its
+   wavelength late in a long run, because every small change was multiplied by the whole elapsed time. */
+let wavePhT=0;
+function syncWavePhase(){
+  const d=T-wavePhT;if(d===0)return;
+  for(const w of WV)w.ph=d<0||!Number.isFinite(w.ph)?(w.om*T)%TAU:(w.ph+w.om*d)%TAU;
+  wavePhT=T;
+}
 function setWaves(){
+  syncWavePhase();
   if(waveWFrom===env.wFrom&&waveSFrom===env.sFrom&&waveKn===env.wk&&waveLength===env.lam&&waveHeight===env.sh)return;
   waveWFrom=env.wFrom;waveSFrom=env.sFrom;waveKn=env.wk;waveLength=env.lam;waveHeight=env.sh;
+  const old=WV.map(w=>[w.k*w.dx,w.k*w.dz]),px=S?S.x:0,pz=S?S.y:0;
   buildWaves(env,WV);
-  WV.forEach((w,i)=>{uW[i].set(w.dx,w.dz,w.k,w.amp);uOm[i]=w.om;});
+  /* a changed wavelength or direction keeps the sea where it is around the yacht: no jump at the point you are watching */
+  WV.forEach((w,i)=>{w.ph=Number.isFinite(w.ph)?(w.ph+(w.k*w.dx-old[i][0])*px+(w.k*w.dz-old[i][1])*pz)%TAU:(w.om*T)%TAU;});
+  WV.forEach((w,i)=>{uW[i].set(w.dx,w.dz,w.k,w.amp);uPh[i]=w.ph;});
   const wa=(env.wFrom+180)*D2R,wf=clamp(env.wk/22,0,1.4);
   U.uChop.value=WV.chop;U.uWind.value.set(Math.sin(wa),-Math.cos(wa));U.uDet.value=.5+wf*1.1;
 }
@@ -682,11 +695,12 @@ const kingH=(x,z)=>{if(!KW.on)return 0;const X=kingX(x,z),W=X>0?11:24;return KW.
 const kingS=(x,z)=>{if(!KW.on)return 0;const X=kingX(x,z),W=X>0?11:24;return KW.A*Math.exp(-X*X/(W*W))*(-2*X/(W*W));}; // slope along the travel direction
 const waterSettings={shelterX:0,shelterZ:0,scale:1,king:KW},waterProbe={};
 function waveSampleAt(x,z){
+  if(T!==wavePhT)syncWavePhase();
   waterSettings.shelterX=shC.x;waterSettings.shelterZ=shC.y;waterSettings.scale=GEO;
   return sampleWater(WV,waterSettings,x,z,T,waterProbe);
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uOm:{value:uOm},uChop:{value:WV.chop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
 const shelter=(x,z)=>{const t=clamp((Math.hypot(x-shC.x,z-shC.y)-45*GEO)/(165*GEO),0,1);return .22+.78*t*t*(3-2*t);};
@@ -1792,7 +1806,8 @@ function sync3D(dt){
   {const nv=U.uNight.value;navGlow.forEach(g=>{g.material.opacity=nv*.55;g.visible=nv>.02;});}
   U.uUW.value=Math.max(S.uw||0,shipId==='tender'?0:ssm(.4,.75,U.uNight.value)); /* the yacht's underwater lights come on after dark */
   ropePx=.75*2*Math.tan(camera.fov*D2R/2)/Math.max(200,AH||720);
-  U.uT.value=T;setWaves();updateWakeBounds();U.uCloud.value=EX.cloudShadow?1:0;U.uQuarter.value=EX.quarter?1-(S.foil||0):0;U.uKing.value.set(KW.d[0],KW.d[1],KW.pos,KW.on?KW.A:0);U.uSlip.value.set(shC.x,shC.y,GEO);
+  U.uT.value=T;if(state!=='play'||hold)setWaves(); /* in play only the fixed sim step rebuilds the sea, so the swell is identical at any refresh rate */
+  syncWavePhase();WV.forEach((w,i)=>{uPh[i]=w.ph;});updateWakeBounds();U.uCloud.value=EX.cloudShadow?1:0;U.uQuarter.value=EX.quarter?1-(S.foil||0):0;U.uKing.value.set(KW.d[0],KW.d[1],KW.pos,KW.on?KW.A:0);U.uSlip.value.set(shC.x,shC.y,GEO);
   // heel in the turn, trim with the throttle, and a lurch when she hits something
   ownDyn.acc+=((S.u-ownDyn.pu)/Math.max(dt,.001)-ownDyn.acc)*(1-Math.exp(-dt*3));ownDyn.pu=S.u;
   if(S.kick){ownDyn.vrx+=(Math.random()<.5?-1:1)*Math.min(.25,S.kick*.12);ownDyn.vrz-=.04*Math.min(2,S.kick);S.kick=0;}
@@ -1812,7 +1827,7 @@ function sync3D(dt){
   for(const q of buoys)if(q.m){const water=waveSampleAt(q.x,q.y);q.m.position.y=water.height-.2;q.m.rotation.x=clamp(-Math.atan(water.slopeZ),-.25,.25);q.m.rotation.z=clamp(Math.atan(water.slopeX),-.25,.25);}
   for(const o of obstacles)if(o.kind==='boat'){o.dyn=o.dyn||newDyn();
     // moored boats surge on their lines with each swell, and roll and pitch more freely than a boat under way
-    const moving=o.tr&&o.tr.st==='go',w0=WV[0],sg=moving?0:w0.amp*shelter(o.x,o.y)*1.6*Math.sin(w0.k*(w0.dx*o.x+w0.dz*o.y)-w0.om*T-.8);
+    const moving=o.tr&&o.tr.st==='go',w0=WV[0],sg=moving?0:w0.amp*shelter(o.x,o.y)*1.6*Math.sin(w0.k*(w0.dx*o.x+w0.dz*o.y)-w0.ph-.8);
     pose(o.mesh,o.dyn,o.x+w0.dx*sg,o.y+w0.dz*sg,o.psi,o.l,o.b,0,0,dt,moving?1:2.4);}
   updateMooringLines();
   U.uShip.value.set(S.x,S.y,Math.cos(S.psi),Math.sin(S.psi));{const fl=S.foil||0;U.uSlop.value=Math.min(.22,Math.abs(ownDyn.vy)*.45+Math.abs(ownDyn.vrx)*1.4)*(1-fl);U.uHull.value.set(LEN/2,BEAM/2,S.u*(1-.8*fl),S.v*(1-.8*fl));U.uProp.value.set((S.rpm[0]+S.rpm[1])/2*(1-.6*fl),S.thrAct);}

@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261130-arcs';
+import { WATER_GLSL } from './water.js?v=20261202-swell';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -87,7 +87,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     float shade=.4*exp(-max(hd0,0.)*.45); /* the hull's shadow on the water hugs its real outline, bow included */
     vec2 fwd=uShip.zw,sideN=normalize(fwd*(slx<0.?-1.:1.)*nl.y+vec2(-uShip.w,uShip.z)*(sly<0.?-1.:1.)*nl.x+1e-5);
     float incid=max(0.,-dot(sideN,uW[0].xy))+.15,nearH=exp(-max(hd0,0.)/1.3)*step(-.2,hd0);
-    float swPh=uW[0].z*dot(uW[0].xy,p)-uOm[0]*uT;
+    float swPh=uW[0].z*dot(uW[0].xy,p)-uPh[0];
     g+=sideN*(uW[0].w*.55+uSlop*.3)*nearH*incid*.45*sin(3.6*max(hd0,0.)-uT*3.4+swPh);
     // short wind ripples: lighting only, faded with distance
     vec3 V=normalize(cameraPosition-vP);

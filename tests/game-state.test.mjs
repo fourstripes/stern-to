@@ -57,6 +57,7 @@ function game() {
     ${between('/* ---------- ship ---------- */', '/* ---------- state ---------- */')}
     const WV=buildWaves(env);
     function setWaves(){buildWaves(env,WV);}
+    function syncWavePhase(){for(const w of WV)w.ph=w.om*T;}
     let S,state='menu',T=0,parts=[],toastT=0,banner='',paused=false;
     let nightEnv0=null,physGood=null,physWarned=false;
     const KW={on:false,d:[1,0],pos:0,A:0,c:11},U={uNight:{value:0}};

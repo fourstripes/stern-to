@@ -55,7 +55,8 @@ export function evaluateWater(waves, settings, x, z, time, out = {}) {
   let px = x, pz = z, height = 0, jxx = 1, jxz = 0, jzx = 0, jzz = 1, dyx = 0, dyz = 0;
   let vx = 0, vz = 0, vy = 0;
   for (const wave of waves) {
-    const phase = wave.k * (wave.dx * x + wave.dz * z) - wave.om * time;
+    /* a wave may carry its own running phase, so a sea whose wavelength changes over time never jumps or races */
+    const phase = wave.k * (wave.dx * x + wave.dz * z) - (Number.isFinite(wave.ph) ? wave.ph : wave.om * time);
     const sin = Math.sin(phase), cos = Math.cos(phase), amp = wave.amp * shelter;
     const ax = wave.amp * shelterX, az = wave.amp * shelterZ;
     const dx = ax * cos - amp * wave.k * wave.dx * sin;
@@ -152,7 +153,7 @@ export function waterQuality(coarse, low) {
 // each consuming shader. Both vertex displacement and fragment normals use this
 // function; small lighting-only ripples are added separately by the fragment shader.
 export const WATER_GLSL = `
-uniform vec4 uW[${WAVE_COUNT}];uniform float uOm[${WAVE_COUNT}],uChop;
+uniform vec4 uW[${WAVE_COUNT}];uniform float uPh[${WAVE_COUNT}],uChop;
 uniform vec3 uSlip;uniform vec4 uKing;
 vec3 waterShelter(vec2 p){
   vec2 d=p-uSlip.xy;float r=length(d),s=max(.25,uSlip.z),t=clamp((r-45.*s)/(165.*s),0.,1.);
@@ -162,7 +163,7 @@ vec3 waterShelter(vec2 p){
 void waterSurface(vec2 p,out vec3 o,out vec3 tx,out vec3 tz){
   vec3 sh=waterShelter(p);o=vec3(p.x,0.,p.y);tx=vec3(1.,0.,0.);tz=vec3(0.,0.,1.);
   for(int i=0;i<${WAVE_COUNT};i++){
-    vec2 d=uW[i].xy;float k=uW[i].z,a=uW[i].w*sh.x,ph=k*dot(d,p)-uOm[i]*uT,s=sin(ph),c=cos(ph);
+    vec2 d=uW[i].xy;float k=uW[i].z,a=uW[i].w*sh.x,ph=k*dot(d,p)-uPh[i],s=sin(ph),c=cos(ph);
     vec2 da=uW[i].w*sh.yz,dd=da*c-a*k*d*s,dy=da*s+a*k*d*c;
     o.xz+=uChop*d*a*c;o.y+=a*s;
     tx+=vec3(uChop*d.x*dd.x,dy.x,uChop*d.y*dd.x);
