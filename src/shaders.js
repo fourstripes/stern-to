@@ -38,10 +38,10 @@ float hullH(vec2 p){
   float h=min(.5,.03*U*U)*sc*exp(-SQ((back+1.)/(4.5*sc))-SQ(ly/(B*1.6)));
   /* Kelvin wake: divergent arms at 19.5 deg (tan .354) that close up above a length Froude number of 0.5,
      crest spacing growing with speed squared, and a soft transverse train inside the wedge astern */
-  float U2=max(U*U,1.5),frL=abs(U)/sqrt(19.62*L),wedge=.354*min(1.,.5/max(frL,.01));
-  h+=min(.34,.022*U*U)*sc*exp(-SQ((abs(ly)-B*.8-wedge*back)/(2.4*sc)))*smoothstep(0.,8.*sc,back)*exp(-back/(L*2.4))*(.75*cos(back*14.7/U2)+.45*cos(back*1.25/sc));
+  float U2=max(U*U,1.5),frL=abs(U)/sqrt(19.62*L),wedge=.354*min(1.,.5/max(frL,.01)),way=smoothstep(1.,3.,U); /* her own wave pattern only forms with way on, never while she turns on the spot */
+  h+=way*min(.34,.022*U*U)*sc*exp(-SQ((abs(ly)-B*.8-wedge*back)/(2.4*sc)))*smoothstep(0.,8.*sc,back)*exp(-back/(L*2.4))*(.75*cos(back*14.7/U2)+.45*cos(back*1.25/sc));
   float sb=back-2.*L;
-  if(sb>0.)h+=min(.22,.011*U*U)*sc*cos(sb*9.81/U2)*smoothstep(0.,5.*sc,sb)*exp(-sb/(L*2.5))*(1.-smoothstep(.6,1.,abs(ly)/max(B,wedge*back)));
+  if(sb>0.)h+=way*min(.22,.011*U*U)*sc*cos(sb*9.81/U2)*smoothstep(0.,5.*sc,sb)*exp(-sb/(L*2.5))*(1.-smoothstep(.6,1.,abs(ly)/max(B,wedge*back)));
   float sv=V<0.?-1.:1.;
   h+=min(.3,.45*V*V)*sc*exp(-SQ((ly-sv*(B+1.2*sc))/(2.2*sc)))*(1.-smoothstep(L*.6,L*1.1,abs(lx)));
   float pc=uProp.x>0.?-L-4.*sc:-L+7.*sc;
@@ -125,6 +125,8 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     g*=1.-.65*hollow;
     /* churned water inside the wake is lumpy: short steep bumps that catch the light, slowly working */
     {vec2 fuE=(vQ-uFoamC.xy)/uFoamC.z+.5;float wdn=(fuE.x>0.&&fuE.x<1.&&fuE.y>0.&&fuE.y<1.)?dot(texture2D(tFoam,fuE).rg,vec2(1.,.9)):0.; /* foam and churned water both move the surface */
+     /* the glassy channels the stern pressed flat stay smooth until they fill in */
+     float glass=(fuE.x>0.&&fuE.x<1.&&fuE.y>0.&&fuE.y<1.)?clamp(texture2D(tFoam,fuE).b*4.,0.,1.):0.;g*=1.-.75*glass;wdn*=1.-glass;
      if(wdn>.01){float wk=min(wdn*2.4,1.)*(1.-.7*hollow),e=.3;vec2 lq=rot(vQ,.8)*.5+vec2(uT*.05,-uT*.04),lr=rot(vQ,2.2)*1.3-vec2(uT*.08,uT*.06);
        float l0=noise(lq),r0=noise(lr);
        g+=wk*.6*(.7*vec2(noise(lq+vec2(e,0.))-l0,noise(lq+vec2(0.,e))-l0)+.42*vec2(noise(lr+vec2(e,0.))-r0,noise(lr+vec2(0.,e))-r0))/e;}}
@@ -198,7 +200,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     if(fu.x>0.&&fu.x<1.&&fu.y>0.&&fu.y<1.){vec4 fm=texture2D(tFoam,fu);
       // fade out irregularly towards the edge of the foam window so the wash never ends in a straight line
       {vec2 ed=min(fu,1.-fu);float en=.06+.08*noise(p*.07+uT*.02);fm*=smoothstep(0.,en,ed.x)*smoothstep(0.,en,ed.y);}
-      if(fm.r+fm.g>.004){
+      if(fm.r+fm.g+fm.b>.004){
         float dens=fm.r*2.4;
         /* Never the same twice: all the detail is made here in world space, warped and drifting slowly, and streaked
            along the yacht's track, so the wake has no tile to repeat. Dense foam breaks into white clumps and streaks
@@ -214,11 +216,13 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(rot(vQ,1.3)*4.3))*smoothstep(.2,.9,cov)*(1.-white)*.55;
         /* astern the foam gathers on the crests of the waves she makes and thins in the troughs */
         float wph=.5+.5*cos(max(aft,0.)*9.81/max(sU*sU,1.5)),onW=run*smoothstep(0.,6.,aft)*exp(-max(aft,0.)/(sL*1.5));
-        float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.85*hollow)*mix(1.,.4+.8*wph,onW),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
+        float gl=clamp(fm.b*4.,0.,1.);
+        float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.85*hollow)*mix(1.,.4+.8*wph,onW)*(1.-.85*gl),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
         c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
         /* churned water: darker, deeper blue-green where the thrust has stirred it, never sand */
         vec3 chc=vec3(.07,.21,.23)*(1.-.7*uNight);
         c=mix(c,chc,clamp(churn*.5,0.,.7)*(1.-foam*.6));
+        c=mix(c,c*vec3(.55,.66,.72),gl*.8*(1.-foam)); /* glassy channels read dark and deep */
         c=mix(c,foamC(n)*(.93+.07*noise(vQ*.5)),foam*.92);
       }}
     // Crests collect a little wind-driven froth where the analytic surface
@@ -246,11 +250,21 @@ export const FOAM_STAMP_VERT=`attribute vec4 aP;attribute vec3 aC;uniform vec3 u
   void main(){float c=cos(aP.w),s=sin(aP.w);vec2 q=vec2(c*position.x-s*position.y,s*position.x+c*position.y)*aP.z+aP.xy;
     vUv=vec2((uv.x*.96+.02+aC.z)/4.,uv.y);vI=aC.xy;gl_Position=vec4((q-uC.xy)/(uC.z*.5),0.,1.);}`;
 export const FOAM_STAMP_FRAG=`uniform sampler2D map;varying vec2 vUv,vI;void main(){gl_FragColor=vec4(vI*texture2D(map,vUv).a,0.,1.);}`;
-export const TRAIL_FOAM_VERT=`uniform vec3 uC;varying vec2 vUv;varying float vA;void main(){vUv=uv;vA=color.a;gl_Position=vec4((position.xz-uC.xy)/(uC.z*.5),0.,1.);}`;
+export const TRAIL_FOAM_VERT=`uniform vec3 uC;varying vec2 vUv;varying float vA,vWake,vAge;void main(){vUv=uv;vA=color.a;vWake=color.r;vAge=color.g;gl_Position=vec4((position.xz-uC.xy)/(uC.z*.5),0.,1.);}`;
 /* the trail is streaked along its length here, in metres run, so the streaks are pinned to the water where she left
    them and never repeat (vUv.x counts the distance she has run) */
-export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL;varying vec2 vUv;varying float vA;
+export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL,uSty;varying vec2 vUv;varying float vA,vWake,vAge;
   float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
   float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
-  void main(){float a=vUv.x*uL,s=n(vec2(a*.045,vUv.y*9.))*.6+n(vec2(a*.12,vUv.y*23.))*.4;
-    gl_FragColor=vec4(texture2D(map,vUv).a*vA*uW*(.3+1.4*s),0.,0.,1.);}`;
+  void main(){float a=vUv.x*uL,s=n(vec2(a*.045,vUv.y*9.))*.6+n(vec2(a*.12,vUv.y*23.))*.4,t=texture2D(map,vUv).a;
+    float foam=t*(.3+1.4*s),glass=0.;
+    /* the stern wake, as seen from above a boat under way: two white walls thrown out from the quarters and spreading
+       as a V, dark glassy channels inside them where the stern has pressed the water flat, and a white stripe down the
+       middle where the flows meet, fading astern */
+    if(vWake>.5){float d=abs(vUv.y-.5)*2.,wob=.06*(n(vec2(a*.03,vUv.y))-.5),dd=d+wob;
+      float wall=smoothstep(.56,.78,dd)*(1.-smoothstep(.9,1.,dd))*(.7+.6*s);
+      float mid=exp(-pow(dd/(.11+.12*vAge),2.))*exp(-vAge*(3.2-1.4*uSty))*(.75+.5*s);
+      float chan=smoothstep(.12,.26,dd)*(1.-smoothstep(.5,.68,dd))*exp(-vAge*2.);
+      foam=t*mix(.6+.5*s,.25,chan)*(1.-.25*uSty)+(wall*(.7+.7*uSty)+mid*(.55+.55*uSty))*(.6+.4*t);
+      glass=chan*(.8+.6*uSty);}
+    gl_FragColor=vec4(foam*vA*uW,0.,glass*vA*uW,1.);}`;

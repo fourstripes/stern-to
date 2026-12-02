@@ -591,7 +591,10 @@ function step(dt){
     for(let sd2=-1;sd2<=1;sd2+=2){
       for(let j=cnt(k*55*dt);j--;){const a=rnd(-22,20),af=clamp((20-a)/42,0,1);emit(1,a,sd2*4.8,-u*.18,sd2*(.15+(.4+sp*.32)*af*af)*rnd(.7,1.2),rnd(.5,.8)+.6*af,rnd(3,6),.25+.35*af);}
       for(let j=cnt(k*22*dt);j--;)emit(1,22+rnd(-3,1),sd2*rnd(1.5,3),-u*.1,sd2*(.3+sp*.18)*rnd(.7,1.2),rnd(.6,.9),rnd(2.5,4.5),.35);}
-    if(u>1.1)for(let j=cnt(k*45*dt);j--;){const y=rnd(-4.8,4.8);emit(1,-25.5+rnd(-1,0),y,-u*.28,y/4.8*rnd(.4,1.2),rnd(1.1,1.8),rnd(5,9),.65);}}
+    if(u>1.1)for(let j=cnt(k*45*dt);j--;){ /* the churn behind the transom goes to the middle stripe and out to the quarters, leaving the
+       water between pressed flat */
+      const mid=Math.random()<.45,sd3=Math.random()<.5?-1:1,y=mid?rnd(-1.1,1.1):sd3*rnd(3.9,4.9);
+      emit(1,-25.5+rnd(-1,0),y,-u*.28,mid?rnd(-.25,.25):sd3*rnd(.6,1.4)*(1+.5*WAKE_STYLE),mid?rnd(.8,1.3):rnd(1,1.6),rnd(5,9),mid?.35:.6);}}
   if(Math.abs(v)>.2){const sd2=sgn(v);
     for(let j=cnt(Math.abs(v)*6*dt);j--;)emit(1,rnd(-24,21),sd2*4.75,0,sd2*rnd(.1,.4),.38,rnd(.6,1.2),.18);
   }
@@ -1050,11 +1053,11 @@ function updateTrail(dt){
   const defs=[[-25.4,0,0,1],[21,2.7,-1,0],[21,2.7,1,0],[-24.6,4.45,-1,0],[-24.6,4.45,1,0]];
   for(let s2=0;s2<TR_STRIPS;s2++){const [ax,bz,sd,wake]=defs[s2];
     for(let i=0;i<TR_N;i++){const q=trail[Math.min(i,trail.length-1)],tau=i===0?0:T-q.t,live=i<trail.length,cs=Math.cos(q.psi),sn=Math.sin(q.psi);
-      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7))), /* spreads near the boat, then lies still where it was left */hw=wake?BEAM*(.36+.03*tau):(.45+.04*tau)*Math.sqrt(SL);
+      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7))), /* spreads near the boat, then lies still where it was left */hw=wake?BEAM*(.42+(.05+.03*WAKE_STYLE)*tau):(.45+.04*tau)*Math.sqrt(SL);
       const cx=q.x+ax*SL*cs-out*sn,cy=q.y+ax*SL*sn+out*cs,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.6:2)*Math.min(1,tau*3+(i===0?0:.25)):0;
       const al=q.k*fade*(wake?.72:1.15),o=(s2*TR_N+i)*2;
       for(let e=0;e<2;e++){const sg=e?1:-1,px=cx-sg*hw*sn,pz=cy+sg*hw*cs,v=o+e;
-        P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=cr;C[v*4+1]=cg;C[v*4+2]=cb;C[v*4+3]=al;}}}
+        P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=wake;C[v*4+1]=Math.min(1,tau/30);C[v*4+2]=0;C[v*4+3]=al;}}}
   g.attributes.position.needsUpdate=g.attributes.uv.needsUpdate=g.attributes.color.needsUpdate=true;
 }
 /* one cross-section for every sheet: water piled up against the hull, a soft crest just off it, then sloping away
@@ -1390,10 +1393,11 @@ const stampMat=new T3.ShaderMaterial({uniforms:{map:{value:washTex},uC:{value:ne
   fragmentShader:FOAM_STAMP_FRAG});
 const stamps=new T3.Mesh(sGeo,stampMat);stamps.frustumCulled=false;stamps.renderOrder=1;fScene.add(stamps);
 /* pass 2b: the wake and Kelvin-line ribbons, stamped as foam density with their streak texture */
-const trailFoamMat=new T3.ShaderMaterial({uniforms:{map:{value:trailTex},uC:{value:new T3.Vector3(0,0,FW)},uW:{value:0},uL:{value:52}},vertexColors:true,blending:T3.AdditiveBlending,transparent:true,depthTest:false,depthWrite:false,side:T3.DoubleSide,
+const trailFoamMat=new T3.ShaderMaterial({uniforms:{map:{value:trailTex},uC:{value:new T3.Vector3(0,0,FW)},uW:{value:0},uL:{value:52},uSty:{value:0}},vertexColors:true,blending:T3.AdditiveBlending,transparent:true,depthTest:false,depthWrite:false,side:T3.DoubleSide,
   vertexShader:TRAIL_FOAM_VERT,
   fragmentShader:TRAIL_FOAM_FRAG});
 const trailFoam=new T3.Mesh(trailMesh.geometry,trailFoamMat);trailFoam.frustumCulled=false;trailFoam.renderOrder=2;trailFoam.visible=false;fScene.add(trailFoam);
+let WAKE_STYLE=0; /* stern wake pattern strength: 0 a big yacht at cruise, 1 bold like a planing boat */
 const TRAIL_FOAM=.62; /* how strongly the wake and lines show as foam: lace, not paint */
 function foamPass(dt){
   // Keep the previous world-space foam field frozen while paused, including during camera movement.
@@ -1415,7 +1419,7 @@ function advanceFoam(){
     if(q.k===0)sC.setXYZ(n,.3*a,0,0);else if(q.k===1)sC.setXYZ(n,.95*a,0,3);else if(q.k===4)sC.setXYZ(n,.12*a,1.1*a,2);else sC.setXYZ(n,.1*a,.8*a,1);
     n++;}
   sGeo.instanceCount=n;stamps.visible=n>0;uploadActive(sP,n);uploadActive(sC,n);stampMat.uniforms.uC.value.set(fC.x,fC.y,FW);
-  trailFoamMat.uniforms.uC.value.set(fC.x,fC.y,FW);trailFoamMat.uniforms.uW.value=add*TRAIL_FOAM;trailFoamMat.uniforms.uL.value=52*Math.max(.6,SL);
+  trailFoamMat.uniforms.uC.value.set(fC.x,fC.y,FW);trailFoamMat.uniforms.uW.value=add*TRAIL_FOAM;trailFoamMat.uniforms.uL.value=52*Math.max(.6,SL);trailFoamMat.uniforms.uSty.value=WAKE_STYLE;
   if(n||trailFoam.visible)foamLife=3;
   else if(foamLife>0){foamLife=Math.max(0,foamLife-FOAM_STEP);if(!foamLife){clearFoamField();return;}}
   else return;
