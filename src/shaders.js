@@ -29,7 +29,7 @@ vec3 sky(vec3 d,float fine){
    boil at the props and thruster */
 export const HULL_GLSL=`
 #define SQ(x) ((x)*(x))
-uniform vec4 uShip,uHull;uniform vec2 uProp;uniform float uQuarter;
+uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp,uFx;uniform float uQuarter;
 float hullH(vec2 p){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
   if(dot(d,d)>L*L*36.)return 0.;
@@ -47,9 +47,13 @@ float hullH(vec2 p){
   float pc=uProp.x>0.?-L-4.*sc:-L+7.*sc;
   h+=.34*abs(uProp.x)*sc*(1.-.8*smoothstep(.5,3.,abs(U)))*exp(-SQ((lx-pc)/(5.5*sc))-SQ(ly/(B*.95)))*(1.+.35*sin(uT*8.+lx*1.9)*cos(uT*6.3+ly*2.3));
   h-=min(.22,.012*U*U)*sc*exp(-SQ((lx+fw*(L+3.*sc))/(6.5*sc))-SQ(ly/(B*.95)));
+  /* where the flows off each side meet again behind the transom they pile up into a tumbling hump (the rooster tail) */
+  if(U>1.){float rt=(5.+1.3*U)*sc,rx=lx+L+rt;h+=min(.32,.011*U*U)*(1.+.4*uFx.x)*sc*exp(-SQ(rx/(3.2*sc+.25*rt))-SQ(ly/(B*.55)));}
+  /* a burst of thrust lifts a mound of water over the props, or beside the bow off the thruster */
+  h+=.28*uBurst.x*sc*exp(-SQ((lx-pc)/(4.5*sc))-SQ(ly/(B*.8)));
   if(uQuarter>0.&&U>.5)h+=uQuarter*min(.32,.014*U*U)*sc*exp(-SQ((lx+L*.82)/(5.5*sc))-SQ((abs(ly)-B-1.1*sc)/(1.8*sc))); /* a small rise off each quarter, flattening behind the transom */
   float ts=uProp.y<0.?-1.:1.;
-  h+=.12*abs(uProp.y)*sc*exp(-SQ((lx-L*.8)/(3.*sc))-SQ((ly+ts*(B+2.*sc))/(3.*sc)))*(1.+.4*sin(uT*9.+ly*2.1));
+  h+=(.12*abs(uProp.y)+.2*uBurst.y)*sc*exp(-SQ((lx-L*.8)/(3.*sc))-SQ((ly+ts*(B+2.*sc))/(3.*sc)))*(1.+.4*sin(uT*9.+ly*2.1));
   return h;
 }`;
 export const SKY_VERT=`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -113,6 +117,10 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
       float age=uT-w.z;if(age>48.)continue;vec2 dv=p-w.xy;float r=length(dv)+.001,x=r-1.15*age;if(abs(x)>5.)continue;
       float a=w.w*.09*exp(-age*.075)/(1.+r*.06)*exp(-x*x*.2)*wf;
       g+=dv/r*a*(-.4*x*cos(2.42*x)-2.42*sin(2.42*x));}
+    /* right behind a moving transom the water is a smooth, glassy hollow until the flows close up again */
+    float sU=uHull.z,sL=uHull.x,sB=uHull.y,sSc=clamp(sL/25.,.35,1.),aft=-sL-slx,run=smoothstep(1.,4.,sU);
+    float hollow=run*smoothstep(-.5,1.5,aft)*(1.-smoothstep(2.+.8*sU*sSc,5.+1.6*sU*sSc,aft))*(1.-smoothstep(sB*.55,sB*.95,abs(sly)));
+    g*=1.-.65*hollow;
     vec3 n=normalize(vec3(-g.x,1.,-g.y));
     float fres=.02+.98*pow(1.-max(dot(n,V),0.),5.);
     vec3 R=reflect(-V,n);R.y=abs(R.y)+.02;R=normalize(R);
@@ -146,6 +154,37 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         vec2 fl=vec2(uT*.35,-uT*.27);float lace=smoothstep(.32,.78,noise(p*.33+fl)*.6+noise(p*1.4-fl*1.7)*.4); /* broken white water, not haze */
         float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex);
         c=mix(c,vec3(.9,.94,.95)*(1.-.6*uNight),clamp(surf*1.25,0.,1.)*.88);}}
+    /* the water the yacht works: everything here is read at the water's own point, so it rides the waves */
+    if(dot(sd,sd)<SQ(sL*5.)){float lit2=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.)),tr=max(aft,0.);vec2 L2=vQ;
+      /* a thin white line hugs the waterline aft and peels off each stern corner, opening slowly astern */
+      float hug=exp(-max(hd0,0.)/(.35+.25*uFx.x))*step(-.1,hd0)*run*smoothstep(0.,.5,-slx/sL)*step(-sL,slx);
+      float trail=run*step(0.,aft)*exp(-abs(abs(sly)-(sB*.97+tr*(.1+.02*sU)))/(.5+.05*tr))*exp(-tr/(sL*(.6+.15*sU/6.)));
+      c=mix(c,vec3(.8,.86,.88)*lit2,clamp(hug+trail,0.,1.)*(.45+.55*smoothstep(.35,.7,noise(L2*1.3)))*.75);
+      c=mix(c,c*.82,hollow*.6); /* the glassy hollow reads a shade darker */
+      /* where the flows meet behind her, tumbling white water */
+      float rtD=(5.+1.3*sU)*sSc,rq=(aft-rtD)/(2.5*sSc+.2*rtD);
+      float rooster=run*exp(-rq*rq)*exp(-SQ(sly/(sB*(.6+.15*max(rq,0.)))))*smoothstep(.35,.75,noise(L2*.8)*.6+noise(L2*2.3)*.4+.15*uFx.x);
+      c=mix(c,vec3(.84,.89,.9)*lit2,clamp(rooster*(1.1+.6*uFx.x),0.,1.)*.9);
+      /* the propellers' wash: a band of pale turquoise bubbly water astern, marbled with white */
+      float band=(abs(uProp.x)*.6+run*.4)*step(0.,aft)*exp(-SQ(sly/(sB*(.75+.4*tr/sL))))*exp(-tr/(sL*2.2));
+      c=mix(c,vec3(.09,.3,.31)*lit2,clamp(band,0.,1.)*.45);
+      float marble=pow(1.-abs(2.*noise(L2*.5)-1.),6.)*.7+pow(1.-abs(2.*noise(L2*1.4+3.)-1.),8.)*.5;
+      c=mix(c,vec3(.78,.85,.87)*lit2,clamp(band*marble*run*(.6+.8*uFx.x),0.,1.)*.7);
+      /* a kick of the engines: bubbly water wells up over the props and a ring of foam spreads from it */
+      /* the wash carries the burst aft (or forward going astern) as it spreads, so it is an uneven, drifting patch, not a circle */
+      float age=min(uBurst.z,3.5),pdir=uProp.x>=0.?-1.:1.,pc2=(uProp.x>=0.?-sL-4.*sSc:-sL+7.*sSc)+pdir*age*2.6*sSc;
+      vec2 bq=vec2((slx-pc2)/1.45,sly/.9);float er=length(bq),fray=noise(rot(L2,.7)*2.6)*.6+noise(rot(L2,2.1)*6.3+3.1)*.4; /* rotated layers hide the noise grid */
+      float well=(abs(uProp.x)*.45*(1.-smoothstep(.5,3.,abs(sU)))+uBurst.x)*exp(-SQ(er/((4.5+1.8*age)*sSc)));
+      c=mix(c,vec3(.12,.36,.36)*lit2,clamp(well,0.,1.)*.55);
+      float R=(2.4+2.9*age)*sSc*(.75+.5*noise(bq/max(er,.01)*2.3+L2*.03)),ring=uBurst.x*(1.-age/4.)*exp(-SQ((er-R)/(1.1*sSc+.25*age)))*smoothstep(.38,.72,fray);
+      c=mix(c,vec3(.82,.88,.9)*lit2,clamp(ring*(.7+.7*uFx.y),0.,1.)*.9);
+      /* the bow thruster: a plume of bubbly water jets out from the hull side, white at its head */
+      float tsg=uProp.y<0.?-1.:1.,ta=abs(uProp.y),tb=uBurst.y;
+      if(ta>.05||tb>.01){float ox=slx-sL*.8,oy=-tsg*sly-sB,oyp=max(oy,0.);
+        float plume=step(-1.,oy)*exp(-SQ(ox/(1.6*sSc+.3*oyp)))*exp(-oyp/(4.5*sSc+3.*ta));
+        c=mix(c,vec3(.12,.36,.36)*lit2,clamp((ta+tb)*plume,0.,1.)*.5);
+        float hy=(1.5+3.*ta+2.5*min(uBurst.w,2.))*sSc,head=exp(-SQ((oy-hy)/(1.4*sSc+.2*hy)))*exp(-SQ(ox/(1.8*sSc+.25*hy)))*smoothstep(.36,.72,noise(rot(L2,.7)*2.6)*.6+noise(rot(L2,2.1)*6.3+3.1)*.4);
+        c=mix(c,vec3(.82,.88,.9)*lit2,clamp((ta*.5+tb)*head*(.7+.7*uFx.y),0.,1.)*.85);}}
     c*=1.-.15*uCloud*(1.-uNight)*smoothstep(.5,.78,noise(p*.0032+vec2(uT*.005,uT*.0032))); /* slow cloud shadows drifting across the sea */
     c=mix(c,c*vec3(.3,.36,.5),uNight);
     float sp=max(dot(R,uSun),0.);
@@ -164,12 +203,12 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         float clump=noise(wq*.028)*.55+noise(wq*.09+3.1)*.45,grain=noise(wq*.33)*.6+noise(wq*.9)*.4;
         /* density only shifts the threshold: dense foam is mostly white with holes, thin foam only peaks (the streaks along
            the track are already in the density, laid down where she ran) */
-        float k=clamp(dens/1.8,0.,1.),nz=clamp((clump*.55+grain*.45-.5)*2.4+.5+(noise(L*1.7)-.5)*.3+(noise(L*4.6)-.5)*.16,0.,1.),cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
+        float k=clamp(dens/1.8,0.,1.)*.85,nz=clamp((clump*.55+grain*.45-.5)*2.4+.5+(noise(L*1.7)-.5)*.3+(noise(L*4.6)-.5)*.16,0.,1.),cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
         /* thinning foam opens into marbled veins of different sizes (ridged noise), not a net of even cells */
         if(uFoamDetail>.5){float r1=1.-abs(2.*noise(wq*.42)-1.),r2=1.-abs(2.*noise(wq*1.15+4.2)-1.),r3=1.-abs(2.*noise(L*2.9+1.3)-1.);
           rim=clamp(pow(r1,7.)*.75+pow(r2,9.)*.55+pow(r3,12.)*.35,0.,1.)*(.45+.55*noise(L*.11+5.));}
-        float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(vQ*4.3))*smoothstep(.2,.9,cov)*(1.-white)*.55;
-        float foam=clamp(white+lace*.85+fine,0.,1.),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
+        float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(rot(vQ,1.3)*4.3))*smoothstep(.2,.9,cov)*(1.-white)*.55;
+        float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.85*hollow),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
         c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
         c=mix(c,vec3(.07,.21,.23)*(1.-.7*uNight),churn*.45*(1.-foam*.6));
         c=mix(c,vec3(.72,.8,.82)*lit*(.9+.1*noise(vQ*.5)),foam*.92);
