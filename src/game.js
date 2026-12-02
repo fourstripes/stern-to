@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-swell';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-swell';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-swell';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-drops';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-drops';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1078,6 +1078,45 @@ const anyOf=a=>a[Math.floor(Math.random()*a.length)];
 /* style one spray particle: 'sheet' tears into droplets as it flies, 'drops' is a droplet cluster, 'mist' a ragged wisp */
 function sprayKind(q,kind){q.kind=kind;q.broke=false;q.mist=kind==='mist';q.streak=kind!=='mist';q.sp.material.map=kind==='sheet'?anyOf(sheetTex):kind==='drops'?anyOf(dropTex):anyOf(mistTex);
   q.sp.material.rotation=kind==='mist'?Math.random()*TAU:0;q.spin=kind==='mist'?rnd(-.6,.6):0;q.aniso=kind==='mist'?rnd(1.2,1.8):1;}
+/* Fine droplets: thousands of tiny drops in a single draw, so spray reads as a dense, fine burst of water instead of a few
+   big puffs. Each is a soft disc stretched a little along its flight. A drop too small to see from afar keeps about a
+   pixel on screen but fades to match, so distant spray reads as fine haze rather than vanishing or turning blocky. */
+const DROP_MAX=MAXP<3000?2000:4500,DROP_W=10,dS=new Float32Array(DROP_MAX*DROP_W);let dN=0;
+const dGeo=new T3.InstancedBufferGeometry();dGeo.setAttribute('position',new T3.Float32BufferAttribute([-.5,-.5,0,.5,-.5,0,.5,.5,0,-.5,.5,0],3));dGeo.setIndex([0,1,2,0,2,3]);
+const dP=new T3.InstancedBufferAttribute(new Float32Array(DROP_MAX*4),4).setUsage(T3.DynamicDrawUsage),dV=new T3.InstancedBufferAttribute(new Float32Array(DROP_MAX*4),4).setUsage(T3.DynamicDrawUsage);
+dGeo.setAttribute('aP',dP);dGeo.setAttribute('aV',dV);dGeo.instanceCount=0;
+const dropMat=new T3.ShaderMaterial({uniforms:{uNight:U.uNight,uFog:U.uFog,uFogK:U.uFogK,uPx:{value:400}},transparent:true,depthWrite:false,
+  vertexShader:`attribute vec4 aP,aV;uniform float uPx,uFogK;varying vec2 vQ;varying float vA,vL,vF;
+void main(){vec4 mv=modelViewMatrix*vec4(aP.xyz,1.);vec2 vv=(modelViewMatrix*vec4(aV.xyz,0.)).xy;float sp=length(vv);
+  vec2 dir=sp>1e-3?vv/sp:vec2(1.,0.),nr=vec2(-dir.y,dir.x);
+  float px=aP.w*projectionMatrix[1][1]*uPx/max(.1,-mv.z),g=max(1.,1.1/max(px,1e-4)),w=aP.w*g,l=w+aP.w*min(sp,30.)*.03;
+  mv.xy+=dir*position.x*l+nr*position.y*w;vQ=position.xy;vL=l/w;vA=aV.w/g;vF=1.-exp(-uFogK*uFogK*dot(mv.xyz,mv.xyz));gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform float uNight;uniform vec3 uFog;varying vec2 vQ;varying float vA,vL,vF;
+void main(){float hx=max(0.,abs(vQ.x)*vL-(vL-1.)*.5)*2.,r=length(vec2(hx,vQ.y*2.)),a=smoothstep(1.,.35,r)*vA;if(a<.004)discard;
+  vec3 c=mix(vec3(.95,.97,.98),vec3(.3,.35,.42),uNight);gl_FragColor=vec4(mix(c,uFog,vF),a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`});
+const dropMesh=new T3.Mesh(dGeo,dropMat);dropMesh.frustumCulled=false;dropMesh.renderOrder=3;scene3.add(dropMesh);
+const gj=()=>(Math.random()+Math.random()+Math.random()-1.5)*.8;
+/* throw n droplets from about (x,y,z) with velocity (vx,vy,vz) give or take `spread`, each about `size` across */
+function drops(x,y,z,vx,vy,vz,n,spread,size,life,floor){
+  for(let i=0;i<n&&dN<DROP_MAX;i++){const o=dN*DROP_W,sz=size*(.45+1.3*Math.pow(Math.random(),2.2));
+    dS[o]=x+gj()*.25;dS[o+1]=y+gj()*.15;dS[o+2]=z+gj()*.25;dS[o+3]=vx+gj()*spread;dS[o+4]=vy+gj()*spread*.8;dS[o+5]=vz+gj()*spread;
+    dS[o+6]=dS[o+7]=life*rnd(.6,1.3);dS[o+8]=sz;dS[o+9]=floor;dN++;}
+}
+function updateDrops(dt){
+  const wd=windTo(),ws=windSpd(),wvx=wd[0]*ws,wvz=wd[1]*ws,P=dP.array,V=dV.array;
+  for(let i=0;i<dN;){const o=i*DROP_W;dS[o+6]-=dt;
+    if(dS[o+6]<=0||(dS[o+1]<dS[o+9]&&dS[o+4]<0)){dN--;if(i<dN)dS.copyWithin(o,dN*DROP_W,dN*DROP_W+DROP_W);continue;}
+    const dr=.5/(.5+dS[o+8]*4); /* the smallest drops lose their speed to the air soonest */
+    dS[o+4]-=9.8*dt;dS[o+3]+=(wvx-dS[o+3])*dr*dt;dS[o+5]+=(wvz-dS[o+5])*dr*dt;
+    dS[o]+=dS[o+3]*dt;dS[o+1]+=dS[o+4]*dt;dS[o+2]+=dS[o+5]*dt;
+    const f=dS[o+6]/dS[o+7],j=i*4;P[j]=dS[o];P[j+1]=dS[o+1];P[j+2]=dS[o+2];P[j+3]=dS[o+8];
+    V[j]=dS[o+3];V[j+1]=dS[o+4];V[j+2]=dS[o+5];V[j+3]=.85*Math.min(1,f*3)*Math.min(1,(dS[o+7]-dS[o+6])*20);i++;}
+  dGeo.instanceCount=dN;dropMat.uniforms.uPx.value=AH*.5;
+  if(dN){dP.clearUpdateRanges();dP.addUpdateRange(0,dN*4);dP.needsUpdate=true;dV.clearUpdateRanges();dV.addUpdateRange(0,dN*4);dV.needsUpdate=true;}
+}
 function puff(x,y,z,fire){
   let q=puffs.find(o=>o.life<=0);
   if(!q){if(puffs.length>=260)return null;q={life:0,sp:new T3.Sprite(new T3.SpriteMaterial({map:foamTex,transparent:true,depthWrite:false}))};scene3.add(q.sp);puffs.push(q);}
@@ -1117,14 +1156,16 @@ function updateSmoke(dt){
       const out=(sheet?rnd(2.5,6)*(.6+.4*Q.k):rnd(.4,2))*side,up=(sheet?rnd(2.5,5.5)*Q.peak:rnd(1.2,4)+ph*3.2*Q.peak)*(.7+.3*Q.k)*side;
       q.spray=true;q.bright=true;const kd=sheet?'sheet':Math.random()<.55?'drops':'mist';sprayKind(q,kd);q.dr=kd==='mist'?rnd(1.2,2):rnd(.3,.7);q.g=kd==='mist'?3:9.8;
       q.sp.material.color.setHex(kd==='mist'?0xe7eef1:0xf4f8f9);q.life=q.max=sheet?rnd(.9,1.4):kd==='mist'?rnd(1.2,2):rnd(.6,1);q.s=(sheet?rnd(.9,1.5):kd==='mist'?rnd(.5,.9):rnd(.5,.85))*(.75+.25*Math.min(1.4,Q.k))*Math.sqrt(SL);
-      q.vx=bvx-s0*sd*out;q.vz=bvz+c0*sd*out;q.vy=up*(mist?.7:1);}
+      q.vx=bvx-s0*sd*out;q.vz=bvz+c0*sd*out;q.vy=up*(mist?.7:1);
+      drops(q.x,q.y,q.z,q.vx,up,q.vz,Math.round(14+14*Math.min(1.4,Q.k)),1.1*(.7+.3*Q.k),(.05+.035*Math.min(1.4,Q.k))*Math.sqrt(SL),rnd(.9,1.4),v3a.y-lift-.8);}
     if(Q.t>Q.dur)S.sprayQ=null;}
   /* a swell crest slapping the weather side bounces up the hull as a burst of spray, bigger in a bigger sea */
   if(state==='play'&&!hold&&shipId!=='tender'&&(S.slapK||0)>.12&&puffLive<170){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),sd=-sgn(S.slapSv||1);
-    for(let j=0,m=cnt2((S.slapK-.12)*34*dt);j<m;j++){const xm=rnd(-22,20)*SL;v3a.set(xm,.3,sd*(hullHW(xm)+.5)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;q.x=v3a.x;q.z=v3a.z;q.hull=true;
+    for(let j=0,m=cnt2((S.slapK-.12)*14*dt);j<m;j++){const xm=rnd(-22,20)*SL;v3a.set(xm,.3,sd*(hullHW(xm)+.5)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;q.x=v3a.x;q.z=v3a.z;q.hull=true;
       const mist=Math.random()<.35,up=rnd(1.4,3.2)*Math.sqrt(env.sh)*(1+.3*S.slapK),out=rnd(.3,1.4);q.spray=true;q.bright=true;sprayKind(q,mist?'mist':Math.random()<.4?'sheet':'drops');q.dr=mist?rnd(1,1.6):rnd(.4,.8);q.g=mist?6:9.8;
-      q.sp.material.color.setHex(0xeef3f5);q.life=q.max=mist?rnd(.8,1.3):rnd(.55,.85);q.s=(mist?rnd(.7,1.2):rnd(.4,.7))*Math.sqrt(SL);
-      q.vx=S.u*c0-s0*sd*out;q.vz=S.u*s0+c0*sd*out;q.vy=up;}}
+      q.sp.material.color.setHex(0xeef3f5);q.life=q.max=mist?rnd(.8,1.3):rnd(.55,.85);q.s=(mist?rnd(.45,.8):rnd(.25,.45))*Math.sqrt(SL);
+      q.vx=S.u*c0-s0*sd*out;q.vz=S.u*s0+c0*sd*out;q.vy=up;
+      drops(q.x,q.y,q.z,q.vx,up*.9,q.vz,10,.6,.03*Math.sqrt(SL),rnd(.7,1.1),v3a.y-.8);}}
   // exhaust outlets low on each side, aft: bubbles when a sea covers them; one subtle black plume when the throttles hit full
   if(state==='play'&&!hold&&shipId!=='tender'){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),n0=Math.abs(S.rpm[0]),n1=Math.abs(S.rpm[1]),nMax=Math.max(n0,n1);
     const ez=hullHW(-19*SL)+.06,ox=-s0,oy=c0; /* outlets on the hull sides; (ox,oy) points out to starboard */
@@ -1175,6 +1216,7 @@ function updateSmoke(dt){
       q.sp.position.set(q.x,q.y,q.z);q.sp.scale.set(sc,sc,1);q.sp.material.opacity=(q.faint?.07:q.dk?.3:.22)*f*Math.min(1,(q.max-q.life)*4);continue;}
     q.y+=q.vy*dt;q.x+=wd[0]*ws*dt;q.z+=wd[1]*ws*dt;const f=q.life/q.max,sc=q.s*(q.fire?.6+f:1+(1-f)*3.2);
     q.sp.position.set(q.x,q.y,q.z);q.sp.scale.set(sc,sc,1);q.sp.material.opacity=Math.min(1,(q.fire?f*.9:.6*f*Math.min(1,(q.max-q.life)*3))*(q.ex?(q.dk?.5:.32):1)*(q.bright?1.55:1));}
+  updateDrops(dt);
 }
 const handF=[makeFigure('#ff8a3d'),makeFigure('#ff8a3d')];handF.forEach(f=>scene3.add(f));
 // mooring lines
@@ -1529,7 +1571,7 @@ function resetVisuals(){
   crew[2].position.set(-22.5*SL,deckY+sheerAt(-22.5*SL),2.8*SB);
   crew.forEach(person=>{person.visible=shipId!=='tender';});own.updateMatrixWorld(true);
   for(const obstacle of obstacles)if(obstacle.kind==='boat')obstacle.dyn=newDyn();
-  for(const puff of puffs){puff.life=0;puff.sp.visible=false;}
+  for(const puff of puffs){puff.life=0;puff.sp.visible=false;}dN=0;dGeo.instanceCount=0;
   for(const wake of U.uWake.value)wake.set(0,0,0,0);
   wkI=0;wkX=S.x;wkY=S.y;wkT=T;
   chainLinks.count=0;[...ropes,...leads,...whip,hose].forEach(mesh=>{mesh.visible=false;});
@@ -1730,23 +1772,31 @@ function updateHullImpacts(dt){
     v3a.set(xm,0,zm).applyMatrix4(own.matrixWorld);const eta=waveH(v3a.x,v3a.z),hy=v3a.y;
     let imp=0;
     if(p.ok&&Math.hypot(v3a.x-p.wx,v3a.z-p.wz)<spd*dt*3+2){const relV=(eta-p.eta)/dt-(hy-p.hy)/dt,wet=ssm(-.55*k,.2*k,eta-hy);
-      const bow=p.x>=13;imp=clamp((relV-(bow?.22:.4)*k)*(bow?bowGain:.5/k),0,2.5)*wet;}
+      const bow=p.x>=13;imp=clamp((relV-(bow?.22:.45)*k)*(bow?bowGain:.32/k),0,2.5)*wet;}
     p.imp+=(imp-p.imp)*(1-Math.exp(-dt/.08));p.eta=eta;p.hy=hy;p.wx=v3a.x;p.wz=v3a.z;p.ok=true;
     if(p.x>=13)S.impFwd=Math.max(S.impFwd,p.imp);
     if(p.imp<.06||state!=='play'||hold)continue;
-    const boost=.65+.55*p.imp,big=Math.sqrt(SL)*1.25;let [nx,nz]=hpOut(p.x,p.sd),ox=nx*c0-nz*s0,oz=nx*s0+nz*c0;
+    const bow=p.x>=13,hit=Math.min(1.6,p.imp),boost=.65+.55*p.imp,big=Math.sqrt(SL)*1.25;let [nx,nz]=hpOut(p.x,p.sd),ox=nx*c0-nz*s0,oz=nx*s0+nz*c0;
+    /* the size of each burst follows the blow: an everyday swell throws small, fine spray; a hard hit at the bow throws
+       big sheets. The sides and stern throw less, and smaller. */
+    const grow=bow?.5+.7*hit:.32+.22*hit;
     /* spray thrown up and out from the hull; at the stem it peels off to both sides rather than ahead of her */
-    for(let j=0,m=cnt2(p.imp*30*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
+    for(let j=0,m=cnt2(p.imp*(bow?26:7)*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
       if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
-      /* a mix of soft mist, chunky white water and flying droplets */
-      const r2=Math.random(),r3=Math.random(),tg=rnd(-.7,.7),kind=Math.random(),mist=kind<.22,sheet=!mist&&kind<.6;
-      const out=(2+4*r2)*boost*big*(sheet?.85:1),up=(2.6+4.4*r3)*boost*big*(mist?.7:1);
+      /* a mix of soft mist, torn sheets and droplet clusters; sheets only come off a real blow */
+      const r2=Math.random(),r3=Math.random(),tg=rnd(-.7,.7),kind=Math.random(),mist=kind<.22,sheet=!mist&&kind<(bow?.22+.3*Math.min(1,hit):.3);
+      const out=(2+4*r2)*boost*big*(sheet?.85:1),up=(2.6+4.4*r3)*boost*big*(mist?.7:1)*(bow?1:.75);
       q.spray=true;q.bright=true;sprayKind(q,mist?'mist':sheet?'sheet':'drops');q.dr=mist?rnd(1,1.6):sheet?rnd(.25,.5):rnd(.35,.7);q.g=mist?4:9.8;
-      q.sp.material.color.setHex(0xf1f6f7);q.life=q.max=mist?rnd(.9,1.6):sheet?rnd(.75,1.15):rnd(.6,1);q.s=(mist?rnd(.8,1.4):sheet?rnd(.55,.95):rnd(.45,.8))*big*(.8+.35*p.imp);
+      q.sp.material.color.setHex(0xf1f6f7);q.life=q.max=mist?rnd(.9,1.6):sheet?rnd(.75,1.15):rnd(.6,1);q.s=(mist?rnd(.8,1.4):sheet?rnd(.55,.95):rnd(.45,.8))*big*grow;
       const clr=.5+q.s*.6;q.x=v3a.x+ox*clr;q.z=v3a.z+oz*clr;q.hull=true; /* starts just clear of the plating */
       q.vx=S.u*c0+ox*out-oz*tg*1.4+sw[0]*ws;q.vz=S.u*s0+oz*out+ox*tg*1.4+sw[1]*ws;q.vy=up;}
+    /* and a dense spray of fine droplets thrown up and out with it */
+    for(let j=0,m=cnt2(p.imp*(bow?240:50)*dt);j<m;j++){
+      if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
+      const out=(1.5+4.5*Math.random())*boost*big,up=(2+5*Math.random())*boost*big*(bow?1:.7),tg=rnd(-.9,.9),n=bow?8:4;
+      drops(v3a.x+ox*.6,Math.max(hy,eta)+.2,v3a.z+oz*.6,S.u*c0+ox*out-oz*tg*1.6+sw[0]*ws,up,S.u*s0+oz*out+ox*tg*1.6+sw[1]*ws,n,.8*boost,(bow?.04+.03*hit:.032)*k,rnd(.8,1.3),eta-.8);}
     /* white water fanning out across the surface from where she struck */
-    for(let j=0,m=cnt2(p.imp*40*dt);j<m;j++){const o=rnd(2.5,6)*boost*big;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.3,1.5),v3a.z+oz*rnd(.3,1.5),S.u*c0*.5+ox*o+rnd(-.8,.8),S.u*s0*.5+oz*o+rnd(-.8,.8),rnd(1.1,2)*big,rnd(3,5),.65);}
+    for(let j=0,m=cnt2(p.imp*(bow?40:16)*dt);j<m;j++){const o=rnd(2.5,6)*boost*big;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.3,1.5),v3a.z+oz*rnd(.3,1.5),S.u*c0*.5+ox*o+rnd(-.8,.8),S.u*s0*.5+oz*o+rnd(-.8,.8),rnd(1.1,2)*big,rnd(3,5),.65);}
   }
 }
 function updateBowWave(dt){
@@ -1781,8 +1831,9 @@ function updateBowWave(dt){
       const q=puff(arr[o],arr[o+1],arr[o+2],false);
       if(q){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),out=rnd(.6,1.6)*(1+P*.6);
         q.spray=true;sprayKind(q,Math.random()<.6?'mist':'drops');q.dr=rnd(1.3,2.1);q.g=q.kind==='mist'?2.2:6;q.sp.material.color.setHex(0xf1f6f7);
-        q.life=q.max=rnd(1,1.7);q.s=rnd(.28,.6)*sc*(1+P*.35);
-        q.x=arr[o];q.z=arr[o+2];q.hull=true;q.vx=S.u*c0-s0*sd*out;q.vz=S.u*s0+c0*sd*out;q.vy=rnd(.6,1.8)*(1+P*.6);}}}
+        q.life=q.max=rnd(1,1.7);q.s=rnd(.2,.42)*sc*(1+P*.35);
+        q.x=arr[o];q.z=arr[o+2];q.hull=true;q.vx=S.u*c0-s0*sd*out;q.vz=S.u*s0+c0*sd*out;q.vy=rnd(.6,1.8)*(1+P*.6);
+        drops(q.x,arr[o+1],q.z,q.vx,q.vy,q.vz,8,.6,.03*sc,rnd(.7,1.1),arr[o+1]-.8);}}}
   /* quarter wave: rises along the aft third of the hull, peaks off the quarter, then flattens out behind the transom */
   if(EX.quarter){const hq=Math.min(.75,.011*spd*spd)*sc,x0=-LEN*.16,x1=-LEN/2-LEN*.12,Lq=x0-x1;
     for(const m of quarterWave){const sd=m.userData.sd,arr=m.geometry.attributes.position.array,ua=m.geometry.attributes.uv.array;

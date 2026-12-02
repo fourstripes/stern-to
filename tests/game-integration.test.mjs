@@ -206,3 +206,18 @@ test('a failing first frame reports an error without claiming that the game is r
   assert.equal(h.pendingFrames, 0);
   assert.equal(h.run('hold'), true);
 });
+
+test('fine spray droplets are capped, fall back into the sea and clear on restart', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.click('go');
+  h.run('for(let i=0;i<DROP_MAX+500;i++)drops(S.x,2,S.y,1,3,0,1,.5,.05,5,0);');
+  assert.equal(h.run('dN'), h.run('DROP_MAX'), 'never more droplets than the pool holds');
+  h.run('for(let i=0;i<120;i++)updateDrops(1/60);');
+  assert.equal(h.run('dN'), 0, 'droplets thrown up fall back into the water');
+  h.run('drops(S.x,2,S.y,0,3,0,40,.5,.05,5,-5);updateDrops(1/60);');
+  assert.ok(h.run('dGeo.instanceCount') > 0);
+  h.run('reset();');
+  assert.equal(h.run('dN'), 0);
+  assert.equal(h.run('dGeo.instanceCount'), 0);
+  assert.deepEqual(h.errors.map(String), []);
+});
