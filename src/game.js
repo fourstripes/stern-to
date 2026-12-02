@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-stern';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-stern';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-wavy';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-wavy';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1049,7 +1049,7 @@ function updateTrail(dt){
     for(let i=0;i<TR_N;i++){const q=trail[Math.min(i,trail.length-1)],tau=i===0?0:T-q.t,live=i<trail.length,cs=Math.cos(q.psi),sn=Math.sin(q.psi);
       const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7))), /* spreads near the boat, then lies still where it was left */hw=wake?BEAM*(.36+.03*tau):(.45+.04*tau)*Math.sqrt(SL);
       const cx=q.x+ax*SL*cs-out*sn,cy=q.y+ax*SL*sn+out*cs,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.6:2)*Math.min(1,tau*3+(i===0?0:.25)):0;
-      const al=q.k*fade*(wake?.9:1.15),o=(s2*TR_N+i)*2;
+      const al=q.k*fade*(wake?.72:1.15),o=(s2*TR_N+i)*2;
       for(let e=0;e<2;e++){const sg=e?1:-1,px=cx-sg*hw*sn,pz=cy+sg*hw*cs,v=o+e;
         P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=cr;C[v*4+1]=cg;C[v*4+2]=cb;C[v*4+3]=al;}}}
   g.attributes.position.needsUpdate=g.attributes.uv.needsUpdate=g.attributes.color.needsUpdate=true;

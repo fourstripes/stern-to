@@ -39,9 +39,9 @@ float hullH(vec2 p){
   /* Kelvin wake: divergent arms at 19.5 deg (tan .354) that close up above a length Froude number of 0.5,
      crest spacing growing with speed squared, and a soft transverse train inside the wedge astern */
   float U2=max(U*U,1.5),frL=abs(U)/sqrt(19.62*L),wedge=.354*min(1.,.5/max(frL,.01));
-  h+=min(.28,.018*U*U)*sc*exp(-SQ((abs(ly)-B*.8-wedge*back)/(2.4*sc)))*smoothstep(0.,8.*sc,back)*exp(-back/(L*2.4))*(.75*cos(back*14.7/U2)+.45*cos(back*1.25/sc));
+  h+=min(.34,.022*U*U)*sc*exp(-SQ((abs(ly)-B*.8-wedge*back)/(2.4*sc)))*smoothstep(0.,8.*sc,back)*exp(-back/(L*2.4))*(.75*cos(back*14.7/U2)+.45*cos(back*1.25/sc));
   float sb=back-2.*L;
-  if(sb>0.)h+=min(.1,.005*U*U)*sc*cos(sb*9.81/U2)*smoothstep(0.,5.*sc,sb)*exp(-sb/(L*2.5))*(1.-smoothstep(.6,1.,abs(ly)/max(B,wedge*back)));
+  if(sb>0.)h+=min(.22,.011*U*U)*sc*cos(sb*9.81/U2)*smoothstep(0.,5.*sc,sb)*exp(-sb/(L*2.5))*(1.-smoothstep(.6,1.,abs(ly)/max(B,wedge*back)));
   float sv=V<0.?-1.:1.;
   h+=min(.3,.45*V*V)*sc*exp(-SQ((ly-sv*(B+1.2*sc))/(2.2*sc)))*(1.-smoothstep(L*.6,L*1.1,abs(lx)));
   float pc=uProp.x>0.?-L-4.*sc:-L+7.*sc;
@@ -121,6 +121,11 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     float sU=uHull.z,sL=uHull.x,sB=uHull.y,sSc=clamp(sL/25.,.35,1.),aft=-sL-slx,run=smoothstep(1.,4.,sU);
     float hollow=run*smoothstep(-.5,1.5,aft)*(1.-smoothstep(2.+.8*sU*sSc,5.+1.6*sU*sSc,aft))*(1.-smoothstep(sB*.55,sB*.95,abs(sly)));
     g*=1.-.65*hollow;
+    /* churned water inside the wake is lumpy: short steep bumps that catch the light, slowly working */
+    {vec2 fuE=(vQ-uFoamC.xy)/uFoamC.z+.5;float wdn=(fuE.x>0.&&fuE.x<1.&&fuE.y>0.&&fuE.y<1.)?texture2D(tFoam,fuE).r:0.;
+     if(wdn>.01){float wk=min(wdn*2.4,1.)*(1.-.7*hollow),e=.3;vec2 lq=rot(vQ,.8)*.5+vec2(uT*.05,-uT*.04),lr=rot(vQ,2.2)*1.3-vec2(uT*.08,uT*.06);
+       float l0=noise(lq),r0=noise(lr);
+       g+=wk*(.7*vec2(noise(lq+vec2(e,0.))-l0,noise(lq+vec2(0.,e))-l0)+.42*vec2(noise(lr+vec2(e,0.))-r0,noise(lr+vec2(0.,e))-r0))/e;}}
     vec3 n=normalize(vec3(-g.x,1.,-g.y));
     float fres=.02+.98*pow(1.-max(dot(n,V),0.),5.);
     vec3 R=reflect(-V,n);R.y=abs(R.y)+.02;R=normalize(R);
@@ -203,12 +208,14 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         float clump=noise(rot(wq,.6)*.042)*.55+noise(rot(wq,1.9)*.135+3.1)*.45,grain=noise(rot(wq,2.7)*.5)*.6+noise(rot(wq,.3)*1.35)*.4;
         /* density only shifts the threshold: dense foam is mostly white with holes, thin foam only peaks (the streaks along
            the track are already in the density, laid down where she ran) */
-        float k=clamp(dens/1.8,0.,1.)*.85,nz=clamp((clump*.55+grain*.45-.5)*2.4+.5+(noise(L*1.7)-.5)*.3+(noise(L*4.6)-.5)*.16,0.,1.),cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
+        float k=clamp(dens/1.8,0.,1.)*.7,nz=clamp((clump*.55+grain*.45-.5)*2.4+.5+(noise(L*1.7)-.5)*.3+(noise(L*4.6)-.5)*.16,0.,1.),cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
         /* thinning foam opens into marbled veins of different sizes (ridged noise), not a net of even cells */
         if(uFoamDetail>.5){float r1=1.-abs(2.*noise(wq*.42)-1.),r2=1.-abs(2.*noise(wq*1.15+4.2)-1.),r3=1.-abs(2.*noise(L*2.9+1.3)-1.);
           rim=clamp(pow(r1,7.)*.75+pow(r2,9.)*.55+pow(r3,12.)*.35,0.,1.)*(.45+.55*noise(L*.11+5.));}
         float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(rot(vQ,1.3)*4.3))*smoothstep(.2,.9,cov)*(1.-white)*.55;
-        float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.85*hollow),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
+        /* astern the foam gathers on the crests of the waves she makes and thins in the troughs */
+        float wph=.5+.5*cos(max(aft,0.)*9.81/max(sU*sU,1.5)),onW=run*smoothstep(0.,6.,aft)*exp(-max(aft,0.)/(sL*4.));
+        float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.85*hollow)*mix(1.,.4+.8*wph,onW),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
         c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
         c=mix(c,vec3(.07,.21,.23)*(1.-.7*uNight),churn*.45*(1.-foam*.6));
         c=mix(c,vec3(.72,.8,.82)*lit*(.9+.1*noise(vQ*.5)),foam*.92);
