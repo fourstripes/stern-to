@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-unify';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-unify';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-build';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-build';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -570,7 +570,7 @@ function step(dt){
     /* once a planing hull is up on the plane its bow lifts clear, so the bow wave thins out */
     const bowK=shipId==='tender'?(1-.7*clamp((u/Math.sqrt(9.81*LEN)-.6)/.5,0,1))*(1-S.foil):1;
     for(let sd2=-1;sd2<=1;sd2+=2){
-      for(let j=cnt(sp*12*bowK*dt);j--;)emit(1,23.5+rnd(-2.5,.5),sd2*1.2,-u*.15,sd2*(.6+sp*.4)*rnd(.7,1.15),.4+sp*.1,rnd(1.6,3),.35); /* bow-wave foam spreads out along the Kelvin arm, about 0.35-0.4 x speed */
+      for(let j=cnt(sp*12*bowK*(.25+.75*(S.washK||0))*dt);j--;)emit(1,23.5+rnd(-2.5,.5),sd2*1.2,-u*.15,sd2*(.35+sp*.22)*rnd(.7,1.15),.35+sp*.06,rnd(1.4,2.6),.25); /* bow-wave foam spreads out along the Kelvin arm, about 0.35-0.4 x speed */
       for(let j=cnt(sp*2*(1-S.foil)*dt);j--;)emit(1,rnd(-24,16),sd2*4.75,-u*.1,sd2*rnd(.05,.25),.32,rnd(.6,1.2),.12);
       if(EX.quarter&&u>1.5)for(let j=cnt((u-1.5)*2.2*(1-S.foil)*dt);j--;)emit(1,-20.5+rnd(-2.5,2),sd2*rnd(5.2,6.3),-u*.12,sd2*rnd(.2,.6),rnd(.4,.7),rnd(1,2),.2); /* a little white water on the quarter wave */
     }
@@ -584,11 +584,14 @@ function step(dt){
   }
   /* under way: white water pushed off the sides and bow shoulders and a churn behind the transom, all growing with speed.
      The long wake and the Kelvin lines are ribbons laid along her track (updateTrail). */
-  if(sp>1.1){const k=Math.min(1,(sp-1.1)/3);
+  /* the white water builds up gradually as she gathers way (a slow ease on a soft speed curve, about 3 to 13 kn), and
+     it is tight along the bow, widening towards the stern, where it blends into the wake */
+  {const tgt=Math.pow(clamp((sp-1.4)/5.2,0,1),1.6),w0=S.washK||0;S.washK=w0+(tgt-w0)*(1-Math.exp(-dt/(tgt>w0?5:2.5)));}
+  if(sp>1.1&&S.washK>.01){const k=S.washK;
     for(let sd2=-1;sd2<=1;sd2+=2){
-      for(let j=cnt(k*55*dt);j--;){const a=rnd(-22,20);emit(1,a,sd2*4.8,-u*.18,sd2*(.5+sp*.3)*rnd(.7,1.2),rnd(.7,1.2),rnd(3,6),.5);}
-      for(let j=cnt(k*30*dt);j--;)emit(1,22+rnd(-3,1),sd2*rnd(1.5,3.5),-u*.1,sd2*(1+sp*.5)*rnd(.7,1.2),rnd(.8,1.3),rnd(3,6),.55);}
-    if(u>1.1)for(let j=cnt(k*45*dt);j--;)emit(1,-25.5+rnd(-1,0),rnd(-4.2,4.2),-u*.28,rnd(-.6,.6),rnd(1,1.6),rnd(4,8),.6);}
+      for(let j=cnt(k*55*dt);j--;){const a=rnd(-22,20),af=clamp((20-a)/42,0,1);emit(1,a,sd2*4.8,-u*.18,sd2*(.15+(.4+sp*.32)*af*af)*rnd(.7,1.2),rnd(.5,.8)+.6*af,rnd(3,6),.25+.35*af);}
+      for(let j=cnt(k*22*dt);j--;)emit(1,22+rnd(-3,1),sd2*rnd(1.5,3),-u*.1,sd2*(.3+sp*.18)*rnd(.7,1.2),rnd(.6,.9),rnd(2.5,4.5),.35);}
+    if(u>1.1)for(let j=cnt(k*45*dt);j--;){const y=rnd(-4.8,4.8);emit(1,-25.5+rnd(-1,0),y,-u*.28,y/4.8*rnd(.4,1.2),rnd(1.1,1.8),rnd(5,9),.65);}}
   if(Math.abs(v)>.2){const sd2=sgn(v);
     for(let j=cnt(Math.abs(v)*6*dt);j--;)emit(1,rnd(-24,21),sd2*4.75,0,sd2*rnd(.1,.4),.38,rnd(.6,1.2),.18);
   }
@@ -1036,7 +1039,7 @@ const trailMesh=(()=>{const n=TR_STRIPS*TR_N*2,g=new T3.BufferGeometry(),idx=[];
 function resetTrail(){trail.length=0;trAcc=0;if(typeof trailFoam!=='undefined')trailFoam.visible=false;}
 function updateTrail(dt){
   const on=(state==='play'||state==='menu')&&shipId!=='tender'&&!S.passing;trailFoam.visible=on&&trail.length>1;if(!on){resetTrail();return;}
-  const u=S.u,k=clamp((u-1.1)/3,0,1)*(1-(S.foil||0));trOdo+=Math.max(0,u)*dt;trAcc+=dt;
+  const u=S.u,k=(shipId==='tender'?clamp((u-1.1)/3,0,1):(S.washK||0))*(1-(S.foil||0)); /* the wake ribbons build with the white water */trOdo+=Math.max(0,u)*dt;trAcc+=dt;
   {const a=1-Math.exp(-dt/2.5);if(!trail.length||!Number.isFinite(S.trPsi)||!Number.isFinite(S.trU)){S.trPsi=S.psi;S.trU=u;}S.trPsi+=Math.atan2(Math.sin(S.psi-S.trPsi),Math.cos(S.psi-S.trPsi))*a;S.trU+=(u-S.trU)*a;}
   if(trAcc>=TR_DT||!trail.length){trAcc=0;trail.unshift({x:S.x,y:S.y,psi:S.trPsi,u:S.trU,k,odo:trOdo,t:T});if(trail.length>TR_N)trail.pop();}
   if(trail.length>1&&Math.hypot(trail[0].x-trail[1].x,trail[0].y-trail[1].y)>40){resetTrail();return;} /* a restart or mission skip moved her */
