@@ -68,7 +68,7 @@ export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16]
     for(int i=0;i<16;i++){if(float(i)>=uLandN)break;vec4 r=uLand[i];if(o.x>r.x&&o.x<r.z&&o.z>r.y&&o.z<r.w)o.y=min(o.y,1.1);} /* waves never show through land */
     vP=o;vQ=p;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);
   }`;
-export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle,uReefC;uniform vec2 uReefCh[7];uniform vec4 uReefP[8],uReefZ;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
+export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32],uLand[16];uniform float uLandN;uniform vec3 uWakeB,uIsle,uReefC;uniform vec2 uReefCh[7];uniform vec4 uReefP[8],uReefZ;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
   vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
   /* how far onto the reef a point is, in metres (the same sum as reefD() in game.js): positive on the reef */
   float reefD(vec2 p){float r=length(p),a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265;
@@ -220,7 +220,12 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         float wph=.5+.5*cos(max(aft,0.)*9.81/max(sU*sU,1.5)),onW=run*smoothstep(0.,6.,aft)*exp(-max(aft,0.)/(sL*1.5));
         float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.85*hollow)*mix(1.,.4+.8*wph,onW),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
         c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
-        c=mix(c,vec3(.07,.21,.23)*(1.-.7*uNight),churn*.45*(1.-foam*.6));
+        /* churned water: deep blue in open water; in the shallows by the quays and the island the thrust stirs up the
+           bottom, so it clouds a sandy, silty green-brown */
+        float shal=0.;{float dm=1e4;for(int i=0;i<16;i++){if(float(i)>=uLandN)break;vec4 r=uLand[i];vec2 h=(r.zw-r.xy)*.5,ce=(r.xy+r.zw)*.5;dm=min(dm,length(max(abs(p-ce)-h,0.)));}
+          if(uIsle.z>0.)dm=min(dm,max(length(p-uIsle.xy)-uIsle.z,0.));shal=1.-smoothstep(20.,110.,dm);}
+        vec3 silt=vec3(.3,.31,.2)*(.75+.5*noise(rot(vQ,.9)*.3)),chc=mix(vec3(.07,.21,.23),silt,shal)*(1.-.7*uNight);
+        c=mix(c,chc,clamp(churn*(.55+.6*shal)+shal*smoothstep(.1,.8,dens)*.45,0.,.9)*(1.-foam*.6)); /* stirred-up bottom clouds the bubbly water too */
         c=mix(c,vec3(.72,.8,.82)*lit*(.9+.1*noise(vQ*.5)),foam*.92);
       }}
     // Crests collect a little wind-driven froth where the analytic surface

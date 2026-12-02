@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-track';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-track';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-silt';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-silt';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -564,6 +564,7 @@ function step(dt){
     for(let j=cnt(a*170*dt);j--;)emit(1,20+rnd(-.8,.8),d*4.3,rnd(-1.5,1.5),d*rnd(5,11),rnd(.32,.65),rnd(1.2,2.8),.4);
     for(let j=cnt(a*14*dt);j--;)emit(0,20,d*4.6,rnd(-.5,.5),d*rnd(2.5,5.5),1.5,rnd(6,10),.7);
     if(Math.random()<a*9*dt)emit(4,20,d*5,rnd(-.4,.4),d*rnd(2,4),1.2,rnd(3,6),.5,(Math.random()<.5?-1:1)*rnd(.8,1.7));
+    for(let j=cnt(a*34*dt);j--;)emit(5,20+rnd(-1,1),d*rnd(5,7),rnd(-.8,.8),d*rnd(3,8),rnd(1.2,2),rnd(4,7),.7); /* the jet surfaces a few metres out as churned water */
   }
   const sp=Math.hypot(u,v);
   if(sp>.3){
@@ -2302,7 +2303,7 @@ function drawFrame(now){
        and lies still on the water, only creeping with the wind */
     const age=p.max-p.life,tb=p.k===2?0:.9*Math.max(0,1-age/1.3),ea=p.s+age*1.7;
     p.vx+=(Math.cos(ea)*tb+wd[0]*wsp)*dt;p.vy+=(Math.sin(ea)*tb+wd[1]*wsp)*dt;
-    p.x+=p.vx*dt;p.y+=p.vy*dt;const d=Math.exp(-1.5*dt);p.vx*=d;p.vy*=d;p.size+=p.g*dt;}
+    p.x+=p.vx*dt;p.y+=p.vy*dt;const d=Math.exp(-(.35+1.1*Math.min(1,age/3.5))*dt); /* a jet carries its water for a few seconds, then settles */p.vx*=d;p.vy*=d;p.size+=p.g*dt;}
   const VW=AW;
   // leave ripples where the hull has been
   if(active&&dt>0){const sp=Math.hypot(S.u,S.v),c0=Math.cos(S.psi),s0=Math.sin(S.psi),act=Math.max(Math.abs(S.rpm[0]),Math.abs(S.rpm[1]));
