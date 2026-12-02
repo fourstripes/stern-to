@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-curl';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-curl';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-idle';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-idle';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1893,26 +1893,29 @@ function updateHullImpacts(dt){
     const bow=p.x>=13,hit=Math.min(1.6,p.imp),boost=.6+.35*p.imp,big=Math.sqrt(SL)*1.25;let [nx,nz]=hpOut(p.x,p.sd),ox=nx*c0-nz*s0,oz=nx*s0+nz*c0;
     /* the size of each burst follows the blow: an everyday swell throws small, fine spray; a hard hit at the bow throws
        big sheets. The sides and stern throw less, and smaller. */
-    const grow=bow?.24+.2*hit:.24+.14*hit;
+    /* at idle or slow ahead a sea slapping the hull only throws little splashes right against the plating; the bigger
+       bursts thrown well out need the yacht driving into the water */
+    const slow=clamp((spd-.5)/4,0,1),lo=.3+.7*slow;
+    const grow=(bow?.24+.2*hit:.24+.14*hit)*(.45+.55*slow);
     /* as the bow drives down into a sea the water is thrown forward ahead of her as well as out */
     const dive=bow?clamp(-hv/(1.2*k),0,1.5):0,fwd=bow?(.15+.6*dive)*k:0;
     /* spray thrown up and out from the hull; at the stem it peels off to both sides rather than ahead of her */
-    for(let j=0,m=cnt2(p.imp*(bow?14:6)*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
+    for(let j=0,m=cnt2(p.imp*(bow?14:6)*lo*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
       if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
       /* a mix of soft mist, torn sheets and droplet clusters; sheets only come off a real blow */
       const r2=Math.random(),r3=Math.random(),tg=rnd(-.7,.7),kind=Math.random(),mist=kind<.22,sheet=!mist&&kind<(bow?.22+.3*Math.min(1,hit):.3);
-      const out=(1.1+2.4*r2)*boost*big*(sheet?.85:1),up=(1.5+2.7*r3)*boost*big*(mist?.7:1)*(bow?1:.75);
+      const out=(1.1+2.4*r2)*boost*big*(sheet?.85:1)*(.15+.85*slow),up=(1.5+2.7*r3)*boost*big*(mist?.7:1)*(bow?1:.75)*(.35+.65*slow);
       q.spray=true;q.bright=true;sprayKind(q,mist?'mist':sheet?'sheet':'drops');q.dr=mist?rnd(1,1.6):sheet?rnd(.25,.5):rnd(.35,.7);q.g=mist?4:9.8;
       q.sp.material.color.setHex(0xf1f6f7);q.life=q.max=mist?rnd(.9,1.6):sheet?rnd(.75,1.15):rnd(.6,1);q.s=(mist?rnd(.8,1.4):sheet?rnd(.55,.95):rnd(.45,.8))*big*grow;
       const clr=.5+q.s*.6;q.x=v3a.x+ox*clr;q.z=v3a.z+oz*clr;q.hull=true; /* starts just clear of the plating */
-      const fk=fwd*rnd(1,3);q.vx=S.u*c0+c0*fk+ox*out-oz*tg*1.4+sw[0]*ws;q.vz=S.u*s0+s0*fk+oz*out+ox*tg*1.4+sw[1]*ws;q.vy=up;}
+      const fk=fwd*rnd(1,3)*slow;q.vx=S.u*c0+c0*fk+ox*out-oz*tg*1.4+sw[0]*ws;q.vz=S.u*s0+s0*fk+oz*out+ox*tg*1.4+sw[1]*ws;q.vy=up;}
     /* and a dense spray of fine droplets thrown up and out with it */
-    for(let j=0,m=cnt2(p.imp*(bow?380:45)*dt);j<m;j++){
+    for(let j=0,m=cnt2(p.imp*(bow?380:45)*lo*dt);j<m;j++){
       if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
-      const out=(.9+2.6*Math.random())*boost*big,up=(1.2+3*Math.random())*boost*big*(bow?1:.7),tg=rnd(-.9,.9),n=bow?10:4,fk=fwd*rnd(1,3.5);
+      const out=(.9+2.6*Math.random())*boost*big*(.15+.85*slow),up=(1.2+3*Math.random())*boost*big*(bow?1:.7)*(.35+.65*slow),tg=rnd(-.9,.9),n=bow?10:4,fk=fwd*rnd(1,3.5);
       drops(v3a.x+ox*.6,Math.max(hy,eta)+.2,v3a.z+oz*.6,S.u*c0+c0*fk+ox*out-oz*tg*1.6+sw[0]*ws,up,S.u*s0+s0*fk+oz*out+ox*tg*1.6+sw[1]*ws,n,.5*boost,(bow?.024+.01*hit:.024)*k,rnd(.8,1.3),eta-.8);}
     /* white water fanning out across the surface from where she struck */
-    for(let j=0,m=cnt2(p.imp*(bow?40:16)*dt);j<m;j++){const o=rnd(2.5,6)*boost*big;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.3,1.5),v3a.z+oz*rnd(.3,1.5),S.u*c0*.5+ox*o+rnd(-.8,.8),S.u*s0*.5+oz*o+rnd(-.8,.8),rnd(1.1,2)*big,rnd(3,5),.65);}
+    for(let j=0,m=cnt2(p.imp*(bow?40:16)*lo*dt);j<m;j++){const o=rnd(2.5,6)*boost*big*(.04+.96*slow*slow),near=.25+.75*slow;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.3,1.5)*near,v3a.z+oz*rnd(.3,1.5)*near,S.u*c0*.5+ox*o+rnd(-.8,.8)*near,S.u*s0*.5+oz*o+rnd(-.8,.8)*near,rnd(1.1,2)*big*(.3+.7*slow),rnd(3,5)*(.5+.5*slow),.65*near);}
   }
 }
 function updateBowWave(dt){
@@ -2307,7 +2310,7 @@ function drawFrame(now){
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life-=dt;if(p.life<=0||p.k===3){parts[i]=parts[parts.length-1];parts.pop();continue;}
     /* each patch has its own brief eddy that dies within a second or so (no shared, clockwork swirl), then it settles
        and lies still on the water, only creeping with the wind */
-    const age=p.max-p.life,tb=p.k===2?0:.9*Math.max(0,1-age/1.3),ea=p.s+age*1.7;
+    const age=p.max-p.life,tb=p.k===2?0:.9*Math.max(0,1-age/1.3)*(.15+.85*clamp(Math.hypot(S.u,S.v)/3,0,1)),ea=p.s+age*1.7; /* at idle the water barely stirs */
     p.vx+=(Math.cos(ea)*tb+wd[0]*wsp)*dt;p.vy+=(Math.sin(ea)*tb+wd[1]*wsp)*dt;
     p.x+=p.vx*dt;p.y+=p.vy*dt;const d=Math.exp(-(.35+1.1*Math.min(1,age/3.5))*dt); /* a jet carries its water for a few seconds, then settles */p.vx*=d;p.vy*=d;p.size+=p.g*dt;}
   const VW=AW;
