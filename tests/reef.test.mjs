@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createGameHarness } from './helpers/game-harness.mjs';
+import { buildWaves, sampleWater, evaluateWater } from '../src/water.js';
+
+const ocean = { shelterX: 0, shelterZ: 0, scale: 1, king: { on: false, d: [1, 0], pos: 0, A: 0 }, ocean: { x: 0, z: 0, r0: 1180, r1: 1480 } };
+
+test('the long ocean swell runs only outside the reef, with consistent slopes through the transition', () => {
+  const waves = buildWaves({ wFrom: 270, sFrom: 180, wk: 0, lam: 48, sh: 0 });
+  assert.equal(sampleWater(waves, ocean, 0, 300, 4).height, 0, 'calm in the harbour');
+  let big = 0;for (let t = 0; t < 14; t += .5) big = Math.max(big, sampleWater(waves, ocean, 0, 1700, t).height);
+  assert.ok(big > 1.5, 'a big swell outside: ' + big.toFixed(2));
+  const e = 1e-3, p = evaluateWater(waves, ocean, 30, 1320, 3.1), xp = evaluateWater(waves, ocean, 30 + e, 1320, 3.1), xm = evaluateWater(waves, ocean, 30 - e, 1320, 3.1);
+  assert.ok(Math.abs(p.dyx - (xp.height - xm.height) / (2 * e)) < 1e-4, 'height slope matches through the exposure ramp');
+});
+
+test('the reef channel is clear for the biggest yacht and marked red to port heading in', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const r = h.read(`(()=>{let worst=-1e9;for(let i=0;i<REEF_CH.length-1;i++){const a=REEF_CH[i],b=REEF_CH[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let d=0;d<=L;d+=2){const x=a[0]+(b[0]-a[0])*d/L,y=a[1]+(b[1]-a[1])*d/L;worst=Math.max(worst,reefD(x,y));}}
+    buildLevel(0);const marks=buoys.filter(q=>REEF_BUOYS.some(b=>b.x===q.x&&b.y===q.y));
+    const port=REEF_BUOYS.filter(b=>b.t==='red').every(b=>{let best=null,dm=1e9;for(let i=0;i<REEF_CH.length-1;i++){const A=REEF_CH[i],B=REEF_CH[i+1],mx=(A[0]+B[0])/2,my=(A[1]+B[1])/2,dd=Math.hypot(b.x-mx,b.y-my);if(dd<dm){dm=dd;best=[A,B];}}
+      const [A,B]=best,dx=A[0]-B[0],dy=A[1]-B[1];return (b.x-B[0])*dy-(b.y-B[1])*dx>0;}); /* port of the inbound heading */
+    return {worst,marks:marks.length,total:REEF_BUOYS.length,port,reefOn:reefD(-200,1100)>0,lagoon:reefD(0,500)<0};})()`);
+  assert.ok(r.worst < -20, 'at least 20 m of water either side of the centreline: ' + r.worst.toFixed(1));
+  assert.equal(r.marks, r.total);
+  assert.ok(r.total >= 12);
+  assert.equal(r.port, true);
+  assert.equal(r.reefOn, true, 'the barrier reef blocks the approach either side of the channel');
+  assert.equal(r.lagoon, true);
+  assert.deepEqual(h.errors.map(String), []);
+});
+
+test('touching the reef holes the yacht, the shore wrecks her, and the way out is clear', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.click('go');
+  const reef = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=-150;S.y=1000;S.psi=Math.PI/2;S.u=3;S.v=S.r=0;S.lever=[0,0];const d0=S.damage;
+    for(let i=0;i<600&&S.damage===d0;i++){T+=1/60;step(1/60);}return {hit:S.damage>d0,wreck:!!S.wreck,y:S.y};})()`);
+  assert.equal(reef.hit, true, 'running onto the reef damages the yacht');
+  assert.ok(reef.y < 1060, 'and she is stopped on it, not sailing through');
+  const shore = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;const a=0,r=LAND[0].rr(a)+20;S.x=Math.cos(a)*r;S.y=Math.sin(a)*r;S.psi=0;S.u=2;S.v=S.r=0;
+    T+=1/60;step(1/60);return {damage:S.damage,wreck:!!S.wreck};})()`);
+  assert.equal(shore.damage, 100, 'the shore wrecks her');
+  const out = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=0;S.y=1300;S.psi=Math.PI/2;S.u=4;S.v=S.r=0;S.lever=[.5,.5];S.gear=[1,1];
+    for(let i=0;i<60*30;i++){T+=1/60;step(1/60);}return {damage:S.damage,y:S.y};})()`);
+  assert.equal(out.damage, 0, 'the open mouth and the sea beyond are safe water');
+  assert.ok(out.y > 1400, 'she sails out to sea');
+  assert.deepEqual(h.errors.map(String), []);
+});

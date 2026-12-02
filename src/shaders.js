@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261202-swell';
+import { WATER_GLSL } from './water.js?v=20261202-reef';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -64,8 +64,15 @@ export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16]
     for(int i=0;i<16;i++){if(float(i)>=uLandN)break;vec4 r=uLand[i];if(o.x>r.x&&o.x<r.z&&o.z>r.y&&o.z<r.w)o.y=min(o.y,1.1);} /* waves never show through land */
     vP=o;vQ=p;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);
   }`;
-export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
+export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle,uReefC;uniform vec2 uReefCh[7];uniform vec4 uReefP[8],uReefZ;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
   vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
+  /* how far onto the reef a point is, in metres (the same sum as reefD() in game.js): positive on the reef */
+  float reefD(vec2 p){float r=length(p),a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265;
+    float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),rin=uReefZ.y+40.*sin(a*23.)+25.*sin(a*57.+1.),dc=1e5;
+    for(int i=0;i<6;i++){vec2 A=uReefCh[i],e=uReefCh[i+1]-A;float t=clamp(dot(p-A,e)/dot(e,e),0.,1.);dc=min(dc,length(p-A-e*t));}
+    float d=min(min(r-rin,dc-uReefZ.z-w),min((.72-abs(da))*r,1440.-r));
+    for(int i=0;i<8;i++){vec4 q=uReefP[i];if(q.z>0.)d=max(d,q.z-length(p-q.xy)+w*.5);}
+    return d;}
   void main(){
     vec2 p=vP.xz;float dist=length(cameraPosition-vP);
     vec3 surface,tx,tz;waterSurface(vQ,surface,tx,tz);vec3 baseNormal=cross(tz,tx);
@@ -128,6 +135,17 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     {float band=(1.-smoothstep(0.,.45,hd0))*step(-.12,hd0);
      c=mix(c,vec3(.6,.7,.73),band*((.04+.07*noise(p*4.+vec2(uT*1.1,-uT*.8)))*(.4+.6*min(1.,length(uHull.zw)*.5))+(uW[0].w*.9+uSlop*.4)*incid*(.2+.8*max(0.,sin(swPh)))*(.5+.5*noise(p*3.-uT*.5))*.3));}
     if(uIsle.z>0.){float di=length(p-uIsle.xy)-uIsle.z;c=mix(c,c*.5+vec3(.03,.19,.19)*(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.)),smoothstep(34.,2.,di)*.65);} /* turquoise shallows round the island */
+    /* the reef: turquoise shallows shelving up to it, brown coral heads on it, and surf breaking along its edge with every
+       passing swell, heavier on the ocean side */
+    if(uReefZ.w>0.&&length(p-uReefC.xy)<uReefC.z){float rd=reefD(p);
+      if(rd>-45.){float m=noise(p*.07)*.6+noise(p*.29)*.4,lit=(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.));
+        vec3 sh=mix(vec3(.04,.25,.25),vec3(.11,.34,.29),m),cor=mix(vec3(.14,.12,.08),vec3(.22,.19,.12),noise(p*.6));
+        sh=mix(sh,cor,smoothstep(.5,.72,m)*smoothstep(3.,16.,rd));
+        c=mix(c,c*.3+sh*lit,smoothstep(-45.,5.,rd)*.85);
+        float sw=.5+.5*sin(uW[0].z*dot(uW[0].xy,p)-uPh[0]),so=.5+.5*sin(uW[6].z*dot(uW[6].xy,p)-uPh[6]),ex=smoothstep(1050.,1350.,length(p));
+        vec2 fl=vec2(uT*.35,-uT*.27);float lace=smoothstep(.32,.78,noise(p*.33+fl)*.6+noise(p*1.4-fl*1.7)*.4); /* broken white water, not haze */
+        float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex);
+        c=mix(c,vec3(.9,.94,.95)*(1.-.6*uNight),clamp(surf*1.25,0.,1.)*.88);}}
     c*=1.-.15*uCloud*(1.-uNight)*smoothstep(.5,.78,noise(p*.0032+vec2(uT*.005,uT*.0032))); /* slow cloud shadows drifting across the sea */
     c=mix(c,c*vec3(.3,.36,.5),uNight);
     float sp=max(dot(R,uSun),0.);

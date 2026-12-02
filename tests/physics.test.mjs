@@ -67,7 +67,7 @@ for (const [id, ship] of Object.entries(ships)) {
 function fixture(t, id = 'super') {
   const h = createGameHarness();
   t.after(() => h.close());
-  h.run(`setShipParams(${JSON.stringify(id)});pick(0);reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=S.y=S.psi=0;`);
+  h.run(`setShipParams(${JSON.stringify(id)});pick(0);reset();state='play';obstacles=[];worldEdge=false;waterSettings.ocean=null;env.wk=env.sh=0;S.x=S.y=S.psi=0;`); /* open water: no reef, shore or ocean swell */
   return h;
 }
 

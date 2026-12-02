@@ -2,7 +2,8 @@
 // time is seconds, and directions use the game's world X/Z plane.
 const TAU = Math.PI * 2;
 const GRAVITY = 9.81;
-const WAVE_COUNT = 6;
+const WAVE_COUNT = 7; // six local waves and the long open-ocean swell outside the reef
+export const OCEAN_WAVE = 6;
 const MAX_STEEPNESS = .6;
 const KING_SLOPE = Math.SQRT2 * Math.exp(-.5) / 11;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -24,15 +25,18 @@ export function buildWaves(env, out = []) {
     [wind + .15, 16, .16 * strength],
     [wind - .4, 10, .11 * strength],
     [wind + .55, 6.5, .07 * strength],
-    [wind - .15, 4.2, .045 * strength]
+    [wind - .15, 4.2, .045 * strength],
+    // The open-ocean swell: long and big, but it only runs where the sea is exposed (outside the reef, see
+    // settings.ocean), so it never reaches the harbour.
+    [(finite(env.oFrom, 180) + 180) * Math.PI / 180, Math.max(60, finite(env.oLam, 210)), Math.max(0, finite(env.oAmp, 2.4 + .5 * Math.min(1.5, height)))]
   ];
   let steepness = 0;
   for (let i = 0; i < WAVE_COUNT; i++) {
     const [direction, length, amp] = spectrum[i];
     const wave = out[i] ?? (out[i] = {});
     wave.dx = Math.sin(direction); wave.dz = -Math.cos(direction);
-    wave.k = TAU / length; wave.amp = amp; wave.om = Math.sqrt(GRAVITY * wave.k);
-    steepness += amp * wave.k;
+    wave.k = TAU / length; wave.amp = amp; wave.om = Math.sqrt(GRAVITY * wave.k); wave.ocean = i === OCEAN_WAVE;
+    if (!wave.ocean) steepness += amp * wave.k; // the gentle ocean swell does not cut the local chop
   }
   out.length = WAVE_COUNT;
   // Bound the horizontal Jacobian even when a scripted storm raises amplitude.
@@ -52,13 +56,23 @@ export function evaluateWater(waves, settings, x, z, time, out = {}) {
   const shelter = .22 + .78 * q * q * (3 - 2 * q);
   const rate = q > 0 && q < 1 && distance > 0 ? .78 * 6 * q * (1 - q) / (165 * scale * distance) : 0;
   const shelterX = rate * sx, shelterZ = rate * sz, chop = waves.chop;
+  // exposure to the open ocean: none inside radius r0 of the harbour, full beyond r1
+  let exposure = 0, exposureX = 0, exposureZ = 0;
+  const ocean = settings.ocean;
+  if (ocean && ocean.r1 > ocean.r0) {
+    const ox = x - ocean.x, oz = z - ocean.z, od = Math.hypot(ox, oz), w = ocean.r1 - ocean.r0, t = clamp((od - ocean.r0) / w, 0, 1);
+    exposure = t * t * (3 - 2 * t);
+    const er = t > 0 && t < 1 && od > 0 ? 6 * t * (1 - t) / (w * od) : 0;
+    exposureX = er * ox; exposureZ = er * oz;
+  }
   let px = x, pz = z, height = 0, jxx = 1, jxz = 0, jzx = 0, jzz = 1, dyx = 0, dyz = 0;
   let vx = 0, vz = 0, vy = 0;
   for (const wave of waves) {
     /* a wave may carry its own running phase, so a sea whose wavelength changes over time never jumps or races */
     const phase = wave.k * (wave.dx * x + wave.dz * z) - (Number.isFinite(wave.ph) ? wave.ph : wave.om * time);
-    const sin = Math.sin(phase), cos = Math.cos(phase), amp = wave.amp * shelter;
-    const ax = wave.amp * shelterX, az = wave.amp * shelterZ;
+    const f = wave.ocean ? exposure : shelter, fx = wave.ocean ? exposureX : shelterX, fz = wave.ocean ? exposureZ : shelterZ;
+    const sin = Math.sin(phase), cos = Math.cos(phase), amp = wave.amp * f;
+    const ax = wave.amp * fx, az = wave.amp * fz;
     const dx = ax * cos - amp * wave.k * wave.dx * sin;
     const dz = az * cos - amp * wave.k * wave.dz * sin;
     px += chop * wave.dx * amp * cos; pz += chop * wave.dz * amp * cos; height += amp * sin;
@@ -154,17 +168,23 @@ export function waterQuality(coarse, low) {
 // function; small lighting-only ripples are added separately by the fragment shader.
 export const WATER_GLSL = `
 uniform vec4 uW[${WAVE_COUNT}];uniform float uPh[${WAVE_COUNT}],uChop;
-uniform vec3 uSlip;uniform vec4 uKing;
+uniform vec3 uSlip;uniform vec4 uKing,uOcean;
 vec3 waterShelter(vec2 p){
   vec2 d=p-uSlip.xy;float r=length(d),s=max(.25,uSlip.z),t=clamp((r-45.*s)/(165.*s),0.,1.);
   float a=.22+.78*t*t*(3.-2.*t),v=(t>0.&&t<1.&&r>0.)?.78*6.*t*(1.-t)/(165.*s*r):0.;
   return vec3(a,d*v);
 }
+vec3 waterOcean(vec2 p){
+  if(uOcean.w<=uOcean.z)return vec3(0.);
+  vec2 d=p-uOcean.xy;float r=length(d),w=uOcean.w-uOcean.z,t=clamp((r-uOcean.z)/w,0.,1.);
+  return vec3(t*t*(3.-2.*t),d*((t>0.&&t<1.&&r>0.)?6.*t*(1.-t)/(w*r):0.));
+}
 void waterSurface(vec2 p,out vec3 o,out vec3 tx,out vec3 tz){
-  vec3 sh=waterShelter(p);o=vec3(p.x,0.,p.y);tx=vec3(1.,0.,0.);tz=vec3(0.,0.,1.);
+  vec3 sh=waterShelter(p),oc=waterOcean(p);o=vec3(p.x,0.,p.y);tx=vec3(1.,0.,0.);tz=vec3(0.,0.,1.);
   for(int i=0;i<${WAVE_COUNT};i++){
-    vec2 d=uW[i].xy;float k=uW[i].z,a=uW[i].w*sh.x,ph=k*dot(d,p)-uPh[i],s=sin(ph),c=cos(ph);
-    vec2 da=uW[i].w*sh.yz,dd=da*c-a*k*d*s,dy=da*s+a*k*d*c;
+    vec3 f=i==${6}?oc:sh;
+    vec2 d=uW[i].xy;float k=uW[i].z,a=uW[i].w*f.x,ph=k*dot(d,p)-uPh[i],s=sin(ph),c=cos(ph);
+    vec2 da=uW[i].w*f.yz,dd=da*c-a*k*d*s,dy=da*s+a*k*d*c;
     o.xz+=uChop*d*a*c;o.y+=a*s;
     tx+=vec3(uChop*d.x*dd.x,dy.x,uChop*d.y*dd.x);
     tz+=vec3(uChop*d.x*dd.y,dy.y,uChop*d.y*dd.y);

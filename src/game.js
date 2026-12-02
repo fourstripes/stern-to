@@ -2,9 +2,9 @@ import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-swell';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-stem';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-stem';
+import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-reef';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-reef';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-reef';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -27,6 +27,35 @@ function poly(x,y,psi,l,b){const cs=Math.cos(psi),sn=Math.sin(psi),sl=l/50,sb=b/
 
 /* ---------- berths ---------- */
 let buoys=[],obstacles=[],lvI=0,LV=LEVELS[0],slip=LV.slip,stops=null,allSlips=[];
+/* ---------- the reef and the way out to sea ----------
+   Land rings the harbour waters with a single way out, to the south. A reef chokes the approach to it, leaving one
+   winding channel marked with red and green lateral buoys (IALA A: red to port coming in from sea). Touching the reef
+   holes the yacht; running onto the shore wrecks her. Outside the reef a long ocean swell runs in. */
+let worldEdge=true; /* the reef, shore and ocean swell (open-water handling tests switch them off) */
+const EXIT_A=Math.PI/2,REEF_RIN=990,REEF_HW=38,OCEAN_R0=1180,OCEAN_R1=1480;
+const REEF_CH=[[0,800],[48,890],[-30,985],[28,1080],[-12,1175],[0,1290],[0,1440]]; /* the channel's centreline (x east, y south) */
+const reefChD=(x,y)=>{let m=1e9;for(let i=0;i<REEF_CH.length-1;i++){const a=REEF_CH[i],b=REEF_CH[i+1],ex=b[0]-a[0],ey=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*ex+(y-a[1])*ey)/(ex*ex+ey*ey)));m=Math.min(m,Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t));}return m;};
+const reefWob=(x,y)=>6*Math.sin(x*.05+y*.031)+4*Math.sin(x*.13-y*.09); /* ragged reef edges; the channel narrows and widens with it */
+const REEF_P=(()=>{let seed=11;const R=()=>(seed=(seed*16807)%2147483647)/2147483647,out=[];
+  for(let k=0;k<600&&out.length<8;k++){const a=EXIT_A+(R()-.5)*.9,r=760+R()*220,x=Math.cos(a)*r,y=Math.sin(a)*r,rad=22+R()*24;
+    if(reefChD(x,y)>REEF_HW+rad+16&&out.every(q=>Math.hypot(q[0]-x,q[1]-y)>q[2]+rad+30))out.push([x,y,rad]);}return out;})(); /* coral heads scattered inside the barrier */
+/* how far onto the reef a point is, in metres: positive on the reef, negative over open water (the sea shader uses the same sum) */
+function reefD(x,y){const r=Math.hypot(x,y),a=Math.atan2(y,x);let da=a-EXIT_A;da=((da+Math.PI)%TAU+TAU)%TAU-Math.PI;
+  const w=reefWob(x,y),rin=REEF_RIN+40*Math.sin(a*23)+25*Math.sin(a*57+1);
+  let d=Math.min(r-rin,reefChD(x,y)-REEF_HW-w,(.72-Math.abs(da))*r,1440-r);
+  for(const q of REEF_P)d=Math.max(d,q[2]-Math.hypot(x-q[0],y-q[1])+w*.5);return d;}
+/* lateral marks along the channel, paired across it: red to port and green to starboard heading in from sea */
+const REEF_BUOYS=(()=>{const out=[];for(let i=0;i<REEF_CH.length-1;i++){const A=REEF_CH[i],B=REEF_CH[i+1],L=Math.hypot(B[0]-A[0],B[1]-A[1]),dx=(A[0]-B[0])/L,dy=(A[1]-B[1])/L;
+  for(const f of i===REEF_CH.length-2?[.3,.85]:[.5]){const x=A[0]+(B[0]-A[0])*f,y=A[1]+(B[1]-A[1])*f,o=REEF_HW-8;out.push({x:x+dy*o,y:y-dx*o,t:'red'},{x:x-dy*o,y:y+dx*o,t:'green'});}}return out;})();
+/* the land ringing the harbour: a nearer range and a taller one behind, each a ridge rising from the sea and falling away
+   behind; both open only at the exit. on(a,r) is true on dry land at bearing a and range r from the harbour. */
+const LAND=[[1150,170,150,0,.0015,.012],[1500,260,220,1.9,.012,.05]].map(([r0,D,hMax,ph,lo,hi])=>{
+  const sm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+  const mask=a=>sm(lo,hi,.5-.5*Math.cos(a-EXIT_A)); /* one gap, at the exit */
+  const crest=a=>Math.max(0,.55+.5*Math.sin(a*3+1+ph)+.3*Math.sin(a*7+2+ph*2)+.12*Math.sin(a*13+ph)+.035*Math.sin(a*31+.7))*hMax*mask(a);
+  const rr=a=>r0+90*Math.sin(a*5+ph),lift=h=>h+5*sm(0,8,h); /* low ground stays under water instead of lying on it as a flat shelf */
+  const on=(a,r)=>{const H=lift(crest(a));if(H<=5.3)return false;const t0=1-Math.pow(1-5/H,1/1.8),b=rr(a);return r>b+D*t0-1&&r<b+D*(2-t0)+1;};
+  return {r0,D,hMax,ph,crest,rr,lift,on};});
 const MISSION_NIGHT=.85;
 const medZone=()=>LV.med&&!stops&&shipId!=='tender'?{x:slip.x+Math.cos(slip.h)*LEN*1.4,y:slip.y+Math.sin(slip.h)*LEN*1.4,r:LEN*.42}:null; /* where to drop for a Med moor */ /* how dark the mission's opening night run is (1 = the full anchorage night) */
 let navigationPolygons=[],navigationJunctions=[],trafficPolygons=[],navCache={key:'',path:[],index:0,check:0,advice:{text:'',speedLimit:null},blocked:false,finalTarget:null};
@@ -165,6 +194,7 @@ function buildLevel(i){
     mover:(x,y,h,l,b,tr)=>{x*=G;y*=G;l*=G;b*=G;tr={...tr,id:'traffic-'+n,wp:tr.wp.map(q=>[q[0]*G,q[1]*G]),origin:{x,y,psi:h*D2R},st:'wait',i:1,v:0,stopT:0,memory:{}};add('boat',poly(x,y,h*D2R,l,b),{x,y,psi:h*D2R,l,b,look:LOOKS[n++%LOOKS.length],tr});},
     buoy:(x,y,t)=>{buoys.push({x:x*G,y:y*G,t});}
   });
+  for(const b of REEF_BUOYS)buoys.push({...b}); /* the reef channel is marked in every harbour */
   navigationPolygons=obstacles.filter(o=>!o.tr).map(o=>o.p);trafficPolygons=navigationPolygons;
   navigationJunctions=(LV.navigation||[]).map(p=>[p[0]*G,p[1]*G]);
   // bollards along every quay and pier edge near the berth
@@ -260,6 +290,7 @@ function sat(A,B){
   return{n:bn,depth:best};
 }
 function inside(pt,P){let s=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];const cr=(b[0]-a[0])*(pt[1]-a[1])-(b[1]-a[1])*(pt[0]-a[0]);if(cr!==0){if(s===0)s=sgn(cr);else if(sgn(cr)!==s)return false;}}return true;}
+const REEF_OB={kind:'reef'};
 function collide(){
   let touching=false;
   for(const o of obstacles){
@@ -270,11 +301,25 @@ function collide(){
     for(const v of hp)if(inside(v,o.p)){px+=v[0];py+=v[1];k++;}
     for(const v of o.p)if(inside(v,hp)){px+=v[0];py+=v[1];k++;}
     if(k){px/=k;py/=k;}else{let mn=1e9;for(const v of hp){const d=v[0]*nx+v[1]*ny;if(d<mn){mn=d;px=v[0];py=v[1];}}}
-    S.x+=nx*m.depth;S.y+=ny*m.depth;
+    contactAt(o,nx,ny,m.depth,px,py);
+  }
+  /* the reef: the hull point furthest onto it is pushed back off, as a hard grounding */
+  if(worldEdge&&Math.hypot(S.x,S.y)>720){let best=0,bx=0,by=0;for(const v of ownPoly()){const d=reefD(v[0],v[1]);if(d>best){best=d;bx=v[0];by=v[1];}}
+    if(best>0){const e=.6,gx=reefD(bx+e,by)-reefD(bx-e,by),gy=reefD(bx,by+e)-reefD(bx,by-e),gl=Math.hypot(gx,gy)||1;touching=true;contactAt(REEF_OB,-gx/gl,-gy/gl,Math.min(best,4),bx,by);}}
+  return touching;
+}
+/* running onto the land that rings the harbour wrecks her outright */
+function shoreWreck(){
+  if(!worldEdge||state!=='play'||S.wreck||S.damage>=100||Math.hypot(S.x,S.y)<1000)return;
+  for(const v of ownPoly()){const r=Math.hypot(v[0],v[1]),a=Math.atan2(v[1],v[0]);
+    if(LAND.some(L=>L.on(a,r))){S.damage=100;S.u=S.v=S.r=0;S.shake=1;S.kick=2;S.hits++;toast('Wrecked on the shore',3200);return;}}
+}
+function contactAt(o,nx,ny,depth,px,py){
+    S.x+=nx*depth;S.y+=ny*depth;
     const cs=Math.cos(S.psi),sn=Math.sin(S.psi);
     const rx=px-S.x,ry=py-S.y,a=rx*cs+ry*sn,b=-rx*sn+ry*cs;
     const otherSpeed=o.tr&&o.tr.st==='go'?o.tr.v:0;
-    const side=b>0?1:0,prot=fendOK(side)>=3,relativeHeading=(o.psi||0)-S.psi;
+    const reef=o.kind==='reef',side=b>0?1:0,prot=!reef&&fendOK(side)>=3,relativeHeading=(o.psi||0)-S.psi;
     const contact=resolveContact(physics,S,{a,b,nx:nx*cs+ny*sn,ny:-nx*sn+ny*cs,
       otherU:Math.cos(relativeHeading)*otherSpeed,otherV:Math.sin(relativeHeading)*otherSpeed,restitution:prot?.05:.15});
     if(contact.impact>0){
@@ -283,13 +328,11 @@ function collide(){
       if(o.tr&&o.tr.st==='go'){o.tr.stopT=4;o.tr.v=0;S.u*=.25;S.v*=.25;S.r*=.25;} // both boats come to a stop
       const tied=lines.filter(l=>l.state==='fast').length>=2;
       if(prot){S.fSq[side]=Math.min(1,S.fSq[side]+hit*1.2+.03);S.fStress[side]+=Math.max(0,hit-(tied?.45:.12))*3;if(S.fStress[side]>2.2)popFender(side,px,py);}
-      const soft=prot?(tied?.95:.55):.18;
-      if(hit>soft){S.listV=clamp((S.listV||0)+(side?1:-1)*(hit-soft)*.07,-.14,.14);S.damage=Math.min(100,S.damage+((hit-soft)*45+2)*(prot?.7:1.2));if((hit>1.1||S.damage>=70)&&!S.fire){S.fire={a:a*.8,b:b*.8};toast('Fire on board',2200);}S.hits++;S.shake=Math.min(1,hit);S.kick=hit;if(S.t-(S.popT||-9)>1.5)toast('Hard contact · '+(hit*KN).toFixed(1)+' kn',1600);for(let i=0;i<10;i++)spawn(1,px,py,rnd(-2,2),rnd(-2,2),rnd(.7,1.2),rnd(1.2,2.4),.5);wakeDrop(px,py,Math.min(1.6,.4+hit*.3));S.sprayQ={t:0,k:Math.min(1.6,hit*.5),bias:side?-1:1,dur:.3,peak:.7};}
-      else if(S.t-S.lastTouch>3&&hit>.03)toast(prot?'On the fenders':'Touching · no fenders that side',1100);
+      const soft=reef?.04:prot?(tied?.95:.55):.18;
+      if(hit>soft){S.listV=clamp((S.listV||0)+(side?1:-1)*(hit-soft)*.07,-.14,.14);S.damage=Math.min(100,S.damage+((hit-soft)*45+2)*(reef?1.6:prot?.7:1.2));if((hit>1.1||S.damage>=70)&&!S.fire){S.fire={a:a*.8,b:b*.8};toast('Fire on board',2200);}S.hits++;S.shake=Math.min(1,hit);S.kick=hit;if(S.t-(S.popT||-9)>1.5)toast((reef?'On the reef · ':'Hard contact · ')+(hit*KN).toFixed(1)+' kn',1600);for(let i=0;i<10;i++)spawn(1,px,py,rnd(-2,2),rnd(-2,2),rnd(.7,1.2),rnd(1.2,2.4),.5);wakeDrop(px,py,Math.min(1.6,.4+hit*.3));S.sprayQ={t:0,k:Math.min(1.6,hit*.5),bias:side?-1:1,dur:.3,peak:.7};}
+      else if(S.t-S.lastTouch>3&&hit>.03)toast(reef?'Scraping the reef':prot?'On the fenders':'Touching · no fenders that side',1100);
     }
     S.lastTouch=S.t;
-  }
-  return touching;
 }
 
 /* ---------- physics ---------- */
@@ -486,7 +529,7 @@ function step(dt){
   const acceleration=bodyAcceleration(physics,S,{X,Y,N});
   S.u+=acceleration.u*dt;S.v+=acceleration.v*dt;S.r+=acceleration.r*dt;
   S.x+=(S.u*cs-S.v*sn)*dt;S.y+=(S.u*sn+S.v*cs)*dt;S.psi+=S.r*dt;
-  collide();
+  collide();shoreWreck();
   updateNavigation(dt);
 
   // wash, wake and spray (deliberately larger than life)
@@ -665,7 +708,7 @@ const sunL=new T3.DirectionalLight(col(0xfff0da),.85*LIGHT_SCALE);sunL.position.
 const waterCoarse=matchMedia('(pointer: coarse)').matches||innerWidth<600;
 let waterTier=waterQuality(waterCoarse,false);
 const WV=buildWaves(env);
-const uW=WV.map(()=>new T3.Vector4()),uPh=[0,0,0,0,0,0];
+const uW=WV.map(()=>new T3.Vector4()),uPh=WV.map(()=>0);
 let waveWFrom,waveSFrom,waveKn,waveLength,waveHeight;
 /* Each wave carries its own running phase, advanced by its own frequency as time passes. Working the phase out as
    frequency x total time made the swell race (or run backwards) whenever a building or easing sea changed its
@@ -693,14 +736,14 @@ const KW={on:false,d:[1,0],pos:0,A:0,c:11};
 const kingX=(x,z)=>x*KW.d[0]+z*KW.d[1]-KW.pos;
 const kingH=(x,z)=>{if(!KW.on)return 0;const X=kingX(x,z),W=X>0?11:24;return KW.A*Math.exp(-X*X/(W*W));};
 const kingS=(x,z)=>{if(!KW.on)return 0;const X=kingX(x,z),W=X>0?11:24;return KW.A*Math.exp(-X*X/(W*W))*(-2*X/(W*W));}; // slope along the travel direction
-const waterSettings={shelterX:0,shelterZ:0,scale:1,king:KW},waterProbe={};
+const waterSettings={shelterX:0,shelterZ:0,scale:1,king:KW,ocean:{x:0,z:0,r0:OCEAN_R0,r1:OCEAN_R1}},waterProbe={};
 function waveSampleAt(x,z){
   if(T!==wavePhT)syncWavePhase();
   waterSettings.shelterX=shC.x;waterSettings.shelterZ=shC.y;waterSettings.scale=GEO;
   return sampleWater(WV,waterSettings,x,z,T,waterProbe);
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
 const shelter=(x,z)=>{const t=clamp((Math.hypot(x-shC.x,z-shC.y)-45*GEO)/(165*GEO),0,1);return .22+.78*t*t*(3-2*t);};
@@ -939,11 +982,11 @@ const crew=[makeFigure('#f6f8f9'),makeFigure('#f6f8f9'),makeFigure('#f6f8f9')];c
    patrol boats at speed. Each is a 14 x 4 ribbon in the hull's own frame, rebuilt every frame from speed, sway, yaw and
    the bow's pitch; the foam texture streams aft. Cheap: about a hundred vertices per side, no extra lights or passes. */
 const BW_N=22,BW_R=7,bowWaveTex=new T3.CanvasTexture((()=>{const w=256,h=128,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
-  g.fillStyle='rgba(255,255,255,.78)';g.fillRect(0,0,w,h); /* smooth aerated white water, soft clots and faint streaks on top */
+  g.fillStyle='rgba(255,255,255,.92)';g.fillRect(0,0,w,h); /* smooth aerated white water, soft clots and faint streaks on top */
   for(let i=0;i<220;i++){const x=Math.random()*w,y=Math.random()*h,r=6+Math.random()*16,a=.18+Math.random()*.32;const rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,`rgba(255,255,255,${a})`);rg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=rg;g.fillRect(x-r,y-r,r*2,r*2);}
   g.strokeStyle='rgba(255,255,255,.22)';for(let i=0;i<30;i++){const y=Math.random()*h;g.lineWidth=.6+Math.random()*1.4;g.beginPath();g.moveTo(Math.random()*w*.3,y);g.lineTo(w*.3+Math.random()*w*.7,y+(Math.random()-.5)*6);g.stroke();}
   /* dense at the base, clearing as it climbs and spreads out (canvas bottom is the sheet's base at the hull) */
-  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,h,0,0);vg.addColorStop(0,'rgba(0,0,0,1)');vg.addColorStop(.25,'rgba(0,0,0,1)');vg.addColorStop(.6,'rgba(0,0,0,.72)');vg.addColorStop(1,'rgba(0,0,0,.5)');g.fillStyle=vg;g.fillRect(0,0,w,h);
+  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,h,0,0);vg.addColorStop(0,'rgba(0,0,0,1)');vg.addColorStop(.4,'rgba(0,0,0,1)');vg.addColorStop(.75,'rgba(0,0,0,.88)');vg.addColorStop(1,'rgba(0,0,0,.65)');g.fillStyle=vg;g.fillRect(0,0,w,h);
   g.globalCompositeOperation='source-over';{const bg=g.createLinearGradient(0,h,0,h*.55);bg.addColorStop(0,'rgba(255,255,255,.95)');bg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=bg;g.fillRect(0,0,w,h);} /* a solid white root */
   return c;})());
 bowWaveTex.wrapS=1000; /* RepeatWrapping (the slim vendored bundle omits the named constant) */bowWaveTex.colorSpace=T3.SRGBColorSpace;
@@ -1002,7 +1045,7 @@ const BW_SEC=[[0,0,-.06],[0,.02,.5],[.02,.1,.95],[0,.3,.8],[-.06,.52,.45],[-.12,
 const BW_HZ=30,bwHist=new Float32Array(150);let bwHi=0,bwAcc=0;
 const BOW_WASH=1.8; /* strength of the white water climbing the bow: height, reach and mist all scale with it */
 /* lay one slice of a sheet on the sea: the water is sampled at the hull, mid and outer edge and blended between */
-const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[1,.9,.42,.28,.17,.08,0]; /* dense where it meets the water at the hull, clearing up the hull, over the crest and out to the edge */
+const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[1,1,.9,.66,.42,.2,0]; /* dense where it meets the water at the hull, clearing up the hull, over the crest and out to the edge */
 function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa){
   for(let r=0;r<BW_R;r++){const e=BW_SEC[r],dx=x+e[0]*hp,dz=zb+sd*(e[1]*hp*out+spread*r/(BW_R-1));bwX[r]=ox+dx*c-dz*sn;bwZ[r]=oz+dx*sn+dz*c;}
   const L=BW_R-1,w0=waveH(bwX[0],bwZ[0]),w3=waveH(bwX[3],bwZ[3]),w5=waveH(bwX[L],bwZ[L]);
@@ -1156,8 +1199,8 @@ function updateSmoke(dt){
     /* the moment she punches in: a patch of white water bursts out across the surface from both bow shoulders */
     if(!Q.foam){/* the moment she punches in, a fan of fine spray is driven forward and out ahead of the stem */
       for(let i=0,n=Math.round(30*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(0,2.5)*SL;v3a.set(xm,rnd(0,.5)*SL,sd*(hullHW(xm)*.6+.2)).applyMatrix4(own.matrixWorld);
-        const f=rnd(1.5,5)*Q.k*Math.sqrt(SL),o=rnd(.8,4)*(.6+.4*Q.k),u=rnd(2,5.5)*Q.peak*(.7+.3*Q.k);
-        drops(v3a.x,v3a.y,v3a.z,bvx+c0*f-s0*sd*o,u,bvz+s0*f+c0*sd*o,6,1.2,.03*Math.sqrt(SL),rnd(.9,1.5),v3a.y-1.5);}
+        const f=rnd(.8,2.8)*Q.k*Math.sqrt(SL),o=rnd(.5,2.4)*(.6+.4*Q.k),u=rnd(1.2,3.3)*Q.peak*(.7+.3*Q.k);
+        drops(v3a.x,v3a.y,v3a.z,bvx+c0*f-s0*sd*o,u,bvz+s0*f+c0*sd*o,6,.7,.024*Math.sqrt(SL),rnd(.9,1.5),v3a.y-1.5);}
       Q.foam=true;for(let i=0,n=Math.round(26*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(.5,7)*SL;v3a.set(xm,0,sd*(hullHW(xm)+.3)).applyMatrix4(own.matrixWorld);
       const o=rnd(1.5,4.5)*(.7+.3*Q.k);spawn(1,v3a.x,v3a.z,bvx*.6-s0*sd*o,bvz*.6+c0*sd*o,rnd(1,1.8)*Math.sqrt(SL),rnd(3.5,6),.5);}}
     /* a heavy plunge ships green water: it rolls back over the foredeck and pours off */
@@ -1168,12 +1211,12 @@ function updateSmoke(dt){
       const xm=STEM_X()-(.4+Math.pow(Math.random(),.8)*5)*SL,lift=.2+ph*2.2*SL*Q.peak*rnd(.5,1);
       v3a.set(xm,lift,sd*(hullHW(xm)+.6)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;q.x=v3a.x;q.z=v3a.z;q.hull=true;
       const sheet=Math.random()<.3,mist=sheet||Math.random()<.94,side=weather?1.25:.55; /* some of it is a curtain flung off the flare */
-      const out=(sheet?rnd(2.5,6)*(.6+.4*Q.k):rnd(.4,2))*side,up=(sheet?rnd(2.5,5.5)*Q.peak:rnd(1.2,4)+ph*3.2*Q.peak)*(.7+.3*Q.k)*side;
+      const out=(sheet?rnd(1.4,3.6)*(.6+.4*Q.k):rnd(.3,1.3))*side,up=(sheet?rnd(1.5,3.4)*Q.peak:rnd(.8,2.5)+ph*2*Q.peak)*(.7+.3*Q.k)*side;
       q.spray=true;q.bright=true;const kd=sheet?'sheet':Math.random()<.55?'drops':'mist';sprayKind(q,kd);q.dr=kd==='mist'?rnd(1.2,2):rnd(.3,.7);q.g=kd==='mist'?3:9.8;
-      q.sp.material.color.setHex(kd==='mist'?0xe7eef1:0xf4f8f9);q.life=q.max=sheet?rnd(.9,1.4):kd==='mist'?rnd(1.2,2):rnd(.6,1);q.s=(sheet?rnd(.55,.95):kd==='mist'?rnd(.4,.7):rnd(.32,.55))*(.75+.25*Math.min(1.4,Q.k))*Math.sqrt(SL);
-      const fq=rnd(.5,3)*Q.k*(1-ph*.5)*Math.sqrt(SL); /* driven forward as she dives, then streaming aft */
+      q.sp.material.color.setHex(kd==='mist'?0xe7eef1:0xf4f8f9);q.life=q.max=sheet?rnd(.9,1.4):kd==='mist'?rnd(1.2,2):rnd(.6,1);q.s=(sheet?rnd(.4,.7):kd==='mist'?rnd(.32,.55):rnd(.24,.42))*(.75+.25*Math.min(1.4,Q.k))*Math.sqrt(SL);
+      const fq=rnd(.3,1.8)*Q.k*(1-ph*.5)*Math.sqrt(SL); /* driven forward as she dives, then streaming aft */
       q.vx=bvx+c0*fq-s0*sd*out;q.vz=bvz+s0*fq+c0*sd*out;q.vy=up*(mist?.7:1);
-      drops(q.x,q.y,q.z,q.vx,up,q.vz,Math.round(22+22*Math.min(1.4,Q.k)),1.1*(.7+.3*Q.k),(.032+.02*Math.min(1.4,Q.k))*Math.sqrt(SL),rnd(.9,1.4),v3a.y-lift-.8);}
+      drops(q.x,q.y,q.z,q.vx,up,q.vz,Math.round(22+22*Math.min(1.4,Q.k)),.7*(.7+.3*Q.k),(.026+.014*Math.min(1.4,Q.k))*Math.sqrt(SL),rnd(.9,1.4),v3a.y-lift-.8);}
     if(Q.t>Q.dur)S.sprayQ=null;}
   /* a swell crest slapping the weather side bounces up the hull as a burst of spray, bigger in a bigger sea */
   if(state==='play'&&!hold&&shipId!=='tender'&&(S.slapK||0)>.12&&puffLive<170){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),sd=-sgn(S.slapSv||1);
@@ -1344,27 +1387,32 @@ function advanceFoam(){
   try{renderer.setRenderTarget(rtB);renderer.render(fScene,fCam);}finally{renderer.setRenderTarget(previousTarget);}
   const t=rtA;rtA=rtB;rtB=t;fPrev.copy(fC);U.tFoam.value=rtA.texture;U.uFoamC.value.set(fC.x,fC.y,FW);
 }
-/* Distant land: two ranges of hills ringing the horizon, a nearer one and a taller, paler one behind, built as real
-   slopes the sun lights and shades. Gullies run down them, there is dark scrub low down, rock up high and a pale rocky
-   shore at the water. Only a light haze is laid over them, so they read as solid land rather than flat grey cut-outs. */
-(()=>{const ranges=[[1150,170,150,0,.4,.38],[1500,260,220,1.9,.55,.0]]; /* radius, depth, height, phase, haze, gap */
-  ranges.forEach(([r0,D,hMax,ph,haze,gap],ri)=>{const N=360,R=14,pos=[],colr=[],idx=[];
-    const mask=a=>ssm(gap,gap+.22,.5+.5*Math.sin(a*2+.4+ph)); /* whole cycles round the ring, so there is no seam */
-    const crest=a=>Math.max(0,.55+.5*Math.sin(a*3+1+ph)+.3*Math.sin(a*7+2+ph*2)+.12*Math.sin(a*13+ph)+.035*Math.sin(a*31+.7))*hMax*mask(a);
-    for(let i=0;i<=N;i++){const a=i/N*TAU,h=crest(a),rr=r0+90*Math.sin(a*5+ph),vary=.9+.2*Math.sin(a*29+ph*3)*Math.sin(a*11);
-      for(let j=0;j<=R;j++){const t=j/R,gully=1+.16*Math.sin(a*70+ph+t*2.5)*t*(1-.5*t);
-        const y=-5+(h+5)*(1-Math.pow(1-t,1.8))*gully, /* rounded hilltops */r=rr+D*t,e=h>1?Math.max(0,y)/hMax:0;pos.push(Math.cos(a)*r,y,Math.sin(a)*r);
-        /* shore rock, dark scrub, drier scrub, bare rock towards the tops */
-        let c=e<.08?[.3,.29,.25]:e<.35?[.075,.095,.06]:e<.6?[.12,.125,.085]:[.2,.19,.16];
-        if(y<4&&h>1)c=[.32,.3,.26];colr.push(c[0]*vary,c[1]*vary,c[2]*vary);
-        if(i<N&&j<R){const k=i*(R+1)+j,q=k+R+1;idx.push(k,q,k+1,k+1,q,q+1);}}}
-    const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('color',new T3.Float32BufferAttribute(colr,3));g.setIndex(idx);g.computeVertexNormals();
-    {const n=g.attributes.normal,k=Math.floor(N/4)*(R+1)+Math.floor(R/2),p=g.attributes.position;if(n.getX(k)*p.getX(k)+n.getZ(k)*p.getZ(k)>0){for(let i=0;i<idx.length;i+=3){const t=idx[i+1];idx[i+1]=idx[i+2];idx[i+2]=t;}g.setIndex(idx);g.computeVertexNormals();}} /* slopes face the harbour */
-    const m=new T3.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});
-    m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <fog_fragment>',`#ifdef USE_FOG
-      float fogFactor=1.0-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth*${haze.toFixed(2)});gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);
-      #endif`);};m.customProgramCacheKey=()=>'land'+ri;sharedMaterials.add(m);
-    const mesh=new T3.Mesh(g,m);mesh.layers.set(1);scene3.add(mesh);});})(); /* too far off to reflect */
+/* Distant land: two ranges of hills ringing the harbour, a nearer one and a taller, paler one behind, built as real
+   ridges the sun lights and shades (see LAND for their shape). Gullies run down them, there is dark scrub low down, rock
+   up high and a pale rocky shore at the water. Only a light haze is laid over them, so they read as solid land rather
+   than flat grey cut-outs. Both open only at the exit to the south, and each falls away behind so it looks whole from sea. */
+LAND.forEach((L,ri)=>{const N=360,R=14,RR=2*R,pos=[],colr=[],idx=[],haze=ri?.55:.4;
+  for(let i=0;i<=N;i++){const a=i/N*TAU,h=L.crest(a),H=L.lift(h),rr=L.rr(a),vary=.9+.2*Math.sin(a*29+L.ph*3)*Math.sin(a*11);
+    for(let j=0;j<=RR;j++){const t=j/R,tf=t<=1?t:2-t,gully=1+.16*Math.sin(a*70+L.ph+tf*2.5)*tf*(1-.5*tf);
+      const prof=t<=1?1-Math.pow(1-t,1.8):1-Math.pow(t-1,1.8); /* up the face to a rounded top, then down the back */
+      const y=-5+H*prof*gully,r=rr+L.D*t,e=h>1?Math.max(0,y)/L.hMax:0;pos.push(Math.cos(a)*r,y,Math.sin(a)*r);
+      /* shore rock, dark scrub, drier scrub, bare rock towards the tops */
+      let c=e<.08?[.3,.29,.25]:e<.35?[.075,.095,.06]:e<.6?[.12,.125,.085]:[.2,.19,.16];
+      if(y<4&&h>1)c=[.32,.3,.26];colr.push(c[0]*vary,c[1]*vary,c[2]*vary);
+      if(i<N&&j<RR){const k=i*(RR+1)+j,q=k+RR+1;idx.push(k,q,k+1,k+1,q,q+1);}}}
+  const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('color',new T3.Float32BufferAttribute(colr,3));g.setIndex(idx);g.computeVertexNormals();
+  {const n=g.attributes.normal,k=Math.floor(N/4)*(RR+1)+Math.floor(R/2),p=g.attributes.position;if(n.getX(k)*p.getX(k)+n.getZ(k)*p.getZ(k)>0){for(let i=0;i<idx.length;i+=3){const t=idx[i+1];idx[i+1]=idx[i+2];idx[i+2]=t;}g.setIndex(idx);g.computeVertexNormals();}} /* the faces look in towards the harbour */
+  const m=new T3.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});
+  m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <fog_fragment>',`#ifdef USE_FOG
+    float fogFactor=1.0-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth*${haze.toFixed(2)});gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);
+    #endif`);};m.customProgramCacheKey=()=>'land'+ri;sharedMaterials.add(m);
+  const mesh=new T3.Mesh(g,m);mesh.layers.set(1);scene3.add(mesh);}); /* too far off to reflect */
+/* the reef: dark coral heads and boulders awash on it, so it reads from a distance as well as in the sea's colour */
+{let seed=5;const R=()=>(seed=(seed*16807)%2147483647)/2147483647,spots=[];
+  for(let k=0;k<4000&&spots.length<90;k++){const a=EXIT_A+(R()-.5)*1.4,r=760+R()*680,x=Math.cos(a)*r,y=Math.sin(a)*r;if(reefD(x,y)>5+R()*20)spots.push([x,y,R(),R()]);}
+  const rocks=new T3.InstancedMesh(new T3.SphereGeometry(1,6,4),new T3.MeshStandardMaterial({color:col('#3b3a33'),roughness:.95,flatShading:true}),spots.length),mm=new T3.Matrix4(),rq=new T3.Matrix4();
+  spots.forEach(([x,y,u,v],i)=>{const s=.7+2.6*u*u;mm.makeScale(s*(1+v*.6),s*(.35+.4*v),s*(1.3-v*.5));rq.makeRotationY(u*TAU);mm.premultiply(rq);mm.setPosition(x,-.35+.5*v,y);rocks.setMatrixAt(i,mm);});
+  rocks.instanceMatrix.needsUpdate=true;scene3.add(rocks);}
 // berth marker
 const slipG=new T3.Group(),slipFill=new T3.MeshBasicMaterial({color:0xffb547,transparent:true,opacity:.14,depthWrite:false,fog:false}),slipLine=new T3.LineBasicMaterial({color:0xffb547,fog:false});
 scene3.add(slipG);slipG.layers.set(1);
@@ -1806,18 +1854,18 @@ function updateHullImpacts(dt){
     p.imp+=(imp-p.imp)*(1-Math.exp(-dt/.08));p.eta=eta;p.hy=hy;p.wx=v3a.x;p.wz=v3a.z;p.ok=true;
     if(p.x>=13)S.impFwd=Math.max(S.impFwd,p.imp);
     if(p.imp<.06||state!=='play'||hold)continue;
-    const bow=p.x>=13,hit=Math.min(1.6,p.imp),boost=.65+.55*p.imp,big=Math.sqrt(SL)*1.25;let [nx,nz]=hpOut(p.x,p.sd),ox=nx*c0-nz*s0,oz=nx*s0+nz*c0;
+    const bow=p.x>=13,hit=Math.min(1.6,p.imp),boost=.6+.35*p.imp,big=Math.sqrt(SL)*1.25;let [nx,nz]=hpOut(p.x,p.sd),ox=nx*c0-nz*s0,oz=nx*s0+nz*c0;
     /* the size of each burst follows the blow: an everyday swell throws small, fine spray; a hard hit at the bow throws
        big sheets. The sides and stern throw less, and smaller. */
-    const grow=bow?.34+.3*hit:.28+.18*hit;
+    const grow=bow?.24+.2*hit:.24+.14*hit;
     /* as the bow drives down into a sea the water is thrown forward ahead of her as well as out */
-    const dive=bow?clamp(-hv/(1.2*k),0,1.5):0,fwd=bow?(.25+dive)*k:0;
+    const dive=bow?clamp(-hv/(1.2*k),0,1.5):0,fwd=bow?(.15+.6*dive)*k:0;
     /* spray thrown up and out from the hull; at the stem it peels off to both sides rather than ahead of her */
     for(let j=0,m=cnt2(p.imp*(bow?14:6)*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
       if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
       /* a mix of soft mist, torn sheets and droplet clusters; sheets only come off a real blow */
       const r2=Math.random(),r3=Math.random(),tg=rnd(-.7,.7),kind=Math.random(),mist=kind<.22,sheet=!mist&&kind<(bow?.22+.3*Math.min(1,hit):.3);
-      const out=(2+4*r2)*boost*big*(sheet?.85:1),up=(2.6+4.4*r3)*boost*big*(mist?.7:1)*(bow?1:.75);
+      const out=(1.1+2.4*r2)*boost*big*(sheet?.85:1),up=(1.5+2.7*r3)*boost*big*(mist?.7:1)*(bow?1:.75);
       q.spray=true;q.bright=true;sprayKind(q,mist?'mist':sheet?'sheet':'drops');q.dr=mist?rnd(1,1.6):sheet?rnd(.25,.5):rnd(.35,.7);q.g=mist?4:9.8;
       q.sp.material.color.setHex(0xf1f6f7);q.life=q.max=mist?rnd(.9,1.6):sheet?rnd(.75,1.15):rnd(.6,1);q.s=(mist?rnd(.8,1.4):sheet?rnd(.55,.95):rnd(.45,.8))*big*grow;
       const clr=.5+q.s*.6;q.x=v3a.x+ox*clr;q.z=v3a.z+oz*clr;q.hull=true; /* starts just clear of the plating */
@@ -1825,8 +1873,8 @@ function updateHullImpacts(dt){
     /* and a dense spray of fine droplets thrown up and out with it */
     for(let j=0,m=cnt2(p.imp*(bow?380:45)*dt);j<m;j++){
       if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
-      const out=(1.5+4.5*Math.random())*boost*big,up=(2+5*Math.random())*boost*big*(bow?1:.7),tg=rnd(-.9,.9),n=bow?10:4,fk=fwd*rnd(1,3.5);
-      drops(v3a.x+ox*.6,Math.max(hy,eta)+.2,v3a.z+oz*.6,S.u*c0+c0*fk+ox*out-oz*tg*1.6+sw[0]*ws,up,S.u*s0+s0*fk+oz*out+ox*tg*1.6+sw[1]*ws,n,.8*boost,(bow?.028+.014*hit:.028)*k,rnd(.8,1.3),eta-.8);}
+      const out=(.9+2.6*Math.random())*boost*big,up=(1.2+3*Math.random())*boost*big*(bow?1:.7),tg=rnd(-.9,.9),n=bow?10:4,fk=fwd*rnd(1,3.5);
+      drops(v3a.x+ox*.6,Math.max(hy,eta)+.2,v3a.z+oz*.6,S.u*c0+c0*fk+ox*out-oz*tg*1.6+sw[0]*ws,up,S.u*s0+s0*fk+oz*out+ox*tg*1.6+sw[1]*ws,n,.5*boost,(bow?.024+.01*hit:.024)*k,rnd(.8,1.3),eta-.8);}
     /* white water fanning out across the surface from where she struck */
     for(let j=0,m=cnt2(p.imp*(bow?40:16)*dt);j<m;j++){const o=rnd(2.5,6)*boost*big;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.3,1.5),v3a.z+oz*rnd(.3,1.5),S.u*c0*.5+ox*o+rnd(-.8,.8),S.u*s0*.5+oz*o+rnd(-.8,.8),rnd(1.1,2)*big,rnd(3,5),.65);}
   }
@@ -1846,7 +1894,7 @@ function updateBowWave(dt){
   {const tgt=Math.min(1.8,Math.max(dive*2.4/Math.sqrt(SL),(S.impFwd||0)*.9)),p0=S.bowPush||0;S.bowPush=p0+(tgt-p0)*(1-Math.exp(-dt*(tgt>p0?7:1.8)));} /* rises smoothly, eases off slower */
   bwAcc+=dt;while(bwAcc>=1/BW_HZ){bwAcc-=1/BW_HZ;bwHi=(bwHi+1)%bwHist.length;bwHist[bwHi]=S.bowPush;}
   const pushAt=d=>{const n=Math.min(bwHist.length-1,Math.round(d/Math.max(spd,.6)*BW_HZ));return bwHist[(bwHi-n+bwHist.length)%bwHist.length];};
-  bowWaveMat.opacity=Math.min(1,.82*(.8+.2*BOW_WASH))*k;bowWave.forEach(m=>{m.visible=k>.01;});quarterWave.forEach(m=>{m.visible=k>.01&&!!EX.quarter;});if(k<=.01)return;
+  bowWaveMat.opacity=k;bowWave.forEach(m=>{m.visible=k>.01;});quarterWave.forEach(m=>{m.visible=k>.01&&!!EX.quarter;});if(k<=.01)return;
   const texLen=7*sc;bowWaveTex.offset.x-=spd*dt/texLen;
   {const tgt=Math.min(1.8,.024*spd*spd)*sc*BOW_WASH,h1=S.bowH||0;S.bowH=h1+(tgt-h1)*(1-Math.exp(-dt*2.5));}
   const h0=S.bowH,Lw=LEN*(.12+.22*clamp(spd/8,0,1));
@@ -1862,7 +1910,7 @@ function updateBowWave(dt){
        speed and with every surge as she drives into a crest, so the spray keeps time with the bow */
     if(spd>2.2&&state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),P0=S.bowPush||0;
       for(let j=0,m=cnt2(Math.pow(spd-2.2,1.3)*(6+14*P0)*sc*dt);j<m;j++){const xm=STEM_X()-rnd(.1,1.6)*SL;v3a.set(xm,0,sd*(HULL_WL(xm/SL)*SB+.08)).applyMatrix4(own.matrixWorld);
-        const wy=waveH(v3a.x,v3a.z),out=rnd(.6,2)*(1+P0),up=rnd(.8,2.4)*(.5+.5*Math.min(1.5,spd/6))*(1+.8*P0),f=rnd(0,1.2)*P0*sc;
+        const wy=waveH(v3a.x,v3a.z),out=rnd(.6,2)*(1+P0),up=rnd(.6,1.7)*(.5+.5*Math.min(1.5,spd/6))*(1+.7*P0),f=rnd(0,1.2)*P0*sc;
         drops(v3a.x,wy+rnd(.05,.3),v3a.z,S.u*c0+c0*f-s0*sd*out,up,S.u*s0+s0*f+c0*sd*out,4,.45,.026*sc,rnd(.5,.9),wy-.6);}}
     /* a little mist and a few droplets come off the crest, more in a breeze or where a surge is running aft */
     if(spd>3&&Math.random()<dt*(spd-3)*(.8+S.bowPush*3)*sc*BOW_WASH){const i=2+Math.floor(Math.random()*(BW_N-6)),o=(i*BW_R+3)*3,P=pushAt(.5*SL+i/(BW_N-1)*Lw); /* distance aft of the stem */
