@@ -29,7 +29,7 @@ vec3 sky(vec3 d,float fine){
    boil at the props and thruster */
 export const HULL_GLSL=`
 #define SQ(x) ((x)*(x))
-uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp,uFx;uniform float uQuarter;
+uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp;uniform float uQuarter;
 float hullH(vec2 p){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
   if(dot(d,d)>L*L*36.)return 0.;
@@ -48,7 +48,7 @@ float hullH(vec2 p){
   h+=.34*abs(uProp.x)*sc*(1.-.8*smoothstep(.5,3.,abs(U)))*exp(-SQ((lx-pc)/(5.5*sc))-SQ(ly/(B*.95)))*(1.+.12*sin(uT*3.1+lx*1.3)*cos(uT*2.3+ly*1.7));
   h-=min(.22,.012*U*U)*sc*exp(-SQ((lx+fw*(L+3.*sc))/(6.5*sc))-SQ(ly/(B*.95)));
   /* where the flows off each side meet again behind the transom they pile up into a tumbling hump (the rooster tail) */
-  if(U>1.){float rt=(5.+1.3*U)*sc,rx=lx+L+rt;h+=min(.32,.011*U*U)*(1.+.4*uFx.x)*sc*exp(-SQ(rx/(3.2*sc+.25*rt))-SQ(ly/(B*.55)));}
+  if(U>1.){float rt=(5.+1.3*U)*sc,rx=lx+L+rt;h+=min(.32,.011*U*U)*1.4*sc*exp(-SQ(rx/(3.2*sc+.25*rt))-SQ(ly/(B*.55)));}
   /* a burst of thrust lifts a mound of water over the props, or beside the bow off the thruster */
   h+=.16*uBurst.x*sc*exp(-SQ((lx-pc)/(4.5*sc))-SQ(ly/(B*.8)));
   if(uQuarter>0.&&U>.5)h+=uQuarter*min(.32,.014*U*U)*sc*exp(-SQ((lx+L*.82)/(5.5*sc))-SQ((abs(ly)-B-1.1*sc)/(1.8*sc))); /* a small rise off each quarter, flattening behind the transom */
@@ -70,6 +70,8 @@ export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16]
   }`;
 export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32],uLand[16];uniform float uLandN;uniform vec3 uWakeB,uIsle,uReefC;uniform vec2 uReefCh[7];uniform vec4 uReefP[8],uReefZ;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
   vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
+  /* every white on the water (wake, wash, whitecaps, surf) is the same foam, lit the same way, so they read as one sea */
+  vec3 foamC(vec3 n){return vec3(.78,.85,.87)*(1.-.66*uNight)*(.78+.22*max(dot(n,uSun),0.));}
   /* how far onto the reef a point is, in metres (the same sum as reefD() in game.js): positive on the reef */
   float reefD(vec2 p){float r=length(p),a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265;
     float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),rin=uReefZ.y+40.*sin(a*23.)+25.*sin(a*57.+1.),dc=1e5;
@@ -122,7 +124,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     float hollow=run*smoothstep(-.5,1.5,aft)*(1.-smoothstep(2.+.8*sU*sSc,5.+1.6*sU*sSc,aft))*(1.-smoothstep(sB*.55,sB*.95,abs(sly)));
     g*=1.-.65*hollow;
     /* churned water inside the wake is lumpy: short steep bumps that catch the light, slowly working */
-    {vec2 fuE=(vQ-uFoamC.xy)/uFoamC.z+.5;float wdn=(fuE.x>0.&&fuE.x<1.&&fuE.y>0.&&fuE.y<1.)?texture2D(tFoam,fuE).r:0.;
+    {vec2 fuE=(vQ-uFoamC.xy)/uFoamC.z+.5;float wdn=(fuE.x>0.&&fuE.x<1.&&fuE.y>0.&&fuE.y<1.)?dot(texture2D(tFoam,fuE).rg,vec2(1.,.9)):0.; /* foam and churned water both move the surface */
      if(wdn>.01){float wk=min(wdn*2.4,1.)*(1.-.7*hollow),e=.3;vec2 lq=rot(vQ,.8)*.5+vec2(uT*.05,-uT*.04),lr=rot(vQ,2.2)*1.3-vec2(uT*.08,uT*.06);
        float l0=noise(lq),r0=noise(lr);
        g+=wk*.6*(.7*vec2(noise(lq+vec2(e,0.))-l0,noise(lq+vec2(0.,e))-l0)+.42*vec2(noise(lr+vec2(e,0.))-r0,noise(lr+vec2(0.,e))-r0))/e;}}
@@ -158,26 +160,26 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         float sw=.5+.5*sin(uW[0].z*dot(uW[0].xy,p)-uPh[0]),so=.5+.5*sin(uW[6].z*dot(uW[6].xy,p)-uPh[6]),ex=smoothstep(1050.,1350.,length(p));
         vec2 fl=vec2(uT*.35,-uT*.27);float lace=smoothstep(.32,.78,noise(p*.33+fl)*.6+noise(p*1.4-fl*1.7)*.4); /* broken white water, not haze */
         float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex);
-        c=mix(c,vec3(.9,.94,.95)*(1.-.6*uNight),clamp(surf*1.25,0.,1.)*.88);}}
+        c=mix(c,foamC(n)*1.05,clamp(surf*1.25,0.,1.)*.88);}}
     /* the water the yacht works: everything here is read at the water's own point, so it rides the waves */
     if(dot(sd,sd)<SQ(sL*5.)){float lit2=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.)),tr=max(aft,0.);vec2 L2=vQ;
       /* a thin white line hugs the waterline aft and peels off each stern corner, opening slowly astern */
-      float hug=exp(-max(hd0,0.)/(.35+.25*uFx.x))*step(-.1,hd0)*run*smoothstep(0.,.5,-slx/sL)*step(-sL,slx);
+      float hug=exp(-max(hd0,0.)/.6)*step(-.1,hd0)*run*smoothstep(0.,.5,-slx/sL)*step(-sL,slx);
       /* only the first few metres are tied to the hull; further astern the lines she left on the water take over */
       float trail=run*step(0.,aft)*exp(-abs(abs(sly)-(sB*.97+tr*(.1+.02*sU)))/(.5+.05*tr))*exp(-tr/(sL*.3));
-      c=mix(c,vec3(.8,.86,.88)*lit2,clamp(hug+trail,0.,1.)*(.45+.55*smoothstep(.35,.7,noise(rot(L2,.4)*2.6)))*.45);
+      c=mix(c,foamC(n),clamp(hug+trail,0.,1.)*(.45+.55*smoothstep(.35,.7,noise(rot(L2,.4)*2.6)))*.45);
       c=mix(c,c*.82,hollow*.6); /* the glassy hollow reads a shade darker */
       /* where the flows meet behind her, tumbling white water */
       float rtD=(5.+1.3*sU)*sSc,rq=(aft-rtD)/(2.5*sSc+.2*rtD);
-      float rooster=run*exp(-rq*rq)*exp(-SQ(sly/(sB*(.6+.15*max(rq,0.)))))*smoothstep(.35,.75,noise(rot(L2,.9)*1.6)*.6+noise(rot(L2,2.3)*4.4)*.4+.15*uFx.x);
-      c=mix(c,vec3(.84,.89,.9)*lit2,clamp(rooster*(.8+.3*uFx.x),0.,1.)*.6);
+      float rooster=run*exp(-rq*rq)*exp(-SQ(sly/(sB*(.6+.15*max(rq,0.)))))*smoothstep(.35,.75,noise(rot(L2,.9)*1.6)*.6+noise(rot(L2,2.3)*4.4)*.4+.15);
+      c=mix(c,foamC(n),clamp(rooster*1.1,0.,1.)*.6);
       /* the propellers' wash: a band of pale turquoise bubbly water astern, marbled with white */
       /* the screws' jet just behind the transom, tied to the hull; the turquoise wake beyond it comes from the foam she
          actually left on the water, so it follows her track through a turn and fades where she has been */
       float band=(abs(uProp.x)*.5+run*.25)*step(0.,aft)*exp(-SQ(sly/(sB*(.75+.4*tr/sL))))*exp(-tr/(sL*.45));
       c=mix(c,vec3(.09,.3,.31)*lit2,clamp(band,0.,1.)*.25);
       float marble=pow(1.-abs(2.*noise(rot(L2,.5)*.95)-1.),6.)*.7+pow(1.-abs(2.*noise(rot(L2,1.7)*2.6+3.)-1.),8.)*.5;
-      c=mix(c,vec3(.78,.85,.87)*lit2,clamp(band*marble*run*(.5+.3*uFx.x),0.,1.)*.4);
+      c=mix(c,foamC(n),clamp(band*marble*run*.8,0.,1.)*.4);
       /* a kick of the engines: bubbly water wells up over the props and a ring of foam spreads from it */
       /* the wash carries the burst aft (or forward going astern) as it spreads, so it is an uneven, drifting patch, not a circle */
       float age=min(uBurst.z,3.5),pdir=uProp.x>=0.?-1.:1.,pc2=(uProp.x>=0.?-sL-4.*sSc:-sL+7.*sSc)+pdir*age*2.6*sSc;
@@ -185,7 +187,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
       float well=(abs(uProp.x)*.45*(1.-smoothstep(.5,3.,abs(sU)))+uBurst.x)*exp(-SQ(er/((4.5+1.8*age)*sSc)));
       c=mix(c,vec3(.12,.36,.36)*lit2,clamp(well,0.,1.)*.3);
       float R=(2.4+2.9*age)*sSc*(.75+.5*noise(bq/max(er,.01)*2.3+L2*.03)),ring=uBurst.x*(1.-age/4.)*exp(-SQ((er-R)/(.9*sSc+.2*age)))*smoothstep(.4,.7,fray);
-      c=mix(c,vec3(.82,.88,.9)*lit2,clamp(ring*(.5+.3*uFx.y),0.,1.)*.55);
+      c=mix(c,foamC(n),clamp(ring*.8,0.,1.)*.55);
     }
     c*=1.-.15*uCloud*(1.-uNight)*smoothstep(.5,.78,noise(p*.0032+vec2(uT*.005,uT*.0032))); /* slow cloud shadows drifting across the sea */
     c=mix(c,c*vec3(.3,.36,.5),uNight);
@@ -214,25 +216,22 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         float wph=.5+.5*cos(max(aft,0.)*9.81/max(sU*sU,1.5)),onW=run*smoothstep(0.,6.,aft)*exp(-max(aft,0.)/(sL*1.5));
         float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.85*hollow)*mix(1.,.4+.8*wph,onW),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
         c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
-        /* churned water: deep blue in open water; in the shallows by the quays and the island the thrust stirs up the
-           bottom, so it clouds a sandy, silty green-brown */
-        float shal=0.;{float dm=1e4;for(int i=0;i<16;i++){if(float(i)>=uLandN)break;vec4 r=uLand[i];vec2 h=(r.zw-r.xy)*.5,ce=(r.xy+r.zw)*.5;dm=min(dm,length(max(abs(p-ce)-h,0.)));}
-          if(uIsle.z>0.)dm=min(dm,max(length(p-uIsle.xy)-uIsle.z,0.));shal=1.-smoothstep(20.,110.,dm);}
-        vec3 silt=vec3(.3,.31,.2)*(.75+.5*noise(rot(vQ,.9)*.3)),chc=mix(vec3(.07,.21,.23),silt,shal)*(1.-.7*uNight);
-        c=mix(c,chc,clamp(churn*(.45+.35*shal)+shal*smoothstep(.1,.8,dens)*.25,0.,.7)*(1.-foam*.6)); /* stirred-up bottom clouds the bubbly water too */
-        c=mix(c,vec3(.72,.8,.82)*lit*(.9+.1*noise(vQ*.5)),foam*.92);
+        /* churned water: darker, deeper blue-green where the thrust has stirred it, never sand */
+        vec3 chc=vec3(.07,.21,.23)*(1.-.7*uNight);
+        c=mix(c,chc,clamp(churn*.5,0.,.7)*(1.-foam*.6));
+        c=mix(c,foamC(n)*(.93+.07*noise(vQ*.5)),foam*.92);
       }}
     // Crests collect a little wind-driven froth where the analytic surface
     // compresses. Keep it sparse and fade subpixel detail before the horizon.
     float crest=smoothstep(.13,.34,1.-baseNormal.y)*smoothstep(.7,1.6,uDet)*smoothstep(.1,.5,hh)*(1.-smoothstep(.3,1.,foot));
-    if(crest>.002){float flecks=smoothstep(.48,.78,noise(p*1.25+vec2(uT*.2,-uT*.1)));c=mix(c,vec3(.7,.78,.8)*(1.-.68*uNight),crest*flecks*.5);}
+    if(crest>.002){float flecks=smoothstep(.48,.78,noise(p*1.25+vec2(uT*.2,-uT*.1)));c=mix(c,foamC(n),crest*flecks*.5);}
     /* whitecaps: where the waves fold over (the surface squeezes together) the crest breaks white, more in a stronger wind;
        the foam is streaked along the wind and tears into patches */
     {float J=tx.x*tz.z-tx.z*tz.x,fold=smoothstep(1.-.17*uChop,1.-.4*uChop,J)*smoothstep(1.,1.55,uDet)*(1.-smoothstep(.6,2.4,foot));
      if(fold>.002){vec2 wd=uWind,wp=vec2(dot(p,wd),dot(p,vec2(-wd.y,wd.x)));
        float streak=noise(vec2(wp.x*.18,wp.y*.9)+vec2(-uT*.25,0.))*.6+noise(p*.9+uT*.1)*.4,tear=smoothstep(.42,.74,streak+fold*.28);
-       c=mix(c,vec3(.78,.84,.86)*(1.-.66*uNight)*(.8+.2*max(dot(n,Ls),0.)),clamp(fold*tear*1.15,0.,.92));}}
-    if(kingFoam>0.)c=mix(c,vec3(.8,.86,.88)*(1.-.6*uNight),kingFoam*.7); // the crest breaking along its face
+       c=mix(c,foamC(n),clamp(fold*tear*1.15,0.,.92));}}
+    if(kingFoam>0.)c=mix(c,foamC(n),kingFoam*.7); // the crest breaking along its face
     c=mix(c,uFog,1.-exp(-dist*dist*uFogK*uFogK));
     gl_FragColor=vec4(c,1.);
     #include <tonemapping_fragment>
