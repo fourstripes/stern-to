@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-build';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-build';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261202-curl';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261202-curl';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -998,7 +998,7 @@ const crew=[makeFigure('#f6f8f9'),makeFigure('#f6f8f9'),makeFigure('#f6f8f9')];c
 /* Bow wave: two curling white sheets ("the moustache") peeling off each side of the stem, as in photos of yachts and
    patrol boats at speed. Each is a 14 x 4 ribbon in the hull's own frame, rebuilt every frame from speed, sway, yaw and
    the bow's pitch; the foam texture streams aft. Cheap: about a hundred vertices per side, no extra lights or passes. */
-const BW_N=22,BW_R=7,bowWaveTex=new T3.CanvasTexture((()=>{const w=256,h=128,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+const BW_N=34,BW_R=12,bowWaveTex=new T3.CanvasTexture((()=>{const w=256,h=128,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
   g.fillStyle='rgba(255,255,255,.92)';g.fillRect(0,0,w,h); /* smooth aerated white water, soft clots and faint streaks on top */
   for(let i=0;i<220;i++){const x=Math.random()*w,y=Math.random()*h,r=6+Math.random()*16,a=.18+Math.random()*.32;const rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,`rgba(255,255,255,${a})`);rg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=rg;g.fillRect(x-r,y-r,r*2,r*2);}
   g.strokeStyle='rgba(255,255,255,.22)';for(let i=0;i<30;i++){const y=Math.random()*h;g.lineWidth=.6+Math.random()*1.4;g.beginPath();g.moveTo(Math.random()*w*.3,y);g.lineTo(w*.3+Math.random()*w*.7,y+(Math.random()-.5)*6);g.stroke();}
@@ -1059,17 +1059,20 @@ function updateTrail(dt){
 }
 /* one cross-section for every sheet: water piled up against the hull, a soft crest just off it, then sloping away
    outward until it melts into the sea (fractions of the local height: aft offset, outward, up) */
-const BW_SEC=[[0,0,-.06],[0,.02,.5],[.02,.1,.95],[0,.3,.8],[-.06,.52,.45],[-.12,.76,.15],[-.2,1,-.08]]; /* from the waterline against the hull, up to the crest and out to the sea */
+/* a breaking-wave cross-section, smooth all the way: from the waterline against the hull the face climbs the plating,
+   rounds over a full crest, curls a little lip outward and then the back runs down in a long easy slope to the sea
+   (fractions of the local height: aft offset, outward, up) */
+const BW_SEC=[[0,0,-.06],[0,.012,.34],[.008,.035,.64],[.014,.075,.86],[.016,.13,.98],[.01,.2,1.02],[0,.27,.97],[-.02,.35,.84],[-.05,.46,.62],[-.09,.6,.38],[-.14,.79,.15],[-.2,1,-.08]];
 /* what the bow pushed up, recorded over the last few seconds; each point down the sheet shows the push from the moment
    that water passed the stem, so a surge rides aft at the speed of the water and spreads out as it goes */
 const BW_HZ=30,bwHist=new Float32Array(150);let bwHi=0,bwAcc=0;
 const BOW_WASH=1.8; /* strength of the white water climbing the bow: height, reach and mist all scale with it */
 /* lay one slice of a sheet on the sea: the water is sampled at the hull, mid and outer edge and blended between */
-const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[1,1,.9,.66,.42,.2,0]; /* dense where it meets the water at the hull, clearing up the hull, over the crest and out to the edge */
+const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[1,1,1,.97,.9,.8,.68,.54,.38,.22,.09,0]; /* dense where it meets the water at the hull, clearing up the hull, over the crest and out to the edge */
 function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa){
   for(let r=0;r<BW_R;r++){const e=BW_SEC[r],dx=x+e[0]*hp,dz=zb+sd*(e[1]*hp*out+spread*r/(BW_R-1));bwX[r]=ox+dx*c-dz*sn;bwZ[r]=oz+dx*sn+dz*c;}
-  const L=BW_R-1,w0=waveH(bwX[0],bwZ[0]),w3=waveH(bwX[3],bwZ[3]),w5=waveH(bwX[L],bwZ[L]);
-  for(let r=0;r<BW_R;r++){const o=(i*BW_R+r)*3,w=r<=3?w0+(w3-w0)*r/3:w3+(w5-w3)*(r-3)/(L-3);arr[o]=bwX[r];arr[o+1]=w+BW_SEC[r][2]*hp;arr[o+2]=bwZ[r];ua[(i*BW_R+r)*2]=u;if(ca)ca[(i*BW_R+r)*4+3]=BW_A[r]*fa;}} /* the quarters carry a smaller sheet that flattens out astern */
+  const L=BW_R-1,M=6,w0=waveH(bwX[0],bwZ[0]),w3=waveH(bwX[M],bwZ[M]),w5=waveH(bwX[L],bwZ[L]);
+  for(let r=0;r<BW_R;r++){const o=(i*BW_R+r)*3,w=r<=M?w0+(w3-w0)*r/M:w3+(w5-w3)*(r-M)/(L-M);arr[o]=bwX[r];arr[o+1]=w+BW_SEC[r][2]*hp;arr[o+2]=bwZ[r];ua[(i*BW_R+r)*2]=u;if(ca)ca[(i*BW_R+r)*4+3]=BW_A[r]*fa;}} /* the quarters carry a smaller sheet that flattens out astern */
 const lampP=new T3.Mesh(new T3.SphereGeometry(.28,8,6),new T3.MeshBasicMaterial({color:0xff4030}));
 const lampS=new T3.Mesh(new T3.SphereGeometry(.28,8,6),new T3.MeshBasicMaterial({color:0x30ff80}));own.add(lampP,lampS);
 const lampM=new T3.Mesh(new T3.SphereGeometry(.22,8,6),new T3.MeshBasicMaterial({color:0xfff6e0})),lampA=lampM.clone();own.add(lampM,lampA);
@@ -1934,16 +1937,17 @@ function updateBowWave(dt){
   const c=Math.cos(RP),sn=Math.sin(RP),ox=own.position.x,oz=own.position.z;
   for(const m of bowWave){const sd=m.userData.sd,pa=m.geometry.attributes.position,arr=pa.array,ua=m.geometry.attributes.uv.array;
     /* the side moving into the water, and the outside of a turn, push up a bigger wave */
-    const side=clamp(1+sd*(S.v*.7+S.r*LEN*.25)/Math.max(spd,1),.45,1.6),h=h0*side;
-    for(let i=0;i<BW_N;i++){const t=i/(BW_N-1),x=STEM_X()-.5*SL-t*Lw,f=1.45*(1-Math.exp(-t/.07))*Math.pow(1-t,1.4),P=pushAt(STEM_X()-x); /* climbs fast at the stem, eases away to nothing aft */
-      const rip=1+.07*Math.sin((t*Lw+trOdo)*.9)+.035*Math.sin(T*7.3+i*2.3); /* the crest ripples, its bumps riding aft with the water */
-      const hp=Math.min(2.1*sc,h*(f+.5*P*Math.sqrt(f))*rip),po=1+1.2*P,zb=sd*(HULL_WL(x/SL)*SB+.06),spread=t*Lw*(.16+.1*P); /* a surge rises and throws water out, but never up to the deck */
+    /* each side breathes on its own slow rhythm, so the two sheets are never quite equal */
+    const breathe=1+.09*Math.sin(T*.41+sd*2.1)+.05*Math.sin(T*1.07+sd*4.7),side=clamp(1+sd*(S.v*.7+S.r*LEN*.25)/Math.max(spd,1),.45,1.6),h=h0*side*breathe;
+    for(let i=0;i<BW_N;i++){const t=i/(BW_N-1),x=STEM_X()-.5*SL-t*Lw,f=1.45*(1-Math.exp(-t/.1))*Math.pow(1-t,1.4),P=pushAt(STEM_X()-x); /* climbs fast at the stem, eases away to nothing aft */
+      const wd=t*Lw+trOdo+sd*13.7,rip=1+.08*Math.sin(wd*.43)+.055*Math.sin(wd*1.13+1.3)+.03*Math.sin(wd*2.71+4.2); /* soft swells in the crest, riding aft with the water, different on each side */
+      const hp=Math.min(2.1*sc,h*(f+.5*P*Math.sqrt(f))*rip),po=(1+1.2*P)*(1+.06*Math.sin(wd*.71+2.2)),zb=sd*(HULL_WL(x/SL)*SB+.06),spread=t*Lw*(.16+.1*P); /* a surge rises and throws water out, but never up to the deck */
       bwSlice(arr,ua,i,x,zb,sd,hp,po,spread,t*Lw/texLen,c,sn,ox,oz,m.geometry.attributes.color.array,Math.min(1,t/.06)*(1-ssm(.55,1,t))/(1+.35*P));}
     pa.needsUpdate=true;m.geometry.attributes.uv.needsUpdate=true;m.geometry.attributes.color.needsUpdate=true; /* fades in at the stem, out aft, and thins as a surge spreads it */
     /* micro spray: tiny droplets torn continuously off the top of the wash all along it, streaming aft and out with the
        water, thickest near the stem and with every surge, so the white water looks alive rather than painted on */
     if(spd>1.6&&state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),P0=S.bowPush||0,ox=-s0*sd,oz=c0*sd;
-      for(let j=0,m=cnt2(Math.pow(spd-1.6,1.35)*(30+40*P0)*sc*BOW_WASH*dt);j<m;j++){const i=1+Math.floor(Math.pow(Math.random(),1.5)*(BW_N-6)),r=Math.random()<.7?2:3,o=(i*BW_R+r)*3;
+      for(let j=0,m=cnt2(Math.pow(spd-1.6,1.35)*(30+40*P0)*sc*BOW_WASH*dt);j<m;j++){const i=1+Math.floor(Math.pow(Math.random(),1.5)*(BW_N-6)),r=Math.random()<.7?5:6,o=(i*BW_R+r)*3;
         const out=rnd(.3,1.3)*(1+.5*P0),up=rnd(.25,1.1)*(.6+.4*Math.min(1.6,spd/6))*(1+.6*P0),fw=S.u*rnd(.15,.5);
         drops(arr[o],arr[o+1]+.08,arr[o+2],c0*fw+ox*out,up,s0*fw+oz*out,4,.3,.021*sc,rnd(.35,.75),arr[o+1]-.7);}}
     /* the stem cutting the water: a fine fan of droplets peels off each side right where she meets the sea, growing with
@@ -1953,7 +1957,7 @@ function updateBowWave(dt){
         const wy=waveH(v3a.x,v3a.z),out=rnd(.6,2)*(1+P0),up=rnd(.6,1.7)*(.5+.5*Math.min(1.5,spd/6))*(1+.7*P0),f=rnd(0,1.2)*P0*sc;
         drops(v3a.x,wy+rnd(.05,.3),v3a.z,S.u*c0+c0*f-s0*sd*out,up,S.u*s0+s0*f+c0*sd*out,4,.45,.026*sc,rnd(.5,.9),wy-.6);}}
     /* a little mist and a few droplets come off the crest, more in a breeze or where a surge is running aft */
-    if(spd>3&&Math.random()<dt*(spd-3)*(.8+S.bowPush*3)*sc*BOW_WASH){const i=2+Math.floor(Math.random()*(BW_N-6)),o=(i*BW_R+3)*3,P=pushAt(.5*SL+i/(BW_N-1)*Lw); /* distance aft of the stem */
+    if(spd>3&&Math.random()<dt*(spd-3)*(.8+S.bowPush*3)*sc*BOW_WASH){const i=2+Math.floor(Math.random()*(BW_N-6)),o=(i*BW_R+5)*3,P=pushAt(.5*SL+i/(BW_N-1)*Lw); /* distance aft of the stem */
       const q=puff(arr[o],arr[o+1],arr[o+2],false);
       if(q){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),out=rnd(.6,1.6)*(1+P*.6);
         q.spray=true;sprayKind(q,Math.random()<.6?'mist':'drops');q.dr=rnd(1.3,2.1);q.g=q.kind==='mist'?2.2:6;q.sp.material.color.setHex(0xf1f6f7);
