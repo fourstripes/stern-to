@@ -652,3 +652,7 @@ html #app.mooring-split .dock{max-width:470px}
 #app #gLines #chIn,#app #gLines #chOut{display:none}
 #app #gLines #chainRow,#app.mooring-wide #gLines #chainRow{grid-template-columns:minmax(0,1fr)}
 #app #gLines #anchorChain{grid-column:1;font-size:14px;padding:2px 0}
+
+/* menu: the three harbours on one row, Mission and Explore beneath */
+#menu .berths{grid-template-columns:repeat(6,minmax(0,1fr))}#menu .berths .bc{grid-column:span 2}#menu .berths .bc.mission,#menu .berths .bc.explore,#menu .berths .bc.reefrun{grid-column:span 2}
+#menu .berths .bc em{grid-row:auto}

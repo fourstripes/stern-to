@@ -65,7 +65,7 @@ function game() {
     function applyNight(n){U.uNight.value=n;}
     ${between('function reset()', '/* ---------- results ---------- */')}
     ${between('function passage()', '/* toasts:')}
-    ${between('function pick(i)', '// mission: start')}
+    ${between('function pick(i,', '// mission: start')}
     pick(0);
   `, context);
   return {

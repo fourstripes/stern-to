@@ -46,3 +46,18 @@ test('touching the reef holes the yacht, the shore wrecks her, and the way out i
   assert.ok(out.y > 1400, 'she sails out to sea');
   assert.deepEqual(h.errors.map(String), []);
 });
+
+test('the reef run: the tide runs along the pass, and reaching open sea through it finishes the run', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.run("document.querySelector('#berths .bc.reefrun').click();");
+  h.click('go');
+  const r = h.read(`(()=>{const a=[0,0],b=[0,0];tideV=.6;tideAt(24,1000,a);tideAt(0,300,b);const inPass=Math.hypot(a[0],a[1]),inHarbour=Math.hypot(b[0],b[1]);
+    const startY=S.y;S.x=0;S.y=1440;S.psi=Math.PI/2;S.u=4;S.v=S.r=0;S.lever=[.6,.6];S.gear=[1,1];
+    for(let i=0;i<60*20&&!S.done;i++){T+=1/60;step(1/60);}
+    return {reefRun,stops,inPass,inHarbour,startY,done:S.done,banner,title:$('rTitle').textContent};})()`);
+  assert.equal(r.reefRun, true); assert.equal(r.stops, null);
+  assert.ok(r.inPass > .3, 'a real current in the pass'); assert.equal(r.inHarbour, 0, 'none in the harbour');
+  assert.ok(r.startY > 500 && r.startY < 700, 'starts inside the mouth');
+  assert.equal(r.done, true); assert.equal(r.banner, 'reef');
+  assert.deepEqual(h.errors.map(String), []);
+});

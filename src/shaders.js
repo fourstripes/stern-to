@@ -205,15 +205,15 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         /* Never the same twice: all the detail is made here in world space, warped and drifting slowly, and streaked
            along the yacht's track, so the wake has no tile to repeat. Dense foam breaks into white clumps and streaks
            over pale turquoise bubbly water; where it thins it opens into lace and loose bubbles. */
-        vec2 L=vQ,wq=L+vec2(noise(L*.045),noise(L*.045+7.3))*9.; /* the water's own point: foam rides each passing wave and otherwise stays put */
-        float clump=noise(rot(wq,.6)*.042)*.55+noise(rot(wq,1.9)*.135+3.1)*.45,grain=noise(rot(wq,2.7)*.5)*.6+noise(rot(wq,.3)*1.35)*.4;
+        vec2 L=vQ,wq=L+vec2(noise(L*.09),noise(L*.09+7.3))*4.5; /* foam detail at half the size it was, so it sits in scale with the yacht */ /* the water's own point: foam rides each passing wave and otherwise stays put */
+        float clump=noise(rot(wq,.6)*.084)*.55+noise(rot(wq,1.9)*.27+3.1)*.45,grain=noise(rot(wq,2.7)*1.)*.6+noise(rot(wq,.3)*2.7)*.4;
         /* density only shifts the threshold: dense foam is mostly white with holes, thin foam only peaks (the streaks along
            the track are already in the density, laid down where she ran) */
-        float k=clamp(dens/1.8,0.,1.)*.7,nz=clamp((clump*.55+grain*.45-.5)*2.4+.5+(noise(L*1.7)-.5)*.3+(noise(L*4.6)-.5)*.16,0.,1.),cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
+        float k=clamp(dens/1.8,0.,1.)*.7,nz=clamp((clump*.55+grain*.45-.5)*2.4+.5+(noise(L*3.4)-.5)*.3+(noise(L*9.2)-.5)*.16,0.,1.),cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
         /* thinning foam opens into marbled veins of different sizes (ridged noise), not a net of even cells */
-        if(uFoamDetail>.5){float r1=1.-abs(2.*noise(wq*.42)-1.),r2=1.-abs(2.*noise(wq*1.15+4.2)-1.),r3=1.-abs(2.*noise(L*2.9+1.3)-1.);
-          rim=clamp(pow(r1,7.)*.75+pow(r2,9.)*.55+pow(r3,12.)*.35,0.,1.)*(.45+.55*noise(L*.11+5.));}
-        float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(rot(vQ,1.3)*4.3))*smoothstep(.2,.9,cov)*(1.-white)*.55;
+        if(uFoamDetail>.5){float r1=1.-abs(2.*noise(wq*.84)-1.),r2=1.-abs(2.*noise(wq*2.3+4.2)-1.),r3=1.-abs(2.*noise(L*5.8+1.3)-1.);
+          rim=clamp(pow(r1,7.)*.75+pow(r2,9.)*.55+pow(r3,12.)*.35,0.,1.)*(.45+.55*noise(L*.22+5.));}
+        float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(rot(vQ,1.3)*8.6))*smoothstep(.2,.9,cov)*(1.-white)*.55;
         /* astern the foam gathers on the crests of the waves she makes and thins in the troughs */
         float wph=.5+.5*cos(max(aft,0.)*9.81/max(sU*sU,1.5)),onW=run*smoothstep(0.,6.,aft)*exp(-max(aft,0.)/(sL*1.5));
         float gl=clamp(fm.b*4.,0.,1.);
