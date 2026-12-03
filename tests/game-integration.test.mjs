@@ -221,3 +221,15 @@ test('fine spray droplets are capped, fall back into the sea and clear on restar
   assert.equal(h.run('dGeo.instanceCount'), 0);
   assert.deepEqual(h.errors.map(String), []);
 });
+
+test('spray droplets never pass through or out of the hull below the deck', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.click('go');
+  const inside = h.read(`(()=>{own.updateMatrixWorld(true);const c=Math.cos(S.psi),s=Math.sin(S.psi);
+    for(let k=0;k<200;k++){const lx=(Math.random()*44-20)*SL,lz=(Math.random()-.5)*2;drops(own.position.x+lx*c-lz*s,1,own.position.z+lx*s+lz*c,(Math.random()-.5)*6,0,(Math.random()-.5)*6,1,0,.05,5,-9);}
+    for(let i=0;i<3;i++)updateDrops(1/60);let n=0;
+    for(let i=0;i<dN;i++){const o=i*DROP_W,rx=dS[o]-own.position.x,rz=dS[o+2]-own.position.z,lx=rx*c+rz*s,lz=-rx*s+rz*c,xl=lx/SL;
+      if(xl>-24&&xl<20&&dS[o+1]<deckY&&Math.abs(lz)<HULL_WL(xl)*SB-.05)n++;}return n;})()`);
+  assert.equal(inside, 0);
+  assert.deepEqual(h.errors.map(String), []);
+});
