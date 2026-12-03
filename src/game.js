@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-atob';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-atob';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-blurb';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-blurb';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -2663,10 +2663,10 @@ function syncWakeLock(){
 }
 const bEl=$('berths');
 LEVELS.forEach((L,i)=>{const b=document.createElement('button');b.className='bc'+(L.mission?' mission':'');b.type='button';
-  b.innerHTML=L.mission?`<strong>Mission</strong>`:`<strong>${L.name}</strong>`;
+  b.innerHTML=L.mission?`<strong>Mission</strong><em>Four stops, night to dusk</em>`:`<strong>${L.name}</strong>`;
   b.onclick=()=>pick(i);bEl.appendChild(b);});
 const MISSION_I=LEVELS.findIndex(L=>L.mission);
-{const b=document.createElement('button');b.className='bc explore';b.type='button';b.innerHTML='<strong>Explore</strong>';b.onclick=()=>pick(MISSION_I,true);bEl.appendChild(b);}
+{const b=document.createElement('button');b.className='bc explore';b.type='button';b.innerHTML='<strong>Explore</strong><em>Free play, drive anywhere</em>';b.onclick=()=>pick(MISSION_I,true);bEl.appendChild(b);}
 {const b=document.createElement('button');b.className='bc reefrun';b.type='button';b.innerHTML='<strong>Reef run</strong>';b.onclick=()=>pick(MISSION_I,'reef');bEl.appendChild(b);}
 const sEl=$('shipSel');
 Object.keys(SHIPS).forEach(id=>{const b=document.createElement('button');b.className='btn';b.type='button';b.textContent=SHIPS[id].name;b.onclick=()=>setShip(id);sEl.appendChild(b);});
