@@ -76,7 +76,8 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
   float reefD(vec2 p){float r=length(p),a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265;
     float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),rin=uReefZ.y+40.*sin(a*23.)+25.*sin(a*57.+1.),dc=1e5;
     for(int i=0;i<6;i++){vec2 A=uReefCh[i],e=uReefCh[i+1]-A;float t=clamp(dot(p-A,e)/dot(e,e),0.,1.);dc=min(dc,length(p-A-e*t));}
-    float d=min(min(r-rin,dc-uReefZ.z-w),min((.72-abs(da))*r,1440.-r));
+    float hw=uReefZ.z+34.*exp(-pow((p.y-1330.)/85.,2.)); /* the pass opens out round the mid-channel reef (MID_Y, MID_W in game.js) */
+    float d=min(min(r-rin,dc-hw-w),min((.72-abs(da))*r,1440.-r));
     for(int i=0;i<8;i++){vec4 q=uReefP[i];if(q.z>0.)d=max(d,q.z-length(p-q.xy)+w*.5);}
     return d;}
   void main(){

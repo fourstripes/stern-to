@@ -1,6 +1,6 @@
 # Stern-To
 
-A browser docking simulator with a 12 m foiling tender, 50 m superyacht and 74 m megayacht. Practise three berths, sail the four-stop mission, Explore (free play round the whole harbour, no berth or clock), or try the Reef run (a short A-to-B game: from a circle in the lagoon heading west with the reef to port: one left turn into the marked pass, straight, then one gentle hump to port and back round a coral knob marked red, and out to a finishing circle about six boat lengths clear of the reef, which turns green as she passes through; sign it off with Safe passage, against a tide and a building swell). Or sail the four-stop mission (it opens at night and dawn breaks on the way to the shipyard) with wind, swell, traffic, mooring lines, fenders and anchors. The tender is just for fun: it plays the three harbours, and the mission is for the yachts.
+A browser docking simulator with a 12 m four-outboard centre console tender, 50 m superyacht and 74 m megayacht. Practise three berths, sail the four-stop mission, Explore (free play round the whole harbour, no berth or clock), or try the Reef run (a short A-to-B game: from a circle in the lagoon heading west with the reef to port: one left turn into the marked pass, straight, then a hump to port and back round a coral knob marked red, then a small reef in mid-channel marked by east and west cardinals (pass either side), and out to a finishing circle about a minute at 15 kn clear of the reef, which turns green as she passes through; sign it off with Safe passage, against a tide and a building swell). Or sail the four-stop mission (it opens at night and dawn breaks on the way to the shipyard) with wind, swell, traffic, mooring lines, fenders and anchors. The tender is just for fun: it plays the three harbours, and the mission is for the yachts.
 
 ## Run the game
 
@@ -114,3 +114,8 @@ Panel placement, mirroring mode and best scores use local storage. Storage failu
 ## Licence
 
 Stern-To is released under the [MIT Licence](LICENSE). The bundled Three.js engine keeps its own MIT licence in `vendor/THREE-LICENSE.txt`.
+
+
+## The tender
+
+The tender is an arcade centre console: a 12 m deep-V hull, console under a T-top, leaning post and four big black outboards on the transom, no crew. She planes from about 10 kn and runs to the mid fifties. Driven hard up a swell she is thrown off the top and flies, nose up, with the outboards clear of the water, shedding spray and giving no thrust or grip, then slams back down with sheets of water bursting out from both chines, a cloud of spray and a ring of foam. Each outboard throws a rooster tail at speed. Try it on the long ocean swell outside the reef.

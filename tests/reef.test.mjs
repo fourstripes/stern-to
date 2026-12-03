@@ -16,14 +16,17 @@ test('the long ocean swell runs only outside the reef, with consistent slopes th
 
 test('the reef channel is clear for the biggest yacht and marked red to port heading in', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  const r = h.read(`(()=>{let worst=-1e9;for(let i=0;i<REEF_CH.length-1;i++){const a=REEF_CH[i],b=REEF_CH[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let d=0;d<=L;d+=2){const x=a[0]+(b[0]-a[0])*d/L,y=a[1]+(b[1]-a[1])*d/L;worst=Math.max(worst,reefD(x,y));}}
+  const r = h.read(`(()=>{let worst=-1e9;for(let i=0;i<REEF_CH.length-1;i++){const a=REEF_CH[i],b=REEF_CH[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let d=0;d<=L;d+=2){if(Math.abs(a[1]+(b[1]-a[1])*d/L-MID_Y)<60)continue;const x=a[0]+(b[0]-a[0])*d/L,y=a[1]+(b[1]-a[1])*d/L;worst=Math.max(worst,reefD(x,y));}}
     buildLevel(0);const marks=buoys.filter(q=>REEF_BUOYS.some(b=>b.x===q.x&&b.y===q.y));
     const port=REEF_BUOYS.filter(b=>b.t==='red').every(b=>{let best=null,dm=1e9;for(let i=0;i<REEF_CH.length-1;i++){const A=REEF_CH[i],B=REEF_CH[i+1],mx=(A[0]+B[0])/2,my=(A[1]+B[1])/2,dd=Math.hypot(b.x-mx,b.y-my);if(dd<dm){dm=dd;best=[A,B];}}
       const [A,B]=best,dx=A[0]-B[0],dy=A[1]-B[1];return (b.x-B[0])*dy-(b.y-B[1])*dx>0;}); /* port of the inbound heading */
-    return {worst,marks:marks.length,total:REEF_BUOYS.length,port,reefOn:reefD(-200,1100)>0,lagoon:reefD(0,500)<0};})()`);
+    let sides=-1e9;for(const off of [-30,30])for(let y=1240;y<=1440;y+=2)sides=Math.max(sides,reefD(off*Math.exp(-(((y-MID_Y)/85)**2)),y));
+    const midOn=reefD(MID_REEF[0],MID_Y),cards=REEF_BUOYS.filter(b=>b.t==='east'||b.t==='west').length;
+    return {worst,sides,midOn,cards,marks:marks.length,total:REEF_BUOYS.length,port,reefOn:reefD(-200,1100)>0,lagoon:reefD(0,500)<0};})()`);
   assert.ok(r.worst < -20, 'at least 20 m of water either side of the centreline: ' + r.worst.toFixed(1));
+  assert.ok(r.midOn > 0, 'a reef stands in the middle of the pass'); assert.ok(r.sides < -12, 'with a clear way either side of it: ' + r.sides.toFixed(1)); assert.equal(r.cards, 2, 'marked by east and west cardinals');
   assert.equal(r.marks, r.total);
-  assert.ok(r.total >= 12);
+  assert.ok(r.total >= 6);
   assert.equal(r.port, true);
   assert.equal(r.reefOn, true, 'the barrier reef blocks the approach either side of the channel');
   assert.equal(r.lagoon, true);
@@ -40,7 +43,7 @@ test('touching the reef holes the yacht, the shore wrecks her, and the way out i
   const shore = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;const a=0,r=LAND[0].rr(a)+20;S.x=Math.cos(a)*r;S.y=Math.sin(a)*r;S.psi=0;S.u=2;S.v=S.r=0;
     T+=1/60;step(1/60);return {damage:S.damage,wreck:!!S.wreck};})()`);
   assert.equal(shore.damage, 100, 'the shore wrecks her');
-  const out = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=0;S.y=1300;S.psi=Math.PI/2;S.u=4;S.v=S.r=0;S.lever=[.5,.5];S.gear=[1,1];
+  const out = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=26;S.y=1290;S.psi=Math.PI/2;S.u=4;S.v=S.r=0;S.lever=[.5,.5];S.gear=[1,1];
     for(let i=0;i<60*30;i++){T+=1/60;step(1/60);}return {damage:S.damage,y:S.y};})()`);
   assert.equal(out.damage, 0, 'the open mouth and the sea beyond are safe water');
   assert.ok(out.y > 1400, 'she sails out to sea');

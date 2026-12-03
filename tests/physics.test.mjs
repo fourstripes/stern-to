@@ -72,7 +72,7 @@ function fixture(t, id = 'super') {
 }
 
 const handlingBounds = {
-  tender: { cruise: [37, 45], stop: [45, 100], seconds: [5, 11], diameter: [28, 80], yaw: 42, drift: [4, 14] },
+  tender: { cruise: [50, 60], stop: [45, 100], seconds: [5, 11], diameter: [28, 80], yaw: 42, drift: [4, 14] },
   super: { cruise: [15, 17], stop: [40, 70], seconds: [11, 18], diameter: [85, 130], yaw: 9, drift: [3, 9] },
   ls: { cruise: [16, 18], stop: [65, 105], seconds: [17, 27], diameter: [140, 200], yaw: 6, drift: [2, 8] }
 };
@@ -247,35 +247,25 @@ test('a second secure anchor can satisfy the final goal when the first anchor is
   assert.equal(h.read('anchorageStatus().settled'), false);
 });
 
-test('the foiling tender flies from about 16 kn, lands below about 14 kn and never foils at docking speed', t => {
+test('the centre console gets airborne off a big ocean swell at speed, props clear, and lands with a splash', t => {
   const h = fixture(t, 'tender');
   const r = h.run(`(() => {
-    const tick=()=>{T+=1/60;step(1/60);parts.length=0;};
-    S.lever=[.25,.25];S.gear=[1,1];for(let i=0;i<3600;i++)tick();
-    const slow={kn:S.u*KN,foil:S.foil,flying:S.foilOn};
-    S.lever=[1,1];let up=null;for(let i=0;i<3600&&up===null;i++){tick();if(S.foilOn)up=S.u*KN;}
-    for(let i=0;i<600;i++)tick();const flying={foil:S.foil,drag:S.dragScale};
-    S.lever=[0,0];let down=null;for(let i=0;i<3600&&down===null;i++){tick();if(!S.foilOn)down=S.u*KN;}
-    for(let i=0;i<120;i++)tick();
-    return {slow,up,flying,down,after:S.foil};
+    worldEdge=true;waterSettings.ocean={x:0,z:0,r0:1180,r1:1480};env.sh=.6;env.wk=0;setWaves();
+    S.x=0;S.y=1650;S.psi=Math.PI/2;S.u=26;S.v=S.r=0;S.lever=[1,1];S.gear=[1,1];S.rpm=[1,1];S.z=null;
+    let air=0,maxH=0,out=0,land=0;
+    for(let i=0;i<60*40;i++){T+=1/60;step(1/60);parts.length=0;S.psi=Math.PI/2;S.r=0;
+      if(S.air){air++;maxH=Math.max(maxH,S.z-waveSampleAt(S.x,S.y).height);}if(S.propsOut)out++;if(S.landFx)land=Math.max(land,S.landFx);}
+    return {air:air/60,maxH,out:out/60,land};
   })()`);
-  assert.ok(r.slow.kn < 12 && !r.slow.flying && r.slow.foil === 0, `docking speed stayed on the hull: ${JSON.stringify(r.slow)}`);
-  assert.ok(r.up > 15.5 && r.up < 17.5, `take-off at ${r.up} kn`);
-  assert.ok(r.flying.foil === 1 && r.flying.drag < .8, `flying drag ${r.flying.drag}`);
-  assert.ok(r.down > 12.5 && r.down < 14.5, `touch-down at ${r.down} kn`);
-  assert.ok(r.after < .5, 'the hull settles back into the water');
-  assert.deepEqual(h.errors, []);
+  assert.ok(r.air > 1, 'she flies: ' + r.air.toFixed(2) + ' s in the air');
+  assert.ok(r.maxH > .5, 'clear of the water: ' + r.maxH.toFixed(2) + ' m');
+  assert.ok(r.out > r.air * .5, 'props out of the water while she flies');
+  assert.ok(r.land > 0, 'and she lands with a splash');
 });
 
-test('chop drags the foiler on its hull, but once it flies the sea no longer slows it', t => {
-  const run = sh => { const h = fixture(t, 'tender'); return h.run(`(() => {
-    env.wk=${sh}*15;env.sh=${sh};const tick=()=>{T+=1/60;step(1/60);parts.length=0;};
-    S.lever=[1,1];S.gear=[1,1];S.rpm=[1,1];let t=0,up=null;
-    for(let i=0;i<60*30;i++){tick();t+=1/60;if(up===null&&S.foilOn)up=t;}
-    return {up,kn:S.u*KN};
-  })()`); };
-  const calm = run(0), rough = run(1.2), gale = run(2);
-  assert.ok(rough.up > calm.up * 1.15, `rough take-off ${rough.up}s vs calm ${calm.up}s`);
-  assert.ok(gale.up !== null && gale.up < 6, `full power still gets her flying in a gale: ${gale.up}s`);
-  assert.ok(Math.abs(rough.kn - calm.kn) < 2, `flying speed ${rough.kn} vs ${calm.kn} kn`);
+test('at harbour speeds the centre console stays on the water and has full grip', t => {
+  const h = fixture(t, 'tender');
+  const r = h.run(`(() => {env.sh=.2;setWaves();S.lever=[.3,.3];S.gear=[1,1];let air=0;
+    for(let i=0;i<60*30;i++){T+=1/60;step(1/60);parts.length=0;if(S.air)air++;}return {air,kn:S.u*KN};})()`);
+  assert.equal(r.air, 0); assert.ok(r.kn > 3);
 });
