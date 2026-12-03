@@ -58,7 +58,7 @@ test('the reef run: the tide runs along the pass, and driving through every ring
   assert.equal(r.reefRun, true); assert.equal(r.stops, null);
   assert.ok(r.inPass > .3, 'a real current in the pass'); assert.equal(r.inHarbour, 0, 'none in the harbour');
   assert.ok(r.startY > 500 && r.startY < 700, 'starts inside the mouth');
-  assert.ok(r.rings >= 6); assert.equal(r.passed, r.rings, 'each ring counts once she is in it');
+  assert.equal(r.rings, 1, 'one finish circle out at sea'); assert.equal(r.passed, r.rings, 'each ring counts once she is in it');
   assert.equal(r.done, true); assert.equal(r.banner, 'reef');
   assert.deepEqual(h.errors.map(String), []);
 });

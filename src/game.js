@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-clean';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-clean';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-atob';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-atob';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -652,13 +652,13 @@ function step(dt){
 }
 
 /* the reef run course: rings to drive through, A to B, from the mouth out through the pass to the open sea */
-const RUN_RINGS=[[0,760,34],...REEF_CH.slice(1).map((q,i,a)=>[q[0],q[1],i===a.length-1?60:30])];
+const RUN_START=[0,620,34],RUN_RINGS=[[0,1440,60]]; /* A: the circle she starts in; B: the circle out at sea */
 function reefRunCheck(){
   if(!reefRun||state!=='play'||S.done||S.wreck)return;
   const k=S.ring||0,q=RUN_RINGS[k];
   if(q&&Math.hypot(S.x-q[0],S.y-q[1])<q[2]){S.ring=k+1;
     if(S.ring>=RUN_RINGS.length){S.done=true;finish('reef');}
-    else toast('Ring '+S.ring+' of '+RUN_RINGS.length,900);}
+  }
 }
 /* ---------- results ---------- */
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -1496,7 +1496,7 @@ scene3.add(slipG);slipG.layers.set(1);
 const runFaint=new T3.LineBasicMaterial({color:0xffb547,transparent:true,opacity:.35,fog:false});
 const runG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)continue;const a0=k/N*TAU,a1=(k+1)/N*TAU;pts.push(new T3.Vector3(Math.cos(a0),0,Math.sin(a0)),new T3.Vector3(Math.cos(a1),0,Math.sin(a1)));}
   const geo=new T3.BufferGeometry().setFromPoints(pts),disc=new T3.CircleGeometry(1,48).rotateX(-Math.PI/2);
-  for(const q of RUN_RINGS){const r=new T3.Group();r.add(new T3.LineSegments(geo,slipLine),new T3.Mesh(disc,slipFill));r.position.set(q[0],.9,q[1]);r.layers.set(1);r.children.forEach(c=>c.layers.set(1));g.add(r);}
+  for(const q of [RUN_START,...RUN_RINGS]){const r=new T3.Group();r.add(new T3.LineSegments(geo,slipLine),new T3.Mesh(disc,slipFill));r.position.set(q[0],.9,q[1]);r.layers.set(1);r.children.forEach(c=>c.layers.set(1));g.add(r);}
   g.visible=false;g.layers.set(1);scene3.add(g);return g;})();
 const medG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)continue;const a0=k/N*TAU,a1=(k+1)/N*TAU;pts.push(new T3.Vector3(Math.cos(a0),0,Math.sin(a0)),new T3.Vector3(Math.cos(a1),0,Math.sin(a1)));}
   g.add(new T3.LineSegments(new T3.BufferGeometry().setFromPoints(pts),slipLine));
@@ -2149,7 +2149,7 @@ function sync3D(dt){
     else S.snap=null;}
   else whip[0].visible=whip[1].visible=false;
   slipG.visible=!(stops&&S.done)&&!explore;
-  {const k=S.ring||0;runG.visible=reefRun&&!S.done;if(runG.visible)runG.children.forEach((g,i)=>{g.visible=i>=k&&i<=k+1;g.children[1].visible=i===k;g.scale.setScalar(RUN_RINGS[i][2]*(i===k?1+.04*Math.sin(T*3):1));g.children[0].material=i===k?slipLine:runFaint;});}
+  {runG.visible=reefRun&&!S.done;if(runG.visible)runG.children.forEach((g,i)=>{const fin=i>0,q=fin?RUN_RINGS[i-1]:RUN_START;g.visible=true;g.children[1].visible=fin;g.scale.setScalar(q[2]*(fin?1+.04*Math.sin(T*3):1));g.children[0].material=fin?slipLine:runFaint;});} /* start circle faint, finish circle filled and pulsing */
   {const mz=medZone(),show=!!mz&&!S.done&&S.mode!=='depart'&&!medAnchors();medG.visible=show;if(show){medG.position.set(mz.x,.9,mz.y);medG.scale.setScalar(mz.r);medG.rotation.y=-slip.h-Math.PI/2; /* the anchor's crown points away from the berth */}}
   const hex=S.inPos?0x3ddc84:0xffb547;slipFill.color.setHex(hex);slipLine.color.setHex(hex);slipFill.opacity=S.inPos?.16+.25*S.hold/3:.13;
   foamPass(dt);
