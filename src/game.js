@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-profile';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-profile';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-navy';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-navy';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1034,9 +1034,9 @@ function makeTender(){
   for(let k=0;k<NP-1;k++){const a=V(0,-1,k),b=V(0,-1,k+1),c=V(0,1,k+1),d=V(0,1,k);idx.push(a,b,c,a,c,d);} /* transom */
   const hg=new T3.BufferGeometry();hg.setAttribute('position',new T3.Float32BufferAttribute(pos,3));hg.setIndex(idx);
   const hgn=hg.toNonIndexed();hgn.computeVertexNormals();smoothNormals(hgn,.6);
-  if(!matC.tenderHull){const m=new T3.MeshStandardMaterial({color:col('#f1f2ef'),roughness:.24,metalness:.05});
+  if(!matC.tenderHull){const m=new T3.MeshStandardMaterial({color:col('#17233d'),roughness:.22,metalness:.05});
     m.onBeforeCompile=sh=>{sh.vertexShader='varying float vHY;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvHY=position.y;');
-      sh.fragmentShader='varying float vHY;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vHY<.16){diffuseColor.rgb=vHY>.11||vHY<.05?vec3(.03,.07,.2):vec3(.85,.87,.88);if(vHY<.0)diffuseColor.rgb=vec3(.03,.06,.14);}');};
+      sh.fragmentShader='varying float vHY;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vHY<.16&&vHY>.1)diffuseColor.rgb=vec3(.85,.87,.88);if(vHY<.0)diffuseColor.rgb=vec3(.02,.03,.06);');};
     m.customProgramCacheKey=()=>'tenderHull';matC.tenderHull=m;sharedMaterials.add(m);}
   add(hgn,matC.tenderHull);
   {const k=V(NS-1,1,4)*3;g.userData.hawse=new T3.Vector3(pos[k],pos[k+1],pos[k+2]);} /* the bow fitting sits on the hull, just aft of the stem */
@@ -1383,8 +1383,14 @@ function updateSmoke(dt){
   if(state==='play'&&!hold&&shipId==='tender'&&ownModel){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),xo=ownModel.userData.outboardX||-6.1,u=S.u;
     own.updateMatrixWorld();
     /* rooster tails: each outboard throws a plume up and back at speed */
-    if(!S.propsOut&&u>7)for(const z of [-.93,-.31,.31,.93])for(let j=cnt2((u-7)*7*dt);j--;){v3a.set(xo-.6,-.1,z).applyMatrix4(own.matrixWorld);
-      drops(v3a.x,Math.max(v3a.y,waveH(v3a.x,v3a.z))+.1,v3a.z,u*c0*.35+rnd(-.5,.5),rnd(2.5,5)*clamp(u/20,0,1.3),u*s0*.35+rnd(-.5,.5),5,.6,.03,rnd(.6,1.1),-2);}
+    if(!S.propsOut&&u>7){const k=clamp((u-7)/18,0,1.2);
+      for(const z of [-.93,-.31,.31,.93])for(let j=cnt2((u-7)*12*dt);j--;){v3a.set(xo-.6,-.1,z).applyMatrix4(own.matrixWorld);
+        drops(v3a.x,Math.max(v3a.y,waveH(v3a.x,v3a.z))+.1,v3a.z,u*c0*.4+rnd(-1,1),rnd(2.5,6)*k,u*s0*.4+rnd(-1,1),8,1,.04,rnd(.8,1.5),-2);}
+      /* the plume: big billowing white sheets and mist thrown up and back behind the engines */
+      for(let j=cnt2(k*60*dt);j--;){v3a.set(xo-1.2-rnd(0,3),.2,rnd(-1.4,1.4)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,Math.max(v3a.y,waveH(v3a.x,v3a.z))+.3,v3a.z,false);if(!q)break;
+        q.spray=true;q.bright=true;sprayKind(q,Math.random()<.6?'mist':'sheet');q.dr=rnd(1.2,2);q.g=3;q.sp.material.color.setHex(0xf4f7f8);q.life=q.max=rnd(.9,1.6);
+        q.s=rnd(1.6,3)*(.6+.5*k);q.vx=u*c0*.5+rnd(-2,2);q.vz=u*s0*.5+rnd(-2,2);q.vy=rnd(2,5)*k;}
+      for(let j=cnt2(k*60*dt);j--;)spawn(1,v3a.x-c0*rnd(0,4)+rnd(-1,1),v3a.z-s0*rnd(0,4)+rnd(-1,1),u*c0*.25+rnd(-1,1),u*s0*.25+rnd(-1,1),rnd(1,1.8),rnd(2.5,4),.5);}
     /* props breaking clear of the water throw a burst, and keep shedding spray as they scream in the air */
     if(S.propsOutFx){S.propsOutFx=0;for(const z of [-.93,-.31,.31,.93]){v3a.set(xo-.4,-.55,z).applyMatrix4(own.matrixWorld);drops(v3a.x,v3a.y,v3a.z,u*c0*.7,rnd(1,3),u*s0*.7,30,2.2,.04,rnd(.6,1.1),-3);}}
     if(S.propsOut)for(const z of [-.93,-.31,.31,.93])if(Math.random()<dt*25){v3a.set(xo-.4,-.55,z).applyMatrix4(own.matrixWorld);drops(v3a.x,v3a.y,v3a.z,u*c0*.8,rnd(-.5,1),u*s0*.8,4,1.5,.03,rnd(.4,.8),-3);}
