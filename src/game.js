@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-ab';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-ab';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-circles';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-circles';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1496,9 +1496,7 @@ scene3.add(slipG);slipG.layers.set(1);
 const runFaint=new T3.LineBasicMaterial({color:0xffb547,transparent:true,opacity:.35,fog:false});
 const runG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)continue;const a0=k/N*TAU,a1=(k+1)/N*TAU;pts.push(new T3.Vector3(Math.cos(a0),0,Math.sin(a0)),new T3.Vector3(Math.cos(a1),0,Math.sin(a1)));}
   const geo=new T3.BufferGeometry().setFromPoints(pts),disc=new T3.CircleGeometry(1,48).rotateX(-Math.PI/2);
-  const letter=t=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#ffb547';x.font='bold 96px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,64,70);
-    const tx=new T3.CanvasTexture(c);tx.colorSpace=T3.SRGBColorSpace;return new T3.Mesh(new T3.PlaneGeometry(.9,.9).rotateX(-Math.PI/2),new T3.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,fog:false}));};
-  [RUN_START,...RUN_RINGS].forEach((q,i)=>{const r=new T3.Group(),lab=letter(i?'B':'A');lab.position.set(-1.45,.05,0);lab.scale.setScalar(.7);r.add(new T3.LineSegments(geo,slipLine),new T3.Mesh(disc,slipFill),lab);r.position.set(q[0],.9,q[1]);r.layers.set(1);r.children.forEach(c=>c.layers.set(1));g.add(r);});
+  [RUN_START,...RUN_RINGS].forEach((q,i)=>{const r=new T3.Group();r.add(new T3.LineSegments(geo,slipLine),new T3.Mesh(disc,slipFill));r.position.set(q[0],.9,q[1]);r.layers.set(1);r.children.forEach(c=>c.layers.set(1));g.add(r);});
   g.visible=false;g.layers.set(1);scene3.add(g);return g;})();
 const medG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)continue;const a0=k/N*TAU,a1=(k+1)/N*TAU;pts.push(new T3.Vector3(Math.cos(a0),0,Math.sin(a0)),new T3.Vector3(Math.cos(a1),0,Math.sin(a1)));}
   g.add(new T3.LineSegments(new T3.BufferGeometry().setFromPoints(pts),slipLine));
