@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-navy';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-navy';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-foredeck';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-foredeck';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1061,14 +1061,14 @@ function makeTender(){
   add(new T3.SphereGeometry(.45,18,8,0,TAU,0,Math.PI/2).scale(1,.5,1).translate(cx-.3,cy+2.65,0),white); /* radar dome */
   for(const sd of [-1,1]){const o=new T3.CylinderGeometry(.022,.032,6.5,6);o.translate(0,3.25,0);o.rotateX(-sd*.4);o.rotateZ(.9);o.translate(cx-.6,cy+2.6,sd*1.3);add(o,M('#d8dcdf',.3));}
   box(1.1,.5,1.7,cx-1.95,cy+.25,0,white);box(.8,.55,1.6,cx-1.95,cy+.75,0,cush); /* helm seats */
-  {const cr=new T3.Shape(rrShape(1.7,-1.3,2.8,2.6,1).getPoints(50)),cg=slabG(cr,.38,0);const pa=cg.attributes.position;for(let k=0;k<pa.count;k++){const x=pa.getX(k);pa.setY(k,pa.getY(k)+dy(x));if(x>3.6)pa.setZ(k,pa.getZ(k)*(1-.35*(x-3.6)/.9));}cg.computeVertexNormals();add(cg,white);} /* low forward cabin top */
-  for(const sd of [-1,1]){const ov=new T3.CircleGeometry(1,24);ov.scale(1.1,.17,1);if(sd<0)ov.rotateY(Math.PI);ov.translate(3.1,dy(3.1)+.22,sd*1.33);add(ov,glass);} /* dark oval ports in the cabin top */
-  box(1.8,.3,2.2,5.4,dy(5.4)+.15,0,cush);box(1.5,.32,2.8,-L/2+1.3,dy(-L/2+1.3)+.16,0,cush); /* bow and aft seating */
+  {const cr=new T3.Shape(rrShape(1.35,-1.35,4.4,2.7,1.2).getPoints(60)),cg=slabG(cr,.42,0);const pa=cg.attributes.position;for(let k=0;k<pa.count;k++){const x=pa.getX(k),f=Math.max(0,(x-3.2)/2.6);pa.setY(k,pa.getY(k)*(1-.55*f)+dy(x));pa.setZ(k,pa.getZ(k)*(1-.45*f*f));}cg.computeVertexNormals();add(cg,white);} /* long smooth white cabin top running forward from the windscreen */
+  for(const sd of [-1,1]){const ov=new T3.CircleGeometry(1,24);ov.scale(1.5,.12,1);if(sd<0)ov.rotateY(Math.PI);ov.translate(2.6,dy(2.6)+.24,sd*1.37);add(ov,glass);} /* dark oval ports in the cabin top */
+  box(1.5,.32,2.8,-L/2+1.3,dy(-L/2+1.3)+.16,0,cush); /* bow and aft seating */
   /* engine bracket and four rounded white outboards, low on the transom */
   box(1,.75,3.6,-L/2-.5,.6,0,white);box(1.02,.05,3.62,-L/2-.5,1,0,teak); /* engine platform with a teak top across the transom */
   const cowl=M('#f4f5f3',.22),band=M('#1d232a',.4),prop=M('#8d969c',.25),xo=-L/2-.85,eng=[];
   for(const z of [-.93,-.31,.31,.93]){const e=new T3.Group();e.position.set(xo,1.02,z);g.add(e);eng.push(e);
-    add(new T3.SphereGeometry(1,18,12).scale(.42,.46,.27).translate(-.12,.55,0),cowl,e); /* rounded cowling */
+    {const cw=new T3.BoxGeometry(.82,1.1,.56,3,3,3),pa=cw.attributes.position;for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k),z=pa.getZ(k),r=Math.hypot(x/.41,y/.55,z/.28),q=r>1?1-.12*(r-1):1;pa.setXYZ(k,x*q,y*q,z*q);}cw.computeVertexNormals();cw.translate(-.14,.62,0);add(cw,cowl,e);} /* tall, squared-off cowling with softened edges */
     add(new T3.CylinderGeometry(.27,.29,.3,16).scale(1.45,1,1).translate(-.1,.18,0),band,e); /* dark midsection band */
     add(new T3.BoxGeometry(.22,1.55,.15).translate(-.02,-.7,0),cowl,e); /* leg */
     add(new T3.BoxGeometry(.58,.18,.19).translate(-.1,-1.5,0),cowl,e); /* gearcase */
