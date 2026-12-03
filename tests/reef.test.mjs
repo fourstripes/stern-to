@@ -52,13 +52,14 @@ test('the reef run: the tide runs along the pass, and driving through every ring
   h.run("document.querySelector('#berths .bc.reefrun').click();");
   h.click('go');
   const r = h.read(`(()=>{const a=[0,0],b=[0,0];tideV=.6;tideAt(24,1000,a);tideAt(0,300,b);const inPass=Math.hypot(a[0],a[1]),inHarbour=Math.hypot(b[0],b[1]);
-    const startY=S.y,rings=RUN_RINGS.length;let passed=0;
-    for(let k=0;k<rings;k++){const q=RUN_RINGS[k];S.x=q[0];S.y=q[1]-5;S.psi=Math.PI/2;S.u=2;S.v=S.r=0;T+=1/60;step(1/60);if((S.ring||0)>k)passed++;}
-    return {reefRun,stops,inPass,inHarbour,startY,rings,passed,done:S.done,banner,title:$('rTitle').textContent};})()`);
+    const startX=S.x,startY=S.y,startPsi=S.psi,f=runFin();S.x=f[0];S.y=f[1]-5;S.psi=Math.PI/2;S.u=2;S.v=S.r=0;T+=1/60;step(1/60);
+    const reached=!!S.runDone,ready=!!S.secureReady,doneBefore=S.done;allSecure();
+    return {reefRun,stops,inPass,inHarbour,startX,startY,startPsi,finY:f[1],reached,ready,doneBefore,done:S.done,banner,title:$('rTitle').textContent};})()`);
   assert.equal(r.reefRun, true); assert.equal(r.stops, null);
   assert.ok(r.inPass > .3, 'a real current in the pass'); assert.equal(r.inHarbour, 0, 'none in the harbour');
-  assert.ok(r.startY > 500 && r.startY < 700, 'starts inside the mouth');
-  assert.equal(r.rings, 1, 'one finish circle out at sea'); assert.equal(r.passed, r.rings, 'each ring counts once she is in it');
+  assert.ok(r.startY < 800 && r.startX > 150 && Math.abs(Math.cos(r.startPsi) + 1) < .01, 'starts in the lagoon heading west, reef to port');
+  assert.ok(r.finY > 1440 + 5 * 49, 'finish about six lengths clear of the reef');
+  assert.equal(r.reached, true); assert.equal(r.ready, true, 'the finish turns green and offers Safe passage'); assert.equal(r.doneBefore, false, 'it waits for the sign-off');
   assert.equal(r.done, true); assert.equal(r.banner, 'reef');
   assert.deepEqual(h.errors.map(String), []);
 });

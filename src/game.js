@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-antifoul';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-antifoul';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-passage';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-passage';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -35,7 +35,9 @@ let buoys=[],obstacles=[],lvI=0,LV=LEVELS[0],slip=LV.slip,stops=null,allSlips=[]
    holes the yacht; running onto the shore wrecks her. Outside the reef a long ocean swell runs in. */
 let worldEdge=true; /* the reef, shore and ocean swell (open-water handling tests switch them off) */
 const EXIT_A=Math.PI/2,REEF_RIN=990,REEF_HW=38,OCEAN_R0=1180,OCEAN_R1=1480;
-const REEF_CH=[[0,800],[48,890],[-30,985],[28,1080],[-12,1175],[0,1290],[0,1440]]; /* the channel's centreline (x east, y south) */
+const REEF_CH=[[0,800],[22,900],[-8,1000],[14,1110],[0,1220],[0,1330],[0,1440]]; /* a gentle wiggle through the reef */
+const RUN_A=[250,770,180]; /* reef run start: inside the lagoon, heading west with the reef to port, one left turn into the pass */
+const REEF_KNOB=[-43,1060,20],KNOB_MARK={x:-20,y:1060,t:'red'}; /* a coral knob standing a little into the pass, marked red: a jink round it */ /* the channel's centreline (x east, y south) */
 const reefChD=(x,y)=>{let m=1e9;for(let i=0;i<REEF_CH.length-1;i++){const a=REEF_CH[i],b=REEF_CH[i+1],ex=b[0]-a[0],ey=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*ex+(y-a[1])*ey)/(ex*ex+ey*ey)));m=Math.min(m,Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t));}return m;};
 const reefWob=(x,y)=>6*Math.sin(x*.05+y*.031)+4*Math.sin(x*.13-y*.09); /* ragged reef edges; the channel narrows and widens with it */
 /* the tide runs along the channel, strongest where the pass is narrow, nothing on the open sea or in the harbour */
@@ -43,9 +45,10 @@ function tideAt(x,y,out){out[0]=out[1]=0;if(!worldEdge||!tideV)return out;const 
   let m=1e9,dx=0,dy=1;for(let i=0;i<REEF_CH.length-1;i++){const a=REEF_CH[i],b=REEF_CH[i+1],ex=b[0]-a[0],ey=b[1]-a[1],L=Math.hypot(ex,ey),t=Math.max(0,Math.min(1,((x-a[0])*ex+(y-a[1])*ey)/(L*L))),d=Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t);if(d<m){m=d;dx=ex/L;dy=ey/L;}}
   const g=Math.exp(-((m/(REEF_HW*1.6))**2))*Math.min(1,(r-700)/80)*Math.min(1,(1520-r)/80);out[0]=dx*tideV*g;out[1]=dy*tideV*g;return out;}
 const tideP=[0,0];
-const REEF_P=(()=>{let seed=11;const R=()=>(seed=(seed*16807)%2147483647)/2147483647,out=[];
+const REEF_P=(()=>{let seed=11;const R=()=>(seed=(seed*16807)%2147483647)/2147483647,out=[REEF_KNOB];
+  const segD=(x,y,a,b)=>{const ex=b[0]-a[0],ey=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*ex+(y-a[1])*ey)/(ex*ex+ey*ey)));return Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t);};
   for(let k=0;k<600&&out.length<8;k++){const a=EXIT_A+(R()-.5)*.9,r=760+R()*220,x=Math.cos(a)*r,y=Math.sin(a)*r,rad=22+R()*24;
-    if(reefChD(x,y)>REEF_HW+rad+16&&out.every(q=>Math.hypot(q[0]-x,q[1]-y)>q[2]+rad+30))out.push([x,y,rad]);}return out;})(); /* coral heads scattered inside the barrier */
+    if(reefChD(x,y)>REEF_HW+rad+16&&segD(x,y,RUN_A,REEF_CH[0])>rad+70&&out.every(q=>Math.hypot(q[0]-x,q[1]-y)>q[2]+rad+30))out.push([x,y,rad]);}return out;})(); /* coral heads scattered inside the barrier */
 /* how far onto the reef a point is, in metres: positive on the reef, negative over open water (the sea shader uses the same sum) */
 function reefD(x,y){const r=Math.hypot(x,y),a=Math.atan2(y,x);let da=a-EXIT_A;da=((da+Math.PI)%TAU+TAU)%TAU-Math.PI;
   const w=reefWob(x,y),rin=REEF_RIN+40*Math.sin(a*23)+25*Math.sin(a*57+1);
@@ -53,7 +56,8 @@ function reefD(x,y){const r=Math.hypot(x,y),a=Math.atan2(y,x);let da=a-EXIT_A;da
   for(const q of REEF_P)d=Math.max(d,q[2]-Math.hypot(x-q[0],y-q[1])+w*.5);return d;}
 /* lateral marks along the channel, paired across it: red to port and green to starboard heading in from sea */
 const REEF_BUOYS=(()=>{const out=[];for(let i=0;i<REEF_CH.length-1;i++){const A=REEF_CH[i],B=REEF_CH[i+1],L=Math.hypot(B[0]-A[0],B[1]-A[1]),dx=(A[0]-B[0])/L,dy=(A[1]-B[1])/L;
-  for(const f of i===REEF_CH.length-2?[.3,.85]:[.5]){const x=A[0]+(B[0]-A[0])*f,y=A[1]+(B[1]-A[1])*f,o=REEF_HW-8;out.push({x:x+dy*o,y:y-dx*o,t:'red'},{x:x-dy*o,y:y+dx*o,t:'green'});}}return out;})();
+  for(const f of i===REEF_CH.length-2?[.3,.85]:[.5]){const x=A[0]+(B[0]-A[0])*f,y=A[1]+(B[1]-A[1])*f,o=REEF_HW-8;out.push({x:x+dy*o,y:y-dx*o,t:'red'},{x:x-dy*o,y:y+dx*o,t:'green'});}}
+  return [...out.filter(b=>Math.hypot(b.x-KNOB_MARK.x,b.y-KNOB_MARK.y)>28),KNOB_MARK];})();
 /* the land ringing the harbour: a nearer range and a taller one behind, each a ridge rising from the sea and falling away
    behind; both open only at the exit. on(a,r) is true on dry land at bearing a and range r from the harbour. */
 const LAND=[[1150,170,150,0,.0015,.012],[1500,260,220,1.9,.012,.05]].map(([r0,D,hMax,ph,lo,hi])=>{
@@ -235,7 +239,7 @@ function reset(){
   nightEnv0=null;Object.assign(env,selectedWeather);
   if(U.uNight.value)applyNight(0);
   physGood=null;physWarned=false;
-  const s=reefRun?[0,620,90]:LV.start; /* the reef run starts inside the mouth, heading for the pass */
+  const s=reefRun?[RUN_A[0]/GEO,RUN_A[1]/GEO,RUN_A[2]]:LV.start; /* the reef sits at fixed world positions, whatever the harbour scale */ /* the reef run starts inside the mouth, heading for the pass */
   tideV=(Math.random()<.5?-1:1)*(.35+.4*Math.random()); /* each run its own tide, in or out, about 0.7 to 1.5 kn */
   S={x:s[0]*GEO,y:s[1]*GEO,foil:0,foilOn:false,rideH:0,dragScale:1,foilH:0,foilVH:0,stage:0,svc:null,dmgBank:0,mode:'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:[0,0,0,0,0,0,0,0],boom:null,bowX:19.5,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:s[2]*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],thr:0,thrAct:0,rud:0,
      damage:0,hits:0,t:0,hold:0,inPos:false,lastTouch:-9,roll:0,shake:0};
@@ -263,7 +267,7 @@ const trafficContact=o=>({id:o.tr.id,x:o.x,y:o.y,heading:o.psi,length:o.l,beam:o
 const inHarbour=(x,y)=>(LV.harbourZones||[]).some(([x0,y0,x1,y1])=>x>=x0*GEO&&x<=x1*GEO&&y>=y0*GEO&&y<=y1*GEO);
 function updateNavigation(dt=0){
   if(!S||explore)return;
-  if(reefRun){const q=RUN_RINGS[Math.min(S.ring||0,RUN_RINGS.length-1)];navCache.path=[[q[0],q[1]]];navCache.index=0;navCache.key='reef';return;}
+  if(reefRun){const nx=REEF_CH.find(q=>q[1]>S.y+25),f=runFin();navCache.path=[nx||[f[0],f[1]]];navCache.index=0;navCache.key='reef';return;}
   const mz=S.mode!=='depart'&&!S.anchors.length&&!S.anchorCmd?medZone():null;
   const goal=S.mode==='depart'?[LV.start[0]*GEO,LV.start[1]*GEO]:mz?[mz.x,mz.y]:[slip.x,slip.y],key=lvI+'|'+shipId+'|'+S.stage+'|'+S.mode+'|'+(mz?'z':'b');
   const here=[S.x,S.y],clearance=BEAM*.5+.6*GEO;
@@ -627,7 +631,7 @@ function step(dt){
     if(inZ&&!S.anchors.length&&!S.anchorCmd&&!S.medZoneSaid){S.medZoneSaid=true;toast('In the drop zone · pick Both and Drop, then back in',3000);}
     if(S.anchors.length&&!S.medBackSaid&&S.anchors.every(a=>!a.paying||a.L0>8)){S.medBackSaid=true;toast('Anchors away · back her in, the chain runs out with you',2800);}
     if(lined&&nFast>=2&&!S.anchors.length&&!S.medNoneSaid){S.medNoneSaid=true;toast('Lines ashore but no anchor out · the bow is free to swing',2800);}}}
-  if(S.secureReady){const okNow=nFast>=2&&Math.hypot(S.u,S.v)<.8&&(lined||Math.hypot(S.x-slip.x,S.y-slip.y)<Math.max(4,LEN*.12));
+  if(S.secureReady&&!reefRun){const okNow=nFast>=2&&Math.hypot(S.u,S.v)<.8&&(lined||Math.hypot(S.x-slip.x,S.y-slip.y)<Math.max(4,LEN*.12));
     S.secureLost=okNow?0:(S.secureLost||0)+dt;if(nFast<2||S.secureLost>2.5){S.secureReady=false;S.secureLost=0;}} /* a surge on the lines is fine; only properly out, or a line gone, ends it */
   if(!anchStop&&lined&&still&&nFast>=2&&!S.done){S.hold=Math.min(3.5,S.hold+dt);if(S.hold>=3){if(!stops){if(!S.secureReady&&S.mode!=='depart'){S.secureReady=true;S.secureT=S.t;if(!S.secureSaid){S.secureSaid=true;toast('Made fast · trim the lines and anchors, then tap All secure',3400);}}}else if(S.svc==null){S.svc=0;toast(stops[S.stage].doing+' · hold her there',2600);}}}
   else{if(lined&&S.t-toastT>6){toast(still?'In the box · get two lines ashore':'In the box · take the way off',1800);toastT=S.t;}S.hold=Math.max(0,S.hold-dt*2);}
@@ -652,13 +656,11 @@ function step(dt){
 }
 
 /* the reef run course: rings to drive through, A to B, from the mouth out through the pass to the open sea */
-const RUN_START=[0,620,34],RUN_RINGS=[[0,1720,60]]; /* A: the circle she starts in; B: the circle out at sea */
+const RUN_START=[RUN_A[0],RUN_A[1],34],runFin=()=>[0,1440+6*LEN,Math.max(40,LEN*.9)]; /* she starts inside one circle; the finish is about six lengths clear of the reef */
 function reefRunCheck(){
   if(!reefRun||state!=='play'||S.done||S.wreck)return;
-  const k=S.ring||0,q=RUN_RINGS[k];
-  if(q&&Math.hypot(S.x-q[0],S.y-q[1])<q[2]){S.ring=k+1;
-    if(S.ring>=RUN_RINGS.length){S.done=true;finish('reef');}
-  }
+  const q=runFin();
+  if(!S.runDone&&Math.hypot(S.x-q[0],S.y-q[1])<q[2]){S.runDone=true;S.secureReady=true;S.secureT=S.t;toast('Well done · clear of the reef. Sign it off: Safe passage',3200);}
 }
 /* ---------- results ---------- */
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -666,7 +668,7 @@ const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const target=()=>navCache.path[navCache.index]||navCache.waitAt||navCache.finalTarget||[slip.x,slip.y];
 const nextName=()=>LEVELS[(lvI+1)%3].name;
 let banner='';
-function allSecure(){if(state!=='play'||!S.secureReady||S.done)return;S.done=true;S.secureReady=false;finish(true);}
+function allSecure(){if(state!=='play'||!S.secureReady||S.done)return;if(reefRun){S.done=true;S.secureReady=false;finish('reef');return;}S.done=true;S.secureReady=false;finish(true);}
 function medAnchors(){const cs=Math.cos(S.psi),sn=Math.sin(S.psi);
   return S.anchors.filter(a=>a.held&&!a.paying&&!a.weighing&&!a.drag&&(a.x-S.x)*cs+(a.y-S.y)*sn>LEN*.45).length;}
 function finish(won){
@@ -874,7 +876,7 @@ function smoothNormals(g,cosT=.5){
   g.setAttribute('normal',new T3.Float32BufferAttribute(out,3));
 }
 const YG=[
- [slabG(hullD(1,1),3.3,-1.6,16),'hull'],[slabG(hullD(1.003,1.012),.32,-.3,2),'trim'],[slabG(new T3.Shape(deckPts),3.38,3.2),'deckEdge'],
+ [slabG(hullD(1,1),3.3,-1.6,44),'hull'],[slabG(hullD(1.003,1.012),.32,-.3,2),'trim'],[slabG(new T3.Shape(deckPts),3.38,3.2),'deckEdge'],
  [slabG(rrD(-15.5,-3.4,29,6.8,2.3),5.9,3.0),'s1'],[slabG(rrD(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2),'glass'],[slabG(rrD(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
  [slabG(rrD(-11.5,-2.75,20,5.5,2.1),8.5,6.05),'s2'],[slabG(rrD(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9),'glass'],[slabG(rrD(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
  [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[slabG(rrD(-7,-2.4,12.5,4.8,2),10.6,10.45),'s2'],
@@ -895,7 +897,9 @@ const HULL_SIDE=(()=>{const pts=hullShape(1,1).getPoints(120).filter(p=>p.y>=0);
 YG.forEach(([g,key],i)=>{if(i<3||i>=YG_TOP||key==='pool'||key==='pocket')return;const pa=g.attributes.position;
   for(let k=0;k<pa.count;k++){const [x,y,z]=formPoint(pa.getX(k),pa.getY(k),pa.getZ(k));pa.setXYZ(k,x,y,z);}pa.needsUpdate=true;g.computeVertexNormals();});
 /* below the waterline the hull narrows into a soft V, so a rolling or pitching yacht shows a shaped bottom, not a flat slab */
-const vBottom=(g,depth,keel=.42)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<0)pa.setZ(k,pa.getZ(k)*(1-(1-keel)*Math.pow(Math.min(1,-y/depth),1.25)));}pa.needsUpdate=true;};
+/* round bilge, as on a Lürssen or Abeking & Rasmussen displacement yacht: the sides run down nearly plumb, turn through a
+   generous radius and sweep in under her to a narrow keel, a quarter superellipse rather than a V or a flat floor */
+const vBottom=(g,depth,keel=.14)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<0){const t=Math.min(1,-y/depth);pa.setZ(k,pa.getZ(k)*(keel+(1-keel)*Math.pow(1-Math.pow(t,2.4),1/2.4)));}}pa.needsUpdate=true;};
 vBottom(YG[0][0],1.6);vBottom(YG[1][0],1.6);
 /* The explorer stem keeps its rounded top, but from the deck down it fines into a sharp entry, knife-like at the waterline:
    within a few metres of the stem the hull is drawn in towards a straight, fine wedge, blended smoothly into the round. */
@@ -1500,10 +1504,10 @@ LAND.forEach((L,ri)=>{const N=360,R=14,RR=2*R,pos=[],colr=[],idx=[],haze=ri?.55:
 const slipG=new T3.Group(),slipFill=new T3.MeshBasicMaterial({color:0xffb547,transparent:true,opacity:.14,depthWrite:false,fog:false}),slipLine=new T3.LineBasicMaterial({color:0xffb547,fog:false});
 scene3.add(slipG);slipG.layers.set(1);
 /* Med moor drop zone: a dashed ring with an anchor mark on the water, the same amber as the berth */
-const runFaint=new T3.LineBasicMaterial({color:0xffb547,transparent:true,opacity:.35,fog:false});
+const runFaint=new T3.LineBasicMaterial({color:0xffb547,transparent:true,opacity:.35,fog:false}),runLine=new T3.LineBasicMaterial({color:0xffb547,fog:false}),runFill=new T3.MeshBasicMaterial({color:0xffb547,transparent:true,opacity:.14,depthWrite:false,fog:false});
 const runG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)continue;const a0=k/N*TAU,a1=(k+1)/N*TAU;pts.push(new T3.Vector3(Math.cos(a0),0,Math.sin(a0)),new T3.Vector3(Math.cos(a1),0,Math.sin(a1)));}
   const geo=new T3.BufferGeometry().setFromPoints(pts),disc=new T3.CircleGeometry(1,48).rotateX(-Math.PI/2);
-  [RUN_START,...RUN_RINGS].forEach((q,i)=>{const r=new T3.Group();r.add(new T3.LineSegments(geo,slipLine),new T3.Mesh(disc,slipFill));r.position.set(q[0],.9,q[1]);r.layers.set(1);r.children.forEach(c=>c.layers.set(1));g.add(r);});
+  [RUN_START,[0,1740,40]].forEach((q,i)=>{const r=new T3.Group();r.add(new T3.LineSegments(geo,runLine),new T3.Mesh(disc,runFill));r.position.set(q[0],.9,q[1]);r.layers.set(1);r.children.forEach(c=>c.layers.set(1));g.add(r);});
   g.visible=false;g.layers.set(1);scene3.add(g);return g;})();
 const medG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)continue;const a0=k/N*TAU,a1=(k+1)/N*TAU;pts.push(new T3.Vector3(Math.cos(a0),0,Math.sin(a0)),new T3.Vector3(Math.cos(a1),0,Math.sin(a1)));}
   g.add(new T3.LineSegments(new T3.BufferGeometry().setFromPoints(pts),slipLine));
@@ -2156,7 +2160,8 @@ function sync3D(dt){
     else S.snap=null;}
   else whip[0].visible=whip[1].visible=false;
   slipG.visible=!(stops&&S.done)&&!explore;
-  {runG.visible=reefRun&&!S.done;if(runG.visible)runG.children.forEach((g,i)=>{const fin=i>0,q=fin?RUN_RINGS[i-1]:RUN_START;g.visible=true;g.children[1].visible=fin;g.scale.setScalar(q[2]*(fin?1+.04*Math.sin(T*3):1));g.children[0].material=fin?slipLine:runFaint;});} /* start circle faint, finish circle filled and pulsing */
+  {runG.visible=reefRun;if(runG.visible){const ok=!!S.runDone,hex=ok?0x3ddc84:0xffb547;runLine.color.setHex(hex);runFill.color.setHex(hex);runFill.opacity=ok?.3:.14;
+    runG.children.forEach((g,i)=>{const fin=i>0,q=fin?runFin():RUN_START;g.position.set(q[0],.9,q[1]);g.children[1].visible=fin;g.scale.setScalar(q[2]*(fin&&!ok?1+.04*Math.sin(T*3):1));g.children[0].material=fin?runLine:runFaint;});}} /* start circle faint, finish circle filled and pulsing */
   {const mz=medZone(),show=!!mz&&!S.done&&S.mode!=='depart'&&!medAnchors();medG.visible=show;if(show){medG.position.set(mz.x,.9,mz.y);medG.scale.setScalar(mz.r);medG.rotation.y=-slip.h-Math.PI/2; /* the anchor's crown points away from the berth */}}
   const hex=S.inPos?0x3ddc84:0xffb547;slipFill.color.setHex(hex);slipLine.color.setHex(hex);slipFill.opacity=S.inPos?.16+.25*S.hold/3:.13;
   foamPass(dt);
@@ -2255,7 +2260,7 @@ function updateMooringUI(){
     $('hvBtn').classList.toggle('on',haul>0);$('slBtn').classList.toggle('on',haul<0);}
 }
 function hud(){
-  {const sb=$('secureBtn'),show=state==='play'&&!!S.secureReady&&!S.done&&S.mode!=='depart';if(sb.hidden===show){sb.hidden=!show;invalidateLayout&&invalidateLayout();}}
+  {const sb=$('secureBtn'),lbl=reefRun?'Safe passage':'All secure';if(sb.textContent!==lbl)sb.textContent=lbl;const show=state==='play'&&!!S.secureReady&&!S.done&&S.mode!=='depart';if(sb.hidden===show){sb.hidden=!show;invalidateLayout&&invalidateLayout();}}
   hudFast();const now=performance.now();if(now-hudLast<1000/15)return;hudLast=now;
   $('bTime').textContent=fmt(S.t);$('dmgBar').style.width=(100-S.damage)+'%';$('dmgBar').style.background=S.damage>60?'var(--port)':S.damage>25?'var(--amber)':'var(--stbd)';hullMeter.setAttribute('aria-valuenow',Math.round(100-S.damage));
   const u=S.u*KN;$('iSpd').firstChild.nodeValue=(Math.abs(u)<.05?'0.0':(u<0?'▼ ':'')+Math.abs(u).toFixed(1));
@@ -2756,7 +2761,7 @@ function start(){
   releaseControls();paused=false;
   camOff.x=camOff.y=0;$('menu').hidden=true;$('help').hidden=true;$('result').hidden=true;
   reset();state='play';acc=0;setPaused(false,false);refreshModalState(glc);
-  toast(explore?'Explore · the whole harbour is yours, out through the reef if you like':reefRun?'Reef run · drive through the rings, out through the pass to sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
+  toast(explore?'Explore · the whole harbour is yours, out through the reef if you like':reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
 }
 let paused=false,hold=false;
 function setPaused(value,announce=true){
