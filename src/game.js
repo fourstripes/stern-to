@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-explore';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-explore';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-rings';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-rings';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -263,7 +263,7 @@ const trafficContact=o=>({id:o.tr.id,x:o.x,y:o.y,heading:o.psi,length:o.l,beam:o
 const inHarbour=(x,y)=>(LV.harbourZones||[]).some(([x0,y0,x1,y1])=>x>=x0*GEO&&x<=x1*GEO&&y>=y0*GEO&&y<=y1*GEO);
 function updateNavigation(dt=0){
   if(!S||explore)return;
-  if(reefRun){let k=REEF_CH.length-1;for(let i=0;i<REEF_CH.length;i++)if(REEF_CH[i][1]>S.y+25){k=i;break;}navCache.path=[REEF_CH[k]];navCache.index=0;navCache.key='reef';return;}
+  if(reefRun){const q=RUN_RINGS[Math.min(S.ring||0,RUN_RINGS.length-1)];navCache.path=[[q[0],q[1]]];navCache.index=0;navCache.key='reef';return;}
   const mz=S.mode!=='depart'&&!S.anchors.length&&!S.anchorCmd?medZone():null;
   const goal=S.mode==='depart'?[LV.start[0]*GEO,LV.start[1]*GEO]:mz?[mz.x,mz.y]:[slip.x,slip.y],key=lvI+'|'+shipId+'|'+S.stage+'|'+S.mode+'|'+(mz?'z':'b');
   const here=[S.x,S.y],clearance=BEAM*.5+.6*GEO;
@@ -651,9 +651,14 @@ function step(dt){
   if(S.damage>=100&&!S.wreck){S.wreck=true;if(!S.fire)S.fire={a:0,b:0};finish(false);}
 }
 
+/* the reef run course: rings to drive through, A to B, from the mouth out through the pass to the open sea */
+const RUN_RINGS=[[0,760,34],...REEF_CH.slice(1).map((q,i,a)=>[q[0],q[1],i===a.length-1?60:30])];
 function reefRunCheck(){
   if(!reefRun||state!=='play'||S.done||S.wreck)return;
-  if(S.y>1470&&Math.abs(S.x)<260){S.done=true;finish('reef');}
+  const k=S.ring||0,q=RUN_RINGS[k];
+  if(q&&Math.hypot(S.x-q[0],S.y-q[1])<q[2]){S.ring=k+1;
+    if(S.ring>=RUN_RINGS.length){S.done=true;finish('reef');}
+    else toast('Ring '+S.ring+' of '+RUN_RINGS.length,900);}
 }
 /* ---------- results ---------- */
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -1488,6 +1493,11 @@ LAND.forEach((L,ri)=>{const N=360,R=14,RR=2*R,pos=[],colr=[],idx=[],haze=ri?.55:
 const slipG=new T3.Group(),slipFill=new T3.MeshBasicMaterial({color:0xffb547,transparent:true,opacity:.14,depthWrite:false,fog:false}),slipLine=new T3.LineBasicMaterial({color:0xffb547,fog:false});
 scene3.add(slipG);slipG.layers.set(1);
 /* Med moor drop zone: a dashed ring with an anchor mark on the water, the same amber as the berth */
+const runFaint=new T3.LineBasicMaterial({color:0xffb547,transparent:true,opacity:.35,fog:false});
+const runG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)continue;const a0=k/N*TAU,a1=(k+1)/N*TAU;pts.push(new T3.Vector3(Math.cos(a0),0,Math.sin(a0)),new T3.Vector3(Math.cos(a1),0,Math.sin(a1)));}
+  const geo=new T3.BufferGeometry().setFromPoints(pts),disc=new T3.CircleGeometry(1,48).rotateX(-Math.PI/2);
+  for(const q of RUN_RINGS){const r=new T3.Group();r.add(new T3.LineSegments(geo,slipLine),new T3.Mesh(disc,slipFill));r.position.set(q[0],.9,q[1]);r.layers.set(1);r.children.forEach(c=>c.layers.set(1));g.add(r);}
+  g.visible=false;g.layers.set(1);scene3.add(g);return g;})();
 const medG=(()=>{const g=new T3.Group(),pts=[],N=48;for(let k=0;k<N;k++){if(k%2)continue;const a0=k/N*TAU,a1=(k+1)/N*TAU;pts.push(new T3.Vector3(Math.cos(a0),0,Math.sin(a0)),new T3.Vector3(Math.cos(a1),0,Math.sin(a1)));}
   g.add(new T3.LineSegments(new T3.BufferGeometry().setFromPoints(pts),slipLine));
   g.add(new T3.Mesh(new T3.CircleGeometry(1,48).rotateX(-Math.PI/2),slipFill));
@@ -2139,6 +2149,7 @@ function sync3D(dt){
     else S.snap=null;}
   else whip[0].visible=whip[1].visible=false;
   slipG.visible=!(stops&&S.done)&&!explore;
+  {const k=S.ring||0;runG.visible=reefRun&&!S.done;if(runG.visible)runG.children.forEach((g,i)=>{g.visible=i>=k&&i<=k+1;g.children[1].visible=i===k;g.scale.setScalar(RUN_RINGS[i][2]*(i===k?1+.04*Math.sin(T*3):1));g.children[0].material=i===k?slipLine:runFaint;});}
   {const mz=medZone(),show=!!mz&&!S.done&&S.mode!=='depart'&&!medAnchors();medG.visible=show;if(show){medG.position.set(mz.x,.9,mz.y);medG.scale.setScalar(mz.r);medG.rotation.y=-slip.h-Math.PI/2; /* the anchor's crown points away from the berth */}}
   const hex=S.inPos?0x3ddc84:0xffb547;slipFill.color.setHex(hex);slipLine.color.setHex(hex);slipFill.opacity=S.inPos?.16+.25*S.hold/3:.13;
   foamPass(dt);
@@ -2656,7 +2667,7 @@ LEVELS.forEach((L,i)=>{const b=document.createElement('button');b.className='bc'
   b.onclick=()=>pick(i);bEl.appendChild(b);});
 const MISSION_I=LEVELS.findIndex(L=>L.mission);
 {const b=document.createElement('button');b.className='bc explore';b.type='button';b.innerHTML='<strong>Explore</strong><em>Free play, drive anywhere</em>';b.onclick=()=>pick(MISSION_I,true);bEl.appendChild(b);}
-{const b=document.createElement('button');b.className='bc reefrun';b.type='button';b.innerHTML='<strong>Reef run</strong><em>Out through the pass, tide and swell</em>';b.onclick=()=>pick(MISSION_I,'reef');bEl.appendChild(b);}
+{const b=document.createElement('button');b.className='bc reefrun';b.type='button';b.innerHTML='<strong>Reef run</strong><em>A to B through the rings</em>';b.onclick=()=>pick(MISSION_I,'reef');bEl.appendChild(b);}
 const sEl=$('shipSel');
 Object.keys(SHIPS).forEach(id=>{const b=document.createElement('button');b.className='btn';b.type='button';b.textContent=SHIPS[id].name;b.onclick=()=>setShip(id);sEl.appendChild(b);});
 function setShip(id){
@@ -2738,7 +2749,7 @@ function start(){
   releaseControls();paused=false;
   camOff.x=camOff.y=0;$('menu').hidden=true;$('help').hidden=true;$('result').hidden=true;
   reset();state='play';acc=0;setPaused(false,false);refreshModalState(glc);
-  toast(explore?'Explore · the whole harbour is yours, out through the reef if you like':reefRun?'Reef run · follow the marks out through the pass to the open sea. Mind the tide and the reef':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
+  toast(explore?'Explore · the whole harbour is yours, out through the reef if you like':reefRun?'Reef run · drive through the rings, out through the pass to sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
 }
 let paused=false,hold=false;
 function setPaused(value,announce=true){
