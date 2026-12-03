@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-layout';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-layout';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-layout2';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-layout2';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1018,7 +1018,7 @@ function makeTender(){
      white console and dark windscreen under a broad rounded T-top with radar dome and outriggers; tan cushions; four
      rounded white outboards set low on a bracket behind the transom, each on its own steering pivot. No crew. */
   const g=new T3.Group(),L=LEN,add=(geo,m,parent=g)=>{const me=new T3.Mesh(geo,m);parent.add(me);return me;};
-  const navy=M('#17233d',.26),white=M('#f3f4f2',.32),cush=M('#c9a477',.75),dark=M('#121820',.3),dbl=(h,r)=>{const m=Object.assign(new T3.MeshStandardMaterial({color:col(h),roughness:r,metalness:.05}),{side:T3.DoubleSide});sharedMaterials.add(m);return m;},teak=dbl('#8a5a34',.6),deckM=dbl('#f0eee8',.85),whiteD=dbl('#f3f4f2',.32);
+  const navy=M('#17233d',.26),white=M('#f3f4f2',.32),cush=M('#c9a477',.75),dark=M('#121820',.3),dbl=(h,r)=>{const k='dbl|'+h+'|'+r;if(!matC[k]){matC[k]=Object.assign(new T3.MeshStandardMaterial({color:col(h),roughness:r,metalness:.05}),{side:T3.DoubleSide});sharedMaterials.add(matC[k]);}return matC[k];},teak=dbl('#8a5a34',.6),deckM=dbl('#f0eee8',.85),whiteD=dbl('#f3f4f2',.32);
   const sm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
   /* stations from the transom (t=0) to the stem (t=1) */
   const sheer=t=>1.2+.75*t*t,keel=t=>-.95+2.15*Math.pow(sm(.55,1,t),1.6),chineY=t=>-.3+1.15*Math.pow(sm(.45,1,t),1.3);
@@ -1044,7 +1044,7 @@ function makeTender(){
   {const P=[],I=[];for(let i=0;i<=NS;i++){const t=Math.pow(i/NS,.9),x=-L/2+t*L,w=Math.max(0,halfW(Math.min(t,.999))-.26),y=sheer(t)-.42;P.push(x,y,-w,x,y,w);if(i){const a=2*(i-1),b=2*i;I.push(a,a+1,b,a+1,b+1,b);}}
     const gg=new T3.BufferGeometry();gg.setAttribute('position',new T3.Float32BufferAttribute(P,3));gg.setIndex(I);gg.computeVertexNormals();const n=gg.attributes.normal;for(let k=0;k<n.count;k++)n.setXYZ(k,0,1,0);add(gg,deckM);}
   {const P=[],I=[];for(let i=0;i<=NS;i++){const t=Math.pow(i/NS,.9),x=-L/2+t*L,w=Math.max(0,halfW(Math.min(t,.999))-.26),y=sheer(t);for(const sd of [-1,1])P.push(x,y-.02,sd*w,x,y-.42,sd*w);if(i){const a=4*(i-1),b=4*i;I.push(a,a+1,b,b,a+1,b+1,a+2,b+2,a+3,a+3,b+2,b+3);}}
-    const gg=new T3.BufferGeometry();gg.setAttribute('position',new T3.Float32BufferAttribute(P,3));gg.setIndex(I);gg.computeVertexNormals();const m=Object.assign(M('#eef0ee',.5),{side:T3.DoubleSide});sharedMaterials.add(m);add(gg,m);} /* white inside of the bulwarks */
+    const gg=new T3.BufferGeometry();gg.setAttribute('position',new T3.Float32BufferAttribute(P,3));gg.setIndex(I);gg.computeVertexNormals();add(gg,dbl('#eef0ee',.5));} /* white inside of the bulwarks */
   const dy=x=>sheer((x+L/2)/L)-.42; /* deck height at x */
   const glass=new T3.MeshStandardMaterial({color:col('#1d2a33'),roughness:.12,metalness:.1});
   const box=(w,h,d,x,y,z,m,r=0)=>{const gg=new T3.BoxGeometry(w,h,d);if(r)gg.rotateZ(r);gg.translate(x,y,z);return add(gg,m);};
