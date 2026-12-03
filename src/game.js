@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-layout2';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-layout2';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-profile';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-profile';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1021,19 +1021,24 @@ function makeTender(){
   const navy=M('#17233d',.26),white=M('#f3f4f2',.32),cush=M('#c9a477',.75),dark=M('#121820',.3),dbl=(h,r)=>{const k='dbl|'+h+'|'+r;if(!matC[k]){matC[k]=Object.assign(new T3.MeshStandardMaterial({color:col(h),roughness:r,metalness:.05}),{side:T3.DoubleSide});sharedMaterials.add(matC[k]);}return matC[k];},teak=dbl('#8a5a34',.6),deckM=dbl('#f0eee8',.85),whiteD=dbl('#f3f4f2',.32);
   const sm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
   /* stations from the transom (t=0) to the stem (t=1) */
-  const sheer=t=>1.2+.75*t*t,keel=t=>-.95+2.15*Math.pow(sm(.55,1,t),1.6),chineY=t=>-.3+1.15*Math.pow(sm(.45,1,t),1.3);
+  const sheer=t=>1.12+1.25*Math.pow(t,2.3),keel=t=>-.95+2.15*Math.pow(sm(.55,1,t),1.6),chineY=t=>-.3+1.15*Math.pow(sm(.45,1,t),1.3);
   const halfW=t=>{const aft=1-.09*Math.pow(1-Math.min(1,t/.03),2); /* broad to a square transom with small rounded corners */
     return 2.2*aft*(t<.45?.985+.015*sm(0,.45,t):Math.pow(Math.max(0,1-Math.pow((t-.45)/.55,2.1)),.6));};
   const NS=46,sec=t=>{const wg=halfW(t),wc=wg*(.8-.25*sm(.5,1,t)),yk=keel(t),yc=Math.min(chineY(t),sheer(t)-.25),yg=sheer(t);
     return [[0,yk],[wc*.55,yk+(yc-yk)*.42],[wc,yc],[wc*1.02,yc+.04],[wc+(wg-wc)*.82,yc+(yg-yc)*.42],[wg,yg]];};
   const pos=[],idx=[],NP=6;
   for(let i=0;i<=NS;i++){const t=Math.pow(i/NS,.9),x=-L/2+t*L,S2=sec(Math.min(t,.999));
-    for(const sd of [-1,1])for(const [z,y] of S2)pos.push(x,y,sd*z);}
+    for(const sd of [-1,1])for(const [z,y] of S2)pos.push(x+.32*Math.max(0,y-keel(Math.min(t,.999)))*sm(.8,1,t),y,sd*z);} /* the stem rakes forward */
   const V=(i,sd,k)=>i*NP*2+(sd>0?NP:0)+k;
   for(let i=0;i<NS;i++)for(const sd of [-1,1])for(let k=0;k<NP-1;k++){const a=V(i,sd,k),b=V(i+1,sd,k),c=V(i+1,sd,k+1),d=V(i,sd,k+1);sd>0?idx.push(a,b,c,a,c,d):idx.push(a,c,b,a,d,c);}
   for(let k=0;k<NP-1;k++){const a=V(0,-1,k),b=V(0,-1,k+1),c=V(0,1,k+1),d=V(0,1,k);idx.push(a,b,c,a,c,d);} /* transom */
   const hg=new T3.BufferGeometry();hg.setAttribute('position',new T3.Float32BufferAttribute(pos,3));hg.setIndex(idx);
-  const hgn=hg.toNonIndexed();hgn.computeVertexNormals();smoothNormals(hgn,.6);add(hgn,navy);
+  const hgn=hg.toNonIndexed();hgn.computeVertexNormals();smoothNormals(hgn,.6);
+  if(!matC.tenderHull){const m=new T3.MeshStandardMaterial({color:col('#f1f2ef'),roughness:.24,metalness:.05});
+    m.onBeforeCompile=sh=>{sh.vertexShader='varying float vHY;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvHY=position.y;');
+      sh.fragmentShader='varying float vHY;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vHY<.16){diffuseColor.rgb=vHY>.11||vHY<.05?vec3(.03,.07,.2):vec3(.85,.87,.88);if(vHY<.0)diffuseColor.rgb=vec3(.03,.06,.14);}');};
+    m.customProgramCacheKey=()=>'tenderHull';matC.tenderHull=m;sharedMaterials.add(m);}
+  add(hgn,matC.tenderHull);
   {const k=V(NS-1,1,4)*3;g.userData.hawse=new T3.Vector3(pos[k],pos[k+1],pos[k+2]);} /* the bow fitting sits on the hull, just aft of the stem */
   /* deck, gunwale top and teak cap rail laid along the sheer */
   const strip=(inset,dy,wid,mat)=>{const P=[],I=[];for(let i=0;i<=NS;i++){const t=Math.pow(i/NS,.9),x=-L/2+t*L,w=Math.max(0,halfW(Math.min(t,.999))-inset),y=sheer(t)+dy;
@@ -1050,13 +1055,14 @@ function makeTender(){
   const box=(w,h,d,x,y,z,m,r=0)=>{const gg=new T3.BoxGeometry(w,h,d);if(r)gg.rotateZ(r);gg.translate(x,y,z);return add(gg,m);};
   const cx=.3,cy=dy(cx);
   box(2.1,1.25,1.75,cx,cy+.62,0,white); /* console */
-  box(.06,.7,1.68,cx+1.15,cy+1.5,0,glass,-.6); /* raked windscreen */
+  box(.06,1.55,1.75,cx+1.25,cy+1.85,0,glass,-.38);for(const sd of [-1,1])box(1.0,1.3,.05,cx+.8,cy+1.95,sd*.9,glass); /* tall wrap-around windscreen */
   {const r=new T3.Shape(rrShape(-2.5,-1.5,5.2,3,.55).getPoints(60));const tt=slabG(r,.1,0);tt.translate(cx-.25,cy+2.55,0);add(tt,white);} /* broad rounded T-top */
   for(const [x,z] of [[1.25,.9],[1.25,-.9],[-1.8,.9],[-1.8,-.9]])add(new T3.CylinderGeometry(.045,.045,2.5,8).translate(cx+x,cy+1.3,z),white);
   add(new T3.SphereGeometry(.45,18,8,0,TAU,0,Math.PI/2).scale(1,.5,1).translate(cx-.3,cy+2.65,0),white); /* radar dome */
   for(const sd of [-1,1]){const o=new T3.CylinderGeometry(.022,.032,6.5,6);o.translate(0,3.25,0);o.rotateX(-sd*.4);o.rotateZ(.9);o.translate(cx-.6,cy+2.6,sd*1.3);add(o,M('#d8dcdf',.3));}
   box(1.1,.5,1.7,cx-1.95,cy+.25,0,white);box(.8,.55,1.6,cx-1.95,cy+.75,0,cush); /* helm seats */
   {const cr=new T3.Shape(rrShape(1.7,-1.3,2.8,2.6,1).getPoints(50)),cg=slabG(cr,.38,0);const pa=cg.attributes.position;for(let k=0;k<pa.count;k++){const x=pa.getX(k);pa.setY(k,pa.getY(k)+dy(x));if(x>3.6)pa.setZ(k,pa.getZ(k)*(1-.35*(x-3.6)/.9));}cg.computeVertexNormals();add(cg,white);} /* low forward cabin top */
+  for(const sd of [-1,1]){const ov=new T3.CircleGeometry(1,24);ov.scale(1.1,.17,1);if(sd<0)ov.rotateY(Math.PI);ov.translate(3.1,dy(3.1)+.22,sd*1.33);add(ov,glass);} /* dark oval ports in the cabin top */
   box(1.8,.3,2.2,5.4,dy(5.4)+.15,0,cush);box(1.5,.32,2.8,-L/2+1.3,dy(-L/2+1.3)+.16,0,cush); /* bow and aft seating */
   /* engine bracket and four rounded white outboards, low on the transom */
   box(1,.75,3.6,-L/2-.5,.6,0,white);box(1.02,.05,3.62,-L/2-.5,1,0,teak); /* engine platform with a teak top across the transom */
