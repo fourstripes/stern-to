@@ -3,8 +3,8 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261126-arcadefoil';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-feather';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-feather';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261203-hump';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261203-hump';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -35,9 +35,9 @@ let buoys=[],obstacles=[],lvI=0,LV=LEVELS[0],slip=LV.slip,stops=null,allSlips=[]
    holes the yacht; running onto the shore wrecks her. Outside the reef a long ocean swell runs in. */
 let worldEdge=true; /* the reef, shore and ocean swell (open-water handling tests switch them off) */
 const EXIT_A=Math.PI/2,REEF_RIN=990,REEF_HW=38,OCEAN_R0=1180,OCEAN_R1=1480;
-const REEF_CH=[[0,800],[22,900],[-8,1000],[14,1110],[0,1220],[0,1330],[0,1440]]; /* a gentle wiggle through the reef */
+const REEF_CH=[[0,800],[0,930],[14,1010],[32,1080],[14,1150],[0,1230],[0,1440]]; /* straight, then one gentle hump to port and back: a camel's back */
 const RUN_A=[250,770,180]; /* reef run start: inside the lagoon, heading west with the reef to port, one left turn into the pass */
-const REEF_KNOB=[-43,1060,20],KNOB_MARK={x:-20,y:1060,t:'red'}; /* a coral knob standing a little into the pass, marked red: a jink round it */ /* the channel's centreline (x east, y south) */
+const REEF_KNOB=[-15,1080,20],KNOB_MARK={x:8,y:1080,t:'red'}; /* a coral knob on the inside of the hump, marked red: she has to follow the hump round it */ /* the channel's centreline (x east, y south) */
 const reefChD=(x,y)=>{let m=1e9;for(let i=0;i<REEF_CH.length-1;i++){const a=REEF_CH[i],b=REEF_CH[i+1],ex=b[0]-a[0],ey=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*ex+(y-a[1])*ey)/(ex*ex+ey*ey)));m=Math.min(m,Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t));}return m;};
 const reefWob=(x,y)=>6*Math.sin(x*.05+y*.031)+4*Math.sin(x*.13-y*.09); /* ragged reef edges; the channel narrows and widens with it */
 /* the tide runs along the channel, strongest where the pass is narrow, nothing on the open sea or in the harbour */
@@ -908,7 +908,8 @@ const STEM_FINE=.6,stemFine=(x,tip=BOW_TIP)=>{const d=tip-x;if(d<=0||d>=5)return
 const stemK=y=>ssm(3.1,.6,y); /* round at the deck, sharp from about half a metre above the waterline down */
 const fineStem=(g,tip)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const x=pa.getX(k);if(x>tip-5)pa.setZ(k,pa.getZ(k)*(1-(1-stemFine(x,tip))*stemK(pa.getY(k))));}pa.needsUpdate=true;};
 fineStem(YG[0][0],BOW_TIP);fineStem(YG[1][0],BOW_TIP*1.003);
-const HULL_WL=x=>HULL_SIDE(x)*stemFine(x); /* half-width at the waterline, with the fine entry */
+const HULL_WL=x=>HULL_SIDE(x)*stemFine(x);
+const hullHalfAt=(x,yu)=>HULL_SIDE(x)*(1-(1-stemFine(x))*stemK(yu)); /* half-width in hull units at height yu (hull units): fine at the waterline, flaring to the round deck */ /* half-width at the waterline, with the fine entry */
 /* The hull top and the teak deck are rebuilt as fine fore-and-aft strips that follow the sheer exactly. Large extruded caps
    only bend at their corners, and with a strong sheer the hull cap poked up through the deck. */
 const dropTopCap=(g,top,low=false)=>{const pa=g.attributes.position,keep=[];for(let t=0;t<pa.count;t+=3){let up=0;for(let k=0;k<3;k++)if(low?pa.getY(t+k)<top+1e-4:pa.getY(t+k)>top-1e-4)up++;if(up<3)keep.push(t);}
@@ -1240,7 +1241,7 @@ function updateDrops(dt){
     dS[o]+=dS[o+3]*dt;dS[o+1]+=dS[o+4]*dt;dS[o+2]+=dS[o+5]*dt;
     if(hullOn){const rx=dS[o]-own.position.x,rz=dS[o+2]-own.position.z;
       if(rx*rx+rz*rz<hullR2){const lx=rx*hc+rz*hs,lz=-rx*hs+rz*hc,xl=lx/SL; /* the plating is solid: spray never passes through or out of her */
-        if(xl>-25.6&&xl<BOW_TIP&&dS[o+1]<deckY+sheerAt(lx)+.5){const half=(xl>-25?HULL_WL(clamp(xl,-25,25)):HULL_SIDE(-25))*SB+.05;
+        if(xl>-25.6&&xl<BOW_TIP&&dS[o+1]<deckY+sheerAt(lx)+.5){const half=(xl>-25?hullHalfAt(clamp(xl,-25,25),Math.max(0,dS[o+1]-own.position.y)/(deckY/3.38)):HULL_SIDE(-25))*SB+.05;
           if(Math.abs(lz)<half){const sd=lz<0?-1:1,nz=sd*half;dS[o]=own.position.x+lx*hc-nz*hs;dS[o+2]=own.position.z+lx*hs+nz*hc;
             const vn=-dS[o+3]*hs*sd+dS[o+5]*hc*sd;if(vn<0){dS[o+3]-=vn*-hs*sd*1.3;dS[o+5]-=vn*hc*sd*1.3;}}}}}
     const f=dS[o+6]/dS[o+7],j=i*4;P[j]=dS[o];P[j+1]=dS[o+1];P[j+2]=dS[o+2];P[j+3]=dS[o+8];
@@ -1261,7 +1262,7 @@ const ownInv=new T3.Matrix4(),hullV=new T3.Vector3();
 function keepOffHull(q){
   hullV.set(q.x,q.y,q.z).applyMatrix4(ownInv);const xl=hullV.x/SL;
   if(xl<-25.8||xl>BOW_TIP+.4||hullV.y>deckY+sheerAt(hullV.x)+.8)return;
-  const f=q.life/q.max,size=q.streak?q.s*2:q.s*(1+(1-f)*(q.mist?2.4:1.4)),half=(xl>-25?HULL_SIDE(clamp(xl,-25,25)):HULL_SIDE(-25))*SB,need=half+size*.45+.2;
+  const f=q.life/q.max,size=q.streak?q.s*2:q.s*(1+(1-f)*(q.mist?2.4:1.4)),yu=Math.max(0,hullV.y)/(deckY/3.38),half=(xl>-25?hullHalfAt(clamp(xl,-25,25),yu):HULL_SIDE(-25))*SB,need=half+size*.45+.2;
   if(Math.abs(hullV.z)>=need)return;
   const sd=Math.sign(hullV.z)||1;hullV.z=sd*need;hullV.applyMatrix4(own.matrixWorld);q.x=hullV.x;q.z=hullV.z;
   const c0=Math.cos(S.psi),s0=Math.sin(S.psi),nx=-s0*sd,nz=c0*sd,vn=q.vx*nx+q.vz*nz;if(vn<1){q.vx+=(1-vn)*nx;q.vz+=(1-vn)*nz;}
@@ -1275,14 +1276,14 @@ function updateSmoke(dt){
     const c0=Math.cos(S.psi),s0=Math.sin(S.psi),bvx=S.u*c0-S.v*s0,bvz=S.u*s0+S.v*c0,pPort=.5+.42*Q.bias;
     /* the moment she punches in: a patch of white water bursts out across the surface from both bow shoulders */
     if(!Q.foam){/* the moment she punches in, a fan of fine spray is driven forward and out ahead of the stem */
-      for(let i=0,n=Math.round(30*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(0,2.5)*SL;v3a.set(xm,rnd(0,.5)*SL,sd*(HULL_WL(xm/SL)*SB+.35)).applyMatrix4(own.matrixWorld);
+      for(let i=0,n=Math.round(30*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(0,2.5)*SL;v3a.set(xm,rnd(0,.5)*SL,sd*(HULL_SIDE(xm/SL)*SB+.35)).applyMatrix4(own.matrixWorld);
         const f=rnd(.8,2.8)*Q.k*Math.sqrt(SL),o=rnd(.5,2.4)*(.6+.6*Q.k),u=rnd(1.2,3.3)*Q.peak*(.6+.6*Q.k);
         drops(v3a.x,v3a.y,v3a.z,bvx+c0*f-s0*sd*o,u,bvz+s0*f+c0*sd*o,6,.7,.014*Math.sqrt(SL),rnd(.9,1.5),v3a.y-1.5);}
       Q.foam=true;for(let i=0,n=Math.round(26*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(.5,7)*SL;v3a.set(xm,0,sd*(hullHW(xm)+.3)).applyMatrix4(own.matrixWorld);
       const o=rnd(1.5,4.5)*(.7+.3*Q.k);spawn(1,v3a.x,v3a.z,bvx*.6-s0*sd*o,bvz*.6+c0*sd*o,rnd(1,1.8)*Math.sqrt(SL),rnd(3.5,6),.5);}}
     /* a heavy plunge ships green water: it rolls back over the foredeck and pours off */
-    if(Q.k>1.1&&!Q.green){Q.green=true;for(let i=0;i<26;i++){const xm=STEM_X()-rnd(1,8)*SL;v3a.set(xm,deckY+sheerAt(xm)+rnd(.2,.6),rnd(-1,1)*hullHW(xm)*.55).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;
-      q.spray=true;q.mist=true;q.bright=true;q.dr=rnd(.8,1.4);q.g=.4;q.sp.material.color.setHex(0xf2f6f7);q.life=q.max=rnd(1.4,2.2);q.s=rnd(.9,1.6)*Math.sqrt(SL);q.vx=bvx*.85-c0*rnd(.6,2);q.vz=bvz*.85-s0*rnd(.6,2);q.vy=rnd(.1,.5);}}
+    if(Q.k>1.1&&!Q.green){Q.green=true;for(let i=0;i<26;i++){const xm=STEM_X()-rnd(.5,7)*SL,gsd=Math.random()<pPort?-1:1;v3a.set(xm,deckY+sheerAt(xm)+rnd(.1,.4),gsd*(HULL_SIDE(xm/SL)*SB+.4)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break; /* it comes over the rail from outside */
+      q.spray=true;q.mist=true;q.bright=true;q.dr=rnd(.8,1.4);q.g=.4;q.sp.material.color.setHex(0xf2f6f7);q.life=q.max=rnd(1.4,2.2);q.s=rnd(.9,1.6)*Math.sqrt(SL);const inw=rnd(1.5,3.5);q.vx=bvx*.85-c0*rnd(.6,2)+s0*gsd*inw;q.vz=bvz*.85-s0*rnd(.6,2)-c0*gsd*inw;q.vy=rnd(1.2,2.6);}} /* up and in across the foredeck */
     for(let i=0,n=cnt2((6+26*Q.k*Q.k)*dt/Q.dur);i<n;i++){
       const sd=Math.random()<pPort?-1:1,weather=(sd<0)===(Q.bias>0),ph=Math.pow(Math.random(),.7)*Math.min(1,Q.t/Q.dur);
       const xm=STEM_X()-(.4+Math.pow(Math.random(),.8)*5)*SL,lift=.2+ph*2.2*SL*Q.peak*rnd(.5,1);
