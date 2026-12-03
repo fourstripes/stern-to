@@ -1,6 +1,6 @@
 # Stern-To
 
-A browser docking simulator with a 12 m foiling tender, 50 m superyacht and 74 m megayacht. Practise three berths, sail the four-stop mission, Explore (free play round the whole harbour, no berth or clock), or try the Reef run (a short A-to-B game: from a circle at the harbour mouth, out through the reef pass to a circle in the open sea, against a tide and a building swell). Or sail the four-stop mission (it opens at night and dawn breaks on the way to the shipyard) with wind, swell, traffic, mooring lines, fenders and anchors. The tender is just for fun: it plays the three harbours, and the mission is for the yachts.
+A browser docking simulator with a 12 m foiling tender, 50 m superyacht and 74 m megayacht. Practise three berths, sail the four-stop mission, Explore (free play round the whole harbour, no berth or clock), or try the Reef run (a short A-to-B game: from circle A at the harbour mouth, out through the reef pass to circle B well out in the open sea, against a tide and a building swell). Or sail the four-stop mission (it opens at night and dawn breaks on the way to the shipyard) with wind, swell, traffic, mooring lines, fenders and anchors. The tender is just for fun: it plays the three harbours, and the mission is for the yachts.
 
 ## Run the game
 
