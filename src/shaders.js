@@ -29,7 +29,7 @@ vec3 sky(vec3 d,float fine){
    boil at the props and thruster */
 export const HULL_GLSL=`
 #define SQ(x) ((x)*(x))
-uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp;uniform float uQuarter;
+uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp;uniform float uQuarter,uYaw;
 float hullH(vec2 p){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
   if(dot(d,d)>L*L*36.)return 0.;
@@ -38,10 +38,10 @@ float hullH(vec2 p){
   float h=min(.5,.03*U*U)*sc*exp(-SQ((back+1.)/(4.5*sc))-SQ(ly/(B*1.6)));
   /* Kelvin wake: divergent arms at 19.5 deg (tan .354) that close up above a length Froude number of 0.5,
      crest spacing growing with speed squared, and a soft transverse train inside the wedge astern */
-  float U2=max(U*U,1.5),frL=abs(U)/sqrt(19.62*L),wedge=.354*min(1.,.5/max(frL,.01)),way=smoothstep(1.,3.,U); /* her own wave pattern only forms with way on, never while she turns on the spot */
-  h+=way*min(.34,.022*U*U)*sc*exp(-SQ((abs(ly)-B*.8-wedge*back)/(2.4*sc)))*smoothstep(0.,8.*sc,back)*exp(-back/(L*2.4))*(.75*cos(back*14.7/U2)+.45*cos(back*1.25/sc));
+  float U2=max(U*U,1.5),frL=abs(U)/sqrt(19.62*L),wedge=.354*min(1.,.5/max(frL,.01)),way=smoothstep(1.,3.,U)*(1.-smoothstep(.15,.45,uYaw)); /* tied to the hull, so it only shows going straight: in a turn the lines she leaves on the water take over */ /* her own wave pattern only forms with way on, never while she turns on the spot */
+  h+=way*min(.34,.022*U*U)*sc*exp(-SQ((abs(ly)-B*.8-wedge*back)/(2.4*sc)))*smoothstep(0.,8.*sc,back)*exp(-back/(L*.7))*(.75*cos(back*14.7/U2)+.45*cos(back*1.25/sc));
   float sb=back-2.*L;
-  if(sb>0.)h+=way*min(.22,.011*U*U)*sc*cos(sb*9.81/U2)*smoothstep(0.,5.*sc,sb)*exp(-sb/(L*2.5))*(1.-smoothstep(.6,1.,abs(ly)/max(B,wedge*back)));
+  if(sb>0.)h+=way*min(.22,.011*U*U)*sc*cos(sb*9.81/U2)*smoothstep(0.,5.*sc,sb)*exp(-sb/(L*.8))*(1.-smoothstep(.6,1.,abs(ly)/max(B,wedge*back)));
   float sv=V<0.?-1.:1.;
   h+=min(.3,.45*V*V)*sc*exp(-SQ((ly-sv*(B+1.2*sc))/(2.2*sc)))*(1.-smoothstep(L*.6,L*1.1,abs(lx)));
   float pc=uProp.x>0.?-L-4.*sc:-L+7.*sc;
