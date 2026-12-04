@@ -33,7 +33,7 @@ uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp;uniform float uQuarter,uYaw;u
 float hullH(vec2 p){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
   if(dot(d,d)>L*L*36.)return 0.;
-  float lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),U=uHull.z,V=uHull.w,sc=clamp(L/25.,.35,1.),fw=U<0.?-1.:1.;
+  float lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),U=uHull.z,V=uHull.w,sc=clamp(L/25.,.35,1.6),fw=U<0.?-1.:1.;
   float back=(fw*L-lx)*fw;
   float h=min(.5,.03*U*U)*sc*exp(-SQ((back+1.)/(4.5*sc))-SQ(ly/(B*1.6)));
   /* Kelvin wake: divergent arms at 19.5 deg (tan .354) that close up above a length Froude number of 0.5,
@@ -64,11 +64,12 @@ float hullH(vec2 p){
    pressed flat under the quarters instead of climbing the plating. */
 float sternCap(vec2 p,float y){
   if(uHullPl.w<.5)return y;
-  vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y,lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),sc=clamp(L/25.,.35,1.);
+  vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y,lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),sc=clamp(L/25.,.35,1.6);
   /* held down only against her own plating: the press follows the drawn hull outline (slight taper aft, rounded
-     corners) and eases out over a couple of metres beyond it, so the dip matches whichever yacht is sailing */
+     corners) and comes back up in a long, wide, easy curve, so the dip matches whichever yacht is sailing */
   float fx=clamp(lx/L,-1.,1.),hw=B*(fx>.1?1.-pow((fx-.1)/.9,2.15):.93+.07*clamp(fx+.9,0.,1.));
-  float m=(1.-smoothstep(-L*.6,-L*.1,lx))*smoothstep(-L-2.5*sc,-L,lx)*(1.-smoothstep(hw+.15*sc,hw+2.5*sc,abs(ly)));
+  float dl=max(abs(ly)-hw,0.),da=max(-L-lx,0.); /* how far out from the plating and astern of the transom */
+  float m=(1.-smoothstep(-L*.6,-L*.1,lx))*exp(-SQ(dl/(3.2*sc))-SQ(da/(4.5*sc))); /* full against the hull, then a long, wide easy curve back up to the open sea */
   return mix(y,min(y,uHullPl.x+uHullPl.y*lx+uHullPl.z*ly),m);
 }`;
 export const SKY_VERT=`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -136,7 +137,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
       float a=w.w*.09*exp(-age*.075)/(1.+r*.06)*exp(-x*x*.2)*wf;
       g+=dv/r*a*(-.4*x*cos(2.42*x)-2.42*sin(2.42*x));}
     /* right behind a moving transom the water is a smooth, glassy hollow until the flows close up again */
-    float sU=uHull.z,sL=uHull.x,sB=uHull.y,sSc=clamp(sL/25.,.35,1.),aft=-sL-slx,run=smoothstep(1.,4.,sU);
+    float sU=uHull.z,sL=uHull.x,sB=uHull.y,sSc=clamp(sL/25.,.35,1.6),aft=-sL-slx,run=smoothstep(1.,4.,sU);
     float hollow=run*smoothstep(-.5,1.5,aft)*(1.-smoothstep(2.+.8*sU*sSc,5.+1.6*sU*sSc,aft))*(1.-smoothstep(sB*.55,sB*.95,abs(sly)));
     g*=1.-.65*hollow;
     /* churned water inside the wake is lumpy: short steep bumps that catch the light, slowly working */

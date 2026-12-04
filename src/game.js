@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-hug';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-soft';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-hug';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-hug';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-soft';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-soft';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1073,10 +1073,10 @@ const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[1,1,1,.97,.9,.
 /* the sea as the shader draws it round the stern: the lump heaped up behind the transom, and the crest held down to her
    waterline under the quarters (mirrors hullH's lump term and sternCap), so the quarter sheets ride the same water */
 function sternSea(x,z){let y=waveH(x,z);const P=U.uHullPl.value;if(P.w<.5)return y;
-  const L=LEN/2,B=BEAM/2,dx=x-S.x,dz=z-S.y,c=Math.cos(S.psi),s=Math.sin(S.psi),lx=dx*c+dz*s,ly=-dx*s+dz*c,sc=clamp(L/25,.35,1),st=U.uStern.value;
+  const L=LEN/2,B=BEAM/2,dx=x-S.x,dz=z-S.y,c=Math.cos(S.psi),s=Math.sin(S.psi),lx=dx*c+dz*s,ly=-dx*s+dz*c,sc=clamp(L/25,.35,1.6),st=U.uStern.value;
   if(st.y>.01)y+=st.y*Math.exp(-(((lx+L+(4+.4*Math.max(S.u,0))*sc)/(4.5*sc))**2)-((ly/(B*.95))**2));
   const fx=clamp(lx/L,-1,1),hw=B*(fx>.1?1-Math.pow((fx-.1)/.9,2.15):.93+.07*clamp(fx+.9,0,1));
-  const m=(1-ssm(-L*.6,-L*.1,lx))*ssm(-L-2.5*sc,-L,lx)*(1-ssm(hw+.15*sc,hw+2.5*sc,Math.abs(ly)));
+  const dl=Math.max(Math.abs(ly)-hw,0),da=Math.max(-L-lx,0),m=(1-ssm(-L*.6,-L*.1,lx))*Math.exp(-((dl/(3.2*sc))**2)-((da/(4.5*sc))**2));
   return m>0?y+(Math.min(y,P.x+P.y*lx+P.z*ly)-y)*m:y;}
 function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa){
   for(let r=0;r<BW_R;r++){const e=BW_SEC[r],dx=x+e[0]*hp,dz=zb+sd*(e[1]*hp*out+spread*r/(BW_R-1));bwX[r]=ox+dx*c-dz*sn;bwZ[r]=oz+dx*sn+dz*c;}
