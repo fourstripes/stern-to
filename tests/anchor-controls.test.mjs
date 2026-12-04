@@ -130,15 +130,12 @@ test('a selected stowed side never falls back to the other deployed anchor or to
   assert.deepEqual(lengths(h),[20]);assert.equal(h.read('anchorHold'),null);assert.equal(h.read('haul'),0);
 });
 
-test('tender has one Bow choice and its Drop, adjustment and retrieval use only the bow anchor',t=>{
-  const h=fixture(t,'tender'),choices=[...h.document.querySelectorAll('[data-anchor]')];
-  assert.deepEqual(choices.filter(b=>!b.hidden).map(b=>[b.dataset.anchor,b.querySelector('.equipment-label').textContent]),[['0','Bow']]);
-  assert.equal(h.element('anchorDiagram').dataset.mode,'bow');
-  assert.ok(choices.filter(b=>b.hidden).every(b=>b.disabled));
+test('the sport-console tender carries no anchor gear: no Anchors card and Drop does nothing',t=>{
+  const h=fixture(t,'tender');
+  assert.equal(h.element('anchorsT').hidden,true);
   h.key('keydown','z',{target:'gl'});h.key('keydown','x',{target:'gl'});h.run('S.bowX=23.2;advanceDeckWork(1/60)');
-  assert.deepEqual(h.read('S.anchors.map(a=>[a.side,a.L0,a.held])'),[[0,3,true]]);
-  h.click('chOut');assert.deepEqual(lengths(h),[4]);h.key('keydown','b',{target:'gl'});assert.equal(h.read('S.anchors[0].weighing'),true);
-  ticks(h,160);assert.equal(h.read('S.anchors.length'),0);
+  assert.equal(h.read('S.anchors.length'),0);assert.equal(h.read('S.anchorCmd'),false);
+  h.run("setShip('super');updateMooringUI()");assert.equal(h.element('anchorsT').hidden,false);
 });
 
 test('H, J and G always operate shore lines while anchor selection and retrieval remain independent',t=>{

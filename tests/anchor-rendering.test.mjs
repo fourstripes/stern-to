@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
-const ships=['tender','super','ls'];
+const ships=['super','ls']; // the sport-console tender carries no anchor gear
 const poses=[[0,0,0],[1.1,.18,-.12],[-2.3,-.2,.09]];
 
 function game(t){const h=createGameHarness();t.after(()=>h.close());return h;}
@@ -76,6 +76,7 @@ test('stowed anchor eyes meet the actual hull pocket through all vessel scales a
       if(ship==='tender')assert.equal(e.models[1].visible,false);
     }
   }
+  select(h,'tender');pose(h,poses[0]);{const e=equipment(h);assert.ok(e.models.every(m=>!m.visible),'tender shows no anchor');}
   assert.deepEqual(h.errors,[]);assert.equal(h.fetchCalls.length,0);
 });
 
