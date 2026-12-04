@@ -39,7 +39,7 @@ float hullH(vec2 p){
   /* Kelvin wake: divergent arms at 19.5 deg (tan .354) that close up above a length Froude number of 0.5,
      crest spacing growing with speed squared, and a soft transverse train inside the wedge astern */
   float U2=max(U*U,1.5),frL=abs(U)/sqrt(19.62*L),wedge=.354*min(1.,.5/max(frL,.01)),way=smoothstep(1.,3.,U)*(1.-smoothstep(.15,.45,uYaw)); /* tied to the hull, so it only shows going straight: in a turn the lines she leaves on the water take over */ /* her own wave pattern only forms with way on, never while she turns on the spot */
-  h+=way*min(.34,.022*U*U)*sc*exp(-SQ((abs(ly)-B*.8-wedge*back)/(2.4*sc)))*smoothstep(0.,8.*sc,back)*exp(-back/(L*.7))*(.75*cos(back*14.7/U2)+.45*cos(back*1.25/sc));
+  /* (no hull-tied divergent arm: a fixed crest off the quarter caught the sun like a painted line; the lines she leaves on the water draw the wake) */
   float sb=back-2.*L;
   if(sb>0.)h+=way*min(.22,.011*U*U)*sc*cos(sb*9.81/U2)*smoothstep(0.,5.*sc,sb)*exp(-sb/(L*.8))*(1.-smoothstep(.6,1.,abs(ly)/max(B,wedge*back)));
   float sv=V<0.?-1.:1.;
@@ -180,9 +180,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
     if(dot(sd,sd)<SQ(sL*5.)){float lit2=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.)),tr=max(aft,0.);vec2 L2=vQ;
       /* a thin white line hugs the waterline aft and peels off each stern corner, opening slowly astern */
       float hug=exp(-max(hd0,0.)/.6)*step(-.1,hd0)*run*smoothstep(0.,.5,-slx/sL)*step(-sL,slx);
-      /* only the first few metres are tied to the hull; further astern the lines she left on the water take over */
-      float trail=run*step(0.,aft)*exp(-abs(abs(sly)-(sB*.97+tr*(.1+.02*sU)))/(.5+.05*tr))*exp(-tr/(sL*.3));
-      c=mix(c,foamC(n),clamp(hug+trail,0.,1.)*(.45+.55*smoothstep(.35,.7,noise(rot(L2,.4)*2.6)))*.45);
+      c=mix(c,foamC(n),clamp(hug,0.,1.)*(.45+.55*smoothstep(.35,.7,noise(rot(L2,.4)*2.6)))*.45);
       c=mix(c,c*.82,hollow*.6); /* the glassy hollow reads a shade darker */
       /* where the flows meet behind her, tumbling white water */
       float rtD=(5.+1.3*sU)*sSc,rq=(aft-rtD)/(2.5*sSc+.2*rtD);
