@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-ships2';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-spray';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-ships2';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-ships2';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-spray';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-spray';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -986,12 +986,12 @@ const crew=[makeFigure('#f6f8f9'),makeFigure('#f6f8f9'),makeFigure('#f6f8f9')];c
    patrol boats at speed. Each is a 14 x 4 ribbon in the hull's own frame, rebuilt every frame from speed, sway, yaw and
    the bow's pitch; the foam texture streams aft. Cheap: about a hundred vertices per side, no extra lights or passes. */
 const BW_N=34,BW_R=12,bowWaveTex=new T3.CanvasTexture((()=>{const w=256,h=128,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
-  g.fillStyle='rgba(255,255,255,.92)';g.fillRect(0,0,w,h); /* smooth aerated white water, soft clots and faint streaks on top */
-  for(let i=0;i<220;i++){const x=Math.random()*w,y=Math.random()*h,r=6+Math.random()*16,a=.18+Math.random()*.32;const rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,`rgba(255,255,255,${a})`);rg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=rg;g.fillRect(x-r,y-r,r*2,r*2);}
+  g.fillStyle='rgba(58,118,126,.9)';g.fillRect(0,0,w,h); /* solid sea-green water lifted by the bow; the white comes from fine streaks running with the flow, never a see-through veil */
+  for(let i=0;i<900;i++){const x=Math.random()*w,y=Math.random()*h,l=5+Math.random()*22;g.strokeStyle=`rgba(255,255,255,${.25+Math.random()*.45})`;g.lineWidth=.5+Math.random()*1.1;g.beginPath();g.moveTo(x,y);g.lineTo(x+l,y+(Math.random()-.5)*1.5);g.stroke();} /* fine linear streaks, not soft blobs, so it never reads as mist */
   g.strokeStyle='rgba(255,255,255,.22)';for(let i=0;i<30;i++){const y=Math.random()*h;g.lineWidth=.6+Math.random()*1.4;g.beginPath();g.moveTo(Math.random()*w*.3,y);g.lineTo(w*.3+Math.random()*w*.7,y+(Math.random()-.5)*6);g.stroke();}
   /* dense at the base, clearing as it climbs and spreads out (canvas bottom is the sheet's base at the hull) */
-  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,h,0,0);vg.addColorStop(0,'rgba(0,0,0,1)');vg.addColorStop(.4,'rgba(0,0,0,1)');vg.addColorStop(.75,'rgba(0,0,0,.88)');vg.addColorStop(1,'rgba(0,0,0,.65)');g.fillStyle=vg;g.fillRect(0,0,w,h);
-  g.globalCompositeOperation='source-over';{const bg=g.createLinearGradient(0,h,0,h*.55);bg.addColorStop(0,'rgba(255,255,255,.95)');bg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=bg;g.fillRect(0,0,w,h);} /* a solid white root */
+  g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,h,0,0);vg.addColorStop(0,'rgba(0,0,0,1)');vg.addColorStop(.25,'rgba(0,0,0,1)');vg.addColorStop(.5,'rgba(0,0,0,.35)');vg.addColorStop(.75,'rgba(0,0,0,0)');g.fillStyle=vg;g.fillRect(0,0,w,h);
+  g.globalCompositeOperation='source-over';{const bg=g.createLinearGradient(0,h,0,h*.8);bg.addColorStop(0,'rgba(255,255,255,.85)');bg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=bg;g.fillRect(0,0,w,h);} /* a solid white root */
   /* feathered top: above the crest the white water frays into hair-fine streaks running with the flow, with clear
      water between them, so the edge of the wash reads as torn water rather than a solid band */
   g.globalCompositeOperation='destination-out';
@@ -1227,18 +1227,15 @@ function updateSmoke(dt){
         drops(v3a.x,v3a.y,v3a.z,bvx+c0*f-s0*sd*o,u,bvz+s0*f+c0*sd*o,6,.7,.014*Math.sqrt(SL),rnd(.9,1.5),v3a.y-1.5);}
       Q.foam=true;for(let i=0,n=Math.round(26*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(.5,7)*SL;v3a.set(xm,0,sd*(hullHW(xm)+.3)).applyMatrix4(own.matrixWorld);
       const o=rnd(1.5,4.5)*(.7+.3*Q.k);spawn(1,v3a.x,v3a.z,bvx*.6-s0*sd*o,bvz*.6+c0*sd*o,rnd(1,1.8)*Math.sqrt(SL),rnd(3.5,6),.5);}}
-    /* a heavy plunge ships green water: it rolls back over the foredeck and pours off */
-    if(Q.k>1.1&&!Q.green){Q.green=true;for(let i=0;i<26;i++){const xm=STEM_X()-rnd(.5,7)*SL,gsd=Math.random()<pPort?-1:1;v3a.set(xm,deckY+sheerAt(xm)+rnd(.1,.4),gsd*(HULL_SIDE(xm/SL)*SB+.4)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break; /* it comes over the rail from outside */
-      q.spray=true;q.mist=true;q.bright=true;q.dr=rnd(.8,1.4);q.g=.4;q.sp.material.color.setHex(0xf2f6f7);q.life=q.max=rnd(1.4,2.2);q.s=rnd(.9,1.6)*Math.sqrt(SL);const inw=rnd(1.5,3.5);q.vx=bvx*.85-c0*rnd(.6,2)+s0*gsd*inw;q.vz=bvz*.85-s0*rnd(.6,2)-c0*gsd*inw;q.vy=rnd(1.2,2.6);}} /* up and in across the foredeck */
     for(let i=0,n=cnt2((6+26*Q.k*Q.k)*dt/Q.dur);i<n;i++){
       const sd=Math.random()<pPort?-1:1,weather=(sd<0)===(Q.bias>0),ph=Math.pow(Math.random(),.7)*Math.min(1,Q.t/Q.dur);
       const xm=STEM_X()-(.4+Math.pow(Math.random(),.8)*5)*SL,lift=.2+ph*2.2*SL*Q.peak*rnd(.5,1);
       v3a.set(xm,lift,sd*(hullHW(xm)+.6)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;q.x=v3a.x;q.z=v3a.z;q.hull=true;
-      const sheet=Math.random()<.3,mist=sheet||Math.random()<.94,side=weather?1.25:.55; /* some of it is a curtain flung off the flare */
+      const sheet=Math.random()<.12,mist=false,side=weather?1.25:.55; /* some of it is a curtain flung off the flare */
       const amp=.55+.9*Math.min(1.6,Q.k)*Q.peak; /* the harder she plunges, the further the spray is thrown out, up and over */
       const out=(sheet?rnd(1.4,3.6)*(.6+.4*Q.k):rnd(.3,1.3))*side*amp,up=(sheet?rnd(1.5,3.4)*Q.peak:rnd(.8,2.5)+ph*2*Q.peak)*(.7+.3*Q.k)*side*amp;
-      q.spray=true;q.bright=true;const kd=sheet?'sheet':Math.random()<.55?'drops':'mist';sprayKind(q,kd);q.dr=kd==='mist'?rnd(1.2,2):rnd(.3,.7);q.g=kd==='mist'?3:9.8;
-      q.sp.material.color.setHex(kd==='mist'?0xe7eef1:0xf4f8f9);q.life=q.max=sheet?rnd(.9,1.4):kd==='mist'?rnd(1.2,2):rnd(.6,1);q.s=(sheet?rnd(.22,.38):kd==='mist'?rnd(.2,.34):rnd(.14,.24))*(.75+.35*Math.min(1.4,Q.k))*Math.sqrt(SL);
+      q.spray=true;q.bright=true;const kd=sheet?'sheet':'drops';sprayKind(q,kd);q.dr=kd==='mist'?rnd(1.2,2):rnd(.3,.7);q.g=kd==='mist'?3:9.8;
+      q.sp.material.color.setHex(kd==='mist'?0xe7eef1:0xf4f8f9);q.life=q.max=sheet?rnd(.9,1.4):kd==='mist'?rnd(1.2,2):rnd(.6,1);q.s=(sheet?rnd(.1,.18):rnd(.05,.1))*(.75+.35*Math.min(1.4,Q.k))*Math.sqrt(SL);
       const fq=rnd(.3,1.8)*Q.k*(1-ph*.5)*Math.sqrt(SL); /* driven forward as she dives, then streaming aft */
       q.vx=bvx+c0*fq-s0*sd*out;q.vz=bvz+s0*fq+c0*sd*out;q.vy=up*(mist?.7:1);
       drops(q.x,q.y,q.z,q.vx,up,q.vz,Math.round(22+22*Math.min(1.4,Q.k)),.7*(.7+.3*Q.k)*amp,(.014+.008*Math.min(1.4,Q.k))*Math.sqrt(SL),rnd(.9,1.4),v3a.y-lift-.8);}
@@ -1246,8 +1243,8 @@ function updateSmoke(dt){
   /* a swell crest slapping the weather side bounces up the hull as a burst of spray, bigger in a bigger sea */
   if(state==='play'&&!hold&&(S.slapK||0)>.12&&puffLive<170){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),sd=-sgn(S.slapSv||1);
     for(let j=0,m=cnt2((S.slapK-.12)*14*dt);j<m;j++){const xm=rnd(-22,20)*SL;v3a.set(xm,.3,sd*(hullHW(xm)+.5)).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;q.x=v3a.x;q.z=v3a.z;q.hull=true;
-      const mist=Math.random()<.35,up=rnd(1.4,3.2)*Math.sqrt(env.sh)*(1+.3*S.slapK),out=rnd(.3,1.4);q.spray=true;q.bright=true;sprayKind(q,mist?'mist':Math.random()<.4?'sheet':'drops');q.dr=mist?rnd(1,1.6):rnd(.4,.8);q.g=mist?6:9.8;
-      q.sp.material.color.setHex(0xeef3f5);q.life=q.max=mist?rnd(.8,1.3):rnd(.55,.85);q.s=(mist?rnd(.45,.8):rnd(.25,.45))*Math.sqrt(SL);
+      const mist=false,up=rnd(1.4,3.2)*Math.sqrt(env.sh)*(1+.3*S.slapK),out=rnd(.3,1.4);q.spray=true;q.bright=true;sprayKind(q,mist?'mist':Math.random()<.4?'sheet':'drops');q.dr=mist?rnd(1,1.6):rnd(.4,.8);q.g=mist?6:9.8;
+      q.sp.material.color.setHex(0xeef3f5);q.life=q.max=mist?rnd(.8,1.3):rnd(.55,.85);q.s=rnd(.1,.2)*Math.sqrt(SL);
       q.vx=S.u*c0-s0*sd*out;q.vz=S.u*s0+c0*sd*out;q.vy=up;
       drops(q.x,q.y,q.z,q.vx,up*.9,q.vz,10,.6,.03*Math.sqrt(SL),rnd(.7,1.1),v3a.y-.8);}}
   // exhaust outlets low on each side, aft: bubbles when a sea covers them; one subtle black plume when the throttles hit full
@@ -1928,10 +1925,10 @@ function updateHullImpacts(dt){
     for(let j=0,m=cnt2(p.imp*(bow?9:5)*lo*dt*(puffLive<190?1:.3));j<m;j++){const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
       if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
       /* a mix of soft mist, torn sheets and droplet clusters; sheets only come off a real blow */
-      const r2=Math.random(),r3=Math.random(),tg=rnd(-.7,.7),kind=Math.random(),mist=kind<.22,sheet=!mist&&kind<(bow?.22+.3*Math.min(1,hit):.3);
+      const r2=Math.random(),r3=Math.random(),tg=rnd(-.7,.7),kind=Math.random(),mist=false,sheet=!mist&&kind<(bow?.22+.3*Math.min(1,hit):.3);
       const out=(1.1+2.4*r2)*boost*big*(sheet?.85:1)*(.15+.85*slow),up=(1.5+2.7*r3)*boost*big*(mist?.7:1)*(bow?1:.75)*(.35+.65*slow);
       q.spray=true;q.bright=true;sprayKind(q,mist?'mist':sheet?'sheet':'drops');q.dr=mist?rnd(1,1.6):sheet?rnd(.25,.5):rnd(.35,.7);q.g=mist?4:9.8;
-      q.sp.material.color.setHex(0xf1f6f7);q.life=q.max=mist?rnd(.9,1.6):sheet?rnd(.75,1.15):rnd(.6,1);q.s=(mist?rnd(.8,1.4):sheet?rnd(.55,.95):rnd(.45,.8))*big*grow;
+      q.sp.material.color.setHex(0xf1f6f7);q.life=q.max=mist?rnd(.9,1.6):sheet?rnd(.75,1.15):rnd(.6,1);q.s=(sheet?rnd(.25,.45):rnd(.18,.34))*big*grow;
       const clr=.5+q.s*.6;q.x=v3a.x+ox*clr;q.z=v3a.z+oz*clr;q.hull=true; /* starts just clear of the plating */
       const fk=fwd*rnd(1,3)*slow;q.vx=S.u*c0+c0*fk+ox*out-oz*tg*1.4+sw[0]*ws;q.vz=S.u*s0+s0*fk+oz*out+ox*tg*1.4+sw[1]*ws;q.vy=up;}
     /* and a dense spray of fine droplets thrown up and out with it */
@@ -1981,15 +1978,15 @@ function updateBowWave(dt){
     /* the stem cutting the water: a fine fan of droplets peels off each side right where she meets the sea, growing with
        speed and with every surge as she drives into a crest, so the spray keeps time with the bow */
     if(spd>2.2&&state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),P0=S.bowPush||0;
-      for(let j=0,m=cnt2(Math.pow(spd-2.2,1.3)*(6+14*P0)*sc*dt);j<m;j++){const xm=STEM_X()-rnd(.1,1.6)*SL;v3a.set(xm,0,sd*(HULL_WL(xm/SL)*SB+.08)).applyMatrix4(own.matrixWorld);
+      for(let j=0,m=cnt2(Math.pow(spd-2.2,1.3)*(12+24*P0)*sc*dt);j<m;j++){const xm=STEM_X()-rnd(.1,1.6)*SL;v3a.set(xm,0,sd*(HULL_WL(xm/SL)*SB+.08)).applyMatrix4(own.matrixWorld);
         const wy=waveH(v3a.x,v3a.z),out=rnd(.6,2)*(1+P0),up=rnd(.6,1.7)*(.5+.5*Math.min(1.5,spd/6))*(1+.7*P0),f=rnd(0,1.2)*P0*sc;
         drops(v3a.x,wy+rnd(.05,.3),v3a.z,S.u*c0+c0*f-s0*sd*out,up,S.u*s0+s0*f+c0*sd*out,3,.45,.014*sc,rnd(.5,.9),wy-.6);}}
-    /* a little mist and a few droplets come off the crest, more in a breeze or where a surge is running aft */
+    /* a few fine droplets come off the crest, more in a breeze or where a surge is running aft */
     if(spd>3&&Math.random()<dt*(spd-3)*(.8+S.bowPush*3)*sc*BOW_WASH){const i=2+Math.floor(Math.random()*(BW_N-6)),o=(i*BW_R+5)*3,P=pushAt(.5*SL+i/(BW_N-1)*Lw); /* distance aft of the stem */
       const q=puff(arr[o],arr[o+1],arr[o+2],false);
       if(q){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),out=rnd(.6,1.6)*(1+P*.6);
-        q.spray=true;sprayKind(q,Math.random()<.6?'mist':'drops');q.dr=rnd(1.3,2.1);q.g=q.kind==='mist'?2.2:6;q.sp.material.color.setHex(0xf1f6f7);
-        q.life=q.max=rnd(1,1.7);q.s=rnd(.2,.42)*sc*(1+P*.35);
+        q.spray=true;sprayKind(q,'drops');q.dr=rnd(.4,.7);q.g=9.8;q.sp.material.color.setHex(0xf1f6f7);
+        q.life=q.max=rnd(.6,1);q.s=rnd(.06,.12)*sc*(1+P*.35);
         q.x=arr[o];q.z=arr[o+2];q.hull=true;q.vx=S.u*c0-s0*sd*out;q.vz=S.u*s0+c0*sd*out;q.vy=rnd(.6,1.8)*(1+P*.6);
         drops(q.x,arr[o+1],q.z,q.vx,q.vy,q.vz,8,.6,.03*sc,rnd(.7,1.1),arr[o+1]-.8);}}}
   /* quarter wave: rises along the aft third of the hull, peaks off the quarter, then flattens out behind the transom */
