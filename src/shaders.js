@@ -66,7 +66,7 @@ float sternCap(vec2 p,float y){
   if(uHullPl.w<.5)return y;
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y,lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),sc=clamp(L/25.,.35,1.);
   float m=(1.-smoothstep(-L*.6,-L*.1,lx))*smoothstep(-L-3.*sc,-L+.5*sc,lx)*(1.-smoothstep(B*1.1,B*1.5,abs(ly)));
-  return mix(y,min(y,uHullPl.x+uHullPl.y*lx+uHullPl.z*ly+.2*sc),m);
+  return mix(y,min(y,uHullPl.x+uHullPl.y*lx+uHullPl.z*ly),m);
 }`;
 export const SKY_VERT=`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 export const SKY_FRAG=SKY_GLSL+`varying vec3 vD;void main(){gl_FragColor=vec4(sky(normalize(vD),1.),1.);

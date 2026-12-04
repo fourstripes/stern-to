@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-power';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-transom';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-power';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-power';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-transom';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-transom';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1070,7 +1070,7 @@ function sternSea(x,z){let y=waveH(x,z);const P=U.uHullPl.value;if(P.w<.5)return
   const L=LEN/2,B=BEAM/2,dx=x-S.x,dz=z-S.y,c=Math.cos(S.psi),s=Math.sin(S.psi),lx=dx*c+dz*s,ly=-dx*s+dz*c,sc=clamp(L/25,.35,1),st=U.uStern.value;
   if(st.y>.01)y+=st.y*Math.exp(-(((lx+L+(4+.4*Math.max(S.u,0))*sc)/(4.5*sc))**2)-((ly/(B*.95))**2));
   const m=(1-ssm(-L*.6,-L*.1,lx))*ssm(-L-3*sc,-L+.5*sc,lx)*(1-ssm(B*1.1,B*1.5,Math.abs(ly)));
-  return m>0?y+(Math.min(y,P.x+P.y*lx+P.z*ly+.2*sc)-y)*m:y;}
+  return m>0?y+(Math.min(y,P.x+P.y*lx+P.z*ly)-y)*m:y;}
 function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa){
   for(let r=0;r<BW_R;r++){const e=BW_SEC[r],dx=x+e[0]*hp,dz=zb+sd*(e[1]*hp*out+spread*r/(BW_R-1));bwX[r]=ox+dx*c-dz*sn;bwZ[r]=oz+dx*sn+dz*c;}
   const L=BW_R-1,M=6,w0=sternSea(bwX[0],bwZ[0]),w3=sternSea(bwX[M],bwZ[M]),w5=sternSea(bwX[L],bwZ[L]);
@@ -2039,7 +2039,7 @@ function sync3D(dt){
      stern lifts out again the water rushes back in behind the transom and heaps up into a lump. uStern.x is how far
      the sea would stand above her stern waterline, uStern.y the lump that follows; uHullPl is her waterline plane. */
   {own.updateMatrixWorld();v3a.set(0,0,0).applyMatrix4(own.matrixWorld);const y0=v3a.y;v3b.set(10,0,0).applyMatrix4(own.matrixWorld);v3c.set(0,0,10).applyMatrix4(own.matrixWorld);
-    U.uHullPl.value.set(y0,(v3b.y-y0)/10,(v3c.y-y0)/10,1);
+    U.uHullPl.value.set(y0-(.36+Math.min(.35,.0045*S.u*S.u))*SL,(v3b.y-y0)/10,(v3c.y-y0)/10,1); /* held just under the boot stripe, so it shows as a clean band; at speed the water drops away a little more from the transom, showing the dark bottom under her */
     v3a.set(-.47*LEN,0,0).applyMatrix4(own.matrixWorld);const imm=Math.max(0,waveH(v3a.x,v3a.z)-v3a.y);
     S.stDn=(S.stDn||0)+(imm-(S.stDn||0))*(1-Math.exp(-dt*10));S.stLump=(S.stLump||0)+(S.stDn*.7-(S.stLump||0))*(1-Math.exp(-dt/.7));
     U.uStern.value.set(Math.min(S.stDn,3.5*SL+.5),Math.min(S.stLump,2.5*SL+.4));
