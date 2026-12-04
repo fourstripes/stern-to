@@ -218,8 +218,8 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+`uniform vec2 uWind;uniform 
         /* Never the same twice: all the detail is made here in world space, warped and drifting slowly, and streaked
            along the yacht's track, so the wake has no tile to repeat. Dense foam breaks into white clumps and streaks
            over pale turquoise bubbly water; where it thins it opens into lace and loose bubbles. */
-        vec2 L=vQ,wq=L+vec2(noise(L*.09),noise(L*.09+7.3))*4.5; /* foam detail at half the size it was, so it sits in scale with the yacht */ /* the water's own point: foam rides each passing wave and otherwise stays put */
-        float clump=noise(rot(wq,.6)*.084)*.55+noise(rot(wq,1.9)*.27+3.1)*.45,grain=noise(rot(wq,2.7)*1.)*.6+noise(rot(wq,.3)*2.7)*.4;
+        vec2 L=vQ,wq=L+vec2(noise(L*.15),noise(L*.15+7.3))*2.8; /* foam detail at half the size it was, so it sits in scale with the yacht */ /* the water's own point: foam rides each passing wave and otherwise stays put */
+        float clump=noise(rot(wq,.6)*.14)*.55+noise(rot(wq,1.9)*.45+3.1)*.45,grain=noise(rot(wq,2.7)*1.6)*.6+noise(rot(wq,.3)*4.3)*.4; /* finer: clumps a few metres across, in scale with the yacht */
         /* density only shifts the threshold: dense foam is mostly white with holes, thin foam only peaks (the streaks along
            the track are already in the density, laid down where she ran) */
         float k=clamp(dens/1.8,0.,1.)*.7,nz=clamp((clump*.55+grain*.45-.5)*2.4+.5+(noise(L*3.4)-.5)*.3+(noise(L*9.2)-.5)*.16,0.,1.),cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;

@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-transom';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-plumes';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-transom';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-transom';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-plumes';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-plumes';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -234,7 +234,7 @@ function buildLevel(i){
 let S,state='menu',T=0,parts=[],toastT=0;
 /* wash particles: 0 aerated water (soft, long lived), 1 foam clumps, 2 contact rings */
 const MAXP=innerWidth<600?2600:4500;
-const spawn=(k,x,y,vx,vy,size,life,g,w)=>{if(parts.length<MAXP)parts.push({k,x,y,vx,vy,size,life,max:life,g,w:w||0,s:Math.random()*6.28,v:(Math.random()*4)|0});};
+const spawn=(k,x,y,vx,vy,size,life,g,w)=>{if(parts.length<MAXP){const o={k,x,y,vx,vy,size,life,max:life,g,w:w||0,s:Math.random()*6.28,v:(Math.random()*4)|0,sw:0};parts.push(o);return o;}return null;};
 const sprite=draw=>{const n=64,s=document.createElement('canvas');s.width=s.height=n;draw(s.getContext('2d'),n);return s;};
 function reset(){
   releaseControls();resetFrameClock();
@@ -537,8 +537,14 @@ function step(dt){
     const n=S.rpm[i],a=Math.abs(n);if(a<.02)continue;
     const py=(i?1:-1)*3.2,px=n>0?-25.5:-21,dir=-sgn(n),te=a*clamp(1-Math.abs(S.u)/(3+5*a),0,1),wb=1+2*te,ws=1+.6*te; /* thrust well ahead of the speed: the wash boils */
     const cruise=1-.25*clamp((Math.abs(S.u)-2)/4,0,1); /* at cruising speed the screws work in clean water: less white, more turquoise */
-    for(let j=cnt((a*150*dt+2*dt)*Math.min(1,.4+SL*.6)*wb*cruise);j--;)emit(1,px+rnd(-1.5,1),py+rnd(-1.6,1.6),dir*(2+7*a)*rnd(.4,1.2),rnd(-1,1)*(1+2.4*a)*ws+(n>0?S.rud/35*(1.5+5*a):0),(rnd(.55,1)+a*.6)*(1+.5*te),rnd(1.6,4),.5);
-    if(te>.15)for(let j=cnt(te*28*dt);j--;){const an=rnd(0,TAU),r=rnd(.4,2.2);emit(1,px+Math.cos(an)*r*.5,py+Math.sin(an)*r*.4,dir*rnd(.5,2)+Math.cos(an)*rnd(.5,1.8),Math.sin(an)*rnd(.6,2),rnd(1.6,2.6),rnd(3,5),.7);} /* foam welling up over the props and spreading */
+    /* the screw throws its water out in plumes: every fraction of a second a parcel of white water leaves the prop on its
+       own heading and rolls away in a curl (each plume turns its own way), so the wash builds from swirling streams
+       rather than one patch spreading evenly */
+    S.plT=S.plT||[0,0];S.plT[i]-=dt;
+    while(S.plT[i]<=0){S.plT[i]+=rnd(.12,.28)/((.4+a)*Math.min(1,.4+SL*.6)*Math.sqrt(wb)*cruise);
+      const along=dir*(2+7*a)*rnd(.55,1.25),side=rnd(-1.4,1.4)*(1+2.4*a)*ws+(n>0?S.rud/35*(1.5+5*a):0),spin=(Math.random()<.5?-1:1)*rnd(.9,2)*(.6+a),y0=py+rnd(-1.4,1.4),x0=px+rnd(-1.2,.8);
+      for(let m=Math.round(7+13*a*Math.sqrt(wb));m--;){const f=rnd(.7,1.25),o=emit(1,x0+rnd(-.5,.5),y0+rnd(-.6,.6),along*f,side*f+rnd(-.4,.4),(rnd(.4,.8)+a*.4)*(1+.4*te),rnd(1.8,3.6),.16);if(o)o.sw=spin*rnd(.75,1.25);}}
+    if(te>.15)for(let j=cnt(te*20*dt);j--;){const an=rnd(0,TAU),r=rnd(.4,2.2),o=emit(1,px+Math.cos(an)*r*.5,py+Math.sin(an)*r*.4,dir*rnd(.5,2)+Math.cos(an)*rnd(.8,2.2),Math.sin(an)*rnd(.8,2.4),rnd(.5,1),rnd(2,4),.2);if(o)o.sw=(Math.random()<.5?-1:1)*rnd(.8,1.8);} /* foam boiling up over the props and rolling outward */
     for(let j=cnt((a*26*dt+dt)*wb);j--;)emit(0,px,py+rnd(-1.4,1.4),dir*(1.5+5*a)*rnd(.6,1.1),rnd(-1,1)+(n>0?S.rud/35*(1+3.5*a):0),1.5+a*1.5,rnd(6,10),.7);
     if(Math.random()<a*16*dt)emit(4,px,py+rnd(-1.5,1.5),dir*(1.2+4*a)*rnd(.6,1.1),rnd(-.6,.6),1.3+a*1.3,rnd(4,7.5),.6,(i?1:-1)*dir*rnd(.7,1.7));
     if(Math.random()<a*24*dt)emit(5,px,py+rnd(-1.6,1.6),dir*(1.5+5*a)*rnd(.5,1.1),rnd(-.8,.8),1.2+a*1.2,rnd(3,6),.6);
@@ -552,7 +558,7 @@ function step(dt){
     const k=Math.min(1,S.eBurst||0);
     if(k>.05)for(let i=0;i<2;i++){const px=(S.rpm[i]>=0?-25.5:-21),py=(i?1:-1)*3.2;
       /* foam thrown out in a ring from where the burst wells up */
-      for(let j=cnt(k*45*dt);j--;){const an=rnd(0,TAU),v0=rnd(2.1,5.6);emit(1,px+Math.cos(an)*.8,py+Math.sin(an)*.6,Math.cos(an)*v0,Math.sin(an)*v0*.8,rnd(.45,.95),rnd(2,4),.45);}
+      for(let j=cnt(k*45*dt);j--;){const an=rnd(0,TAU),v0=rnd(2.1,5.6),o=emit(1,px+Math.cos(an)*.8,py+Math.sin(an)*.6,Math.cos(an)*v0,Math.sin(an)*v0*.8,rnd(.35,.7),rnd(2,4),.2);if(o)o.sw=(Math.random()<.5?-1:1)*rnd(.6,1.4);}
 }
   }
   if(Math.abs(S.thrAct)>.1){
@@ -2355,6 +2361,7 @@ function drawFrame(now){
        and lies still on the water, only creeping with the wind */
     const age=p.max-p.life,tb=p.k===2?0:.9*Math.max(0,1-age/1.3)*(.15+.85*clamp(Math.hypot(S.u,S.v)/3,0,1)),ea=p.s+age*1.7; /* at idle the water barely stirs */
     p.vx+=(Math.cos(ea)*tb+wd[0]*wsp)*dt;p.vy+=(Math.sin(ea)*tb+wd[1]*wsp)*dt;
+    if(p.sw){const ra=p.sw*dt*Math.exp(-age/1.8),rc=Math.cos(ra),rs=Math.sin(ra),vx0=p.vx;p.vx=vx0*rc-p.vy*rs;p.vy=vx0*rs+p.vy*rc;} /* plumes roll round as they go */
     if(tideV){tideAt(p.x,p.y,tideP);p.x+=tideP[0]*dt;p.y+=tideP[1]*dt;}
     p.x+=p.vx*dt;p.y+=p.vy*dt;const d=Math.exp(-(.35+1.1*Math.min(1,age/3.5))*dt); /* a jet carries its water for a few seconds, then settles */p.vx*=d;p.vy*=d;p.size+=p.g*dt;}
   const VW=AW;
