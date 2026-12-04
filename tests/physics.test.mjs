@@ -72,7 +72,6 @@ function fixture(t, id = 'super') {
 }
 
 const handlingBounds = {
-  tender: { cruise: [50, 60], stop: [45, 100], seconds: [5, 11], diameter: [28, 80], yaw: 42, drift: [4, 14] },
   super: { cruise: [15, 17], stop: [40, 70], seconds: [11, 18], diameter: [85, 130], yaw: 9, drift: [3, 9] },
   ls: { cruise: [16, 18], stop: [65, 105], seconds: [17, 27], diameter: [140, 200], yaw: 6, drift: [2, 8] }
 };
@@ -185,12 +184,12 @@ function setFinalAnchorage(h, shortBy = 0) {
   h.run(`
     pick(3);state='play';S.stage=stops.length-1;setStop(S.stage);obstacles=[];env.wk=env.sh=0;
     S.x=slip.x;S.y=slip.y;S.psi=0;S.u=S.v=S.r=0;
-    const hp=hawseFor(shipId==='tender'?0:-1);
-    S.anchors=[{side:shipId==='tender'?0:-1,x:S.x+hp[0],y:S.y+hp[1],L0:Math.ceil(18*Math.max(.7,SL))-${shortBy},held:true,set:false}];
+    const hp=hawseFor(-1);
+    S.anchors=[{side:-1,x:S.x+hp[0],y:S.y+hp[1],L0:Math.ceil(18*Math.max(.7,SL))-${shortBy},held:true,set:false}];
   `);
 }
 
-for (const [id, target] of [['super', 18], ['ls', 27]]) { // the tender is free play only, so it never reaches the mission's anchorage
+for (const [id, target] of [['super', 18], ['ls', 27]]) {
   test(`${id}: exact displayed chain target wins the final anchorage without stretching the chain`, t => {
     const h = fixture(t, id);
     setFinalAnchorage(h);
@@ -245,27 +244,4 @@ test('a second secure anchor can satisfy the final goal when the first anchor is
   assert.equal(h.read('anchorageStatus().settled'), true);
   h.run('S.anchors[1].held=false;');
   assert.equal(h.read('anchorageStatus().settled'), false);
-});
-
-test('the centre console gets airborne off a big ocean swell at speed, props clear, and lands with a splash', t => {
-  const h = fixture(t, 'tender');
-  const r = h.run(`(() => {
-    worldEdge=true;waterSettings.ocean={x:0,z:0,r0:1180,r1:1480};env.sh=.6;env.wk=0;setWaves();
-    S.x=0;S.y=1650;S.psi=Math.PI/2;S.u=26;S.v=S.r=0;S.lever=[1,1];S.gear=[1,1];S.rpm=[1,1];S.z=null;
-    let air=0,maxH=0,out=0,land=0;
-    for(let i=0;i<60*40;i++){T+=1/60;step(1/60);parts.length=0;S.psi=Math.PI/2;S.r=0;
-      if(S.air){air++;maxH=Math.max(maxH,S.z-waveSampleAt(S.x,S.y).height);}if(S.propsOut)out++;if(S.landFx)land=Math.max(land,S.landFx);}
-    return {air:air/60,maxH,out:out/60,land};
-  })()`);
-  assert.ok(r.air > 1, 'she flies: ' + r.air.toFixed(2) + ' s in the air');
-  assert.ok(r.maxH > .5, 'clear of the water: ' + r.maxH.toFixed(2) + ' m');
-  assert.ok(r.out > r.air * .5, 'props out of the water while she flies');
-  assert.ok(r.land > 0, 'and she lands with a splash');
-});
-
-test('at harbour speeds the centre console stays on the water and has full grip', t => {
-  const h = fixture(t, 'tender');
-  const r = h.run(`(() => {env.sh=.2;setWaves();S.lever=[.3,.3];S.gear=[1,1];let air=0;
-    for(let i=0;i<60*30;i++){T+=1/60;step(1/60);parts.length=0;if(S.air)air++;}return {air,kn:S.u*KN};})()`);
-  assert.equal(r.air, 0); assert.ok(r.kn > 3);
 });

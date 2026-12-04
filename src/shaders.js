@@ -29,7 +29,7 @@ vec3 sky(vec3 d,float fine){
    boil at the props and thruster */
 export const HULL_GLSL=`
 #define SQ(x) ((x)*(x))
-uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp;uniform float uQuarter,uYaw;
+uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp;uniform float uQuarter,uYaw;uniform vec2 uStern;uniform vec4 uHullPl;
 float hullH(vec2 p){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
   if(dot(d,d)>L*L*36.)return 0.;
@@ -52,9 +52,21 @@ float hullH(vec2 p){
   /* a burst of thrust lifts a mound of water over the props, or beside the bow off the thruster */
   h+=.16*uBurst.x*sc*exp(-SQ((lx-pc)/(4.5*sc))-SQ(ly/(B*.8)));
   if(uQuarter>0.&&U>.5)h+=uQuarter*min(.32,.014*U*U)*sc*exp(-SQ((lx+L*.82)/(5.5*sc))-SQ((abs(ly)-B-1.1*sc)/(1.8*sc))); /* a small rise off each quarter, flattening behind the transom */
+  /* the stern presses a passing crest flat under her quarters and transom, and a lump of water heaps up behind as she lifts */
+  /* when the stern lifts after pressing a crest down, the water rushes back in behind the transom and heaps up */
+  if(uStern.y>.01)h+=uStern.y*exp(-SQ((lx+L+(4.+.4*max(U,0.))*sc)/(4.5*sc))-SQ(ly/(B*.95)));
   float ts=uProp.y<0.?-1.:1.;
   h+=(.07*abs(uProp.y)+.1*uBurst.y)*sc*exp(-SQ((lx-L*.8)/(3.*sc))-SQ((ly+ts*(B+5.*sc))/(4.*sc)));
   return h;
+}
+/* The stern never goes under: along her after half and just behind the transom the sea is held down to her own
+   waterline (uHullPl: waterline height at midships, its slope fore and aft and athwartships), so a passing crest is
+   pressed flat under the quarters instead of climbing the plating. */
+float sternCap(vec2 p,float y){
+  if(uHullPl.w<.5)return y;
+  vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y,lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),sc=clamp(L/25.,.35,1.);
+  float m=(1.-smoothstep(-L*.6,-L*.1,lx))*smoothstep(-L-3.*sc,-L+.5*sc,lx)*(1.-smoothstep(B*1.1,B*1.5,abs(ly)));
+  return mix(y,min(y,uHullPl.x+uHullPl.y*lx+uHullPl.z*ly+.2*sc),m);
 }`;
 export const SKY_VERT=`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 export const SKY_FRAG=SKY_GLSL+`varying vec3 vD;void main(){gl_FragColor=vec4(sky(normalize(vD),1.),1.);
@@ -64,7 +76,7 @@ export const SKY_FRAG=SKY_GLSL+`varying vec3 vD;void main(){gl_FragColor=vec4(sk
 export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16];uniform float uLandN;`+WATER_GLSL+HULL_GLSL+`varying vec3 vP;varying vec2 vQ;
   void main(){
     vec2 u=position.xy,q=sign(u)*pow(abs(u),vec2(3.))*3000.,p=uCtr+q;
-    vec3 o,tx,tz;waterSurface(p,o,tx,tz);o.y+=hullH(o.xz);
+    vec3 o,tx,tz;waterSurface(p,o,tx,tz);o.y+=hullH(o.xz);o.y=sternCap(o.xz,o.y);
     for(int i=0;i<16;i++){if(float(i)>=uLandN)break;vec4 r=uLand[i];if(o.x>r.x&&o.x<r.z&&o.z>r.y&&o.z<r.w)o.y=min(o.y,1.1);} /* waves never show through land */
     vP=o;vQ=p;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);
   }`;

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
 // The row is a Med moor: the arrow leads to a drop zone ahead of the berth, the chain runs out with her as she backs in,
-// and two anchors holding ahead score best; the tender and the other harbours have no zone.
+// and two anchors holding ahead score best; the other harbours have no zone.
 test('the row guides to a drop zone, pays chain out while backing in and rewards two anchors', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.run("openMenu();setShip('super');pick(1);state='play';obstacles=[];env.wk=env.sh=0;updateNavigation(0);");
@@ -32,7 +32,6 @@ test('the row guides to a drop zone, pays chain out while backing in and rewards
   const cross = h.read("lines.filter(l=>l.kind===-1&&l.state==='fast').map(l=>{const la=-(l.bol.x-S.x)*Math.sin(S.psi)+(l.bol.y-S.y)*Math.cos(S.psi);return [Math.sign(l.b),Math.sign(la),l.cross];})");
   assert.equal(cross.length, 2);
   for (const [side, bollardSide, crossed] of cross) { assert.equal(bollardSide, -side); assert.equal(crossed, true); }
-  h.run("setShip('tender');pick(1);");assert.equal(h.read('medZone()'), null);
   h.run("setShip('super');pick(0);");assert.equal(h.read('medZone()'), null);
   assert.deepEqual(h.errors, []);
 });

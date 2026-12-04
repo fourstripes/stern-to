@@ -130,14 +130,6 @@ test('a selected stowed side never falls back to the other deployed anchor or to
   assert.deepEqual(lengths(h),[20]);assert.equal(h.read('anchorHold'),null);assert.equal(h.read('haul'),0);
 });
 
-test('the sport-console tender carries no anchor gear: no Anchors card and Drop does nothing',t=>{
-  const h=fixture(t,'tender');
-  assert.equal(h.element('anchorsT').hidden,true);
-  h.key('keydown','z',{target:'gl'});h.key('keydown','x',{target:'gl'});h.run('S.bowX=23.2;advanceDeckWork(1/60)');
-  assert.equal(h.read('S.anchors.length'),0);assert.equal(h.read('S.anchorCmd'),false);
-  h.run("setShip('super');updateMooringUI()");assert.equal(h.element('anchorsT').hidden,false);
-});
-
 test('H, J and G always operate shore lines while anchor selection and retrieval remain independent',t=>{
   const h=fixture(t);rig(h);h.run(`const ln=lines[0];ln.state='fast';ln.L0=10;ln.bol={x:ln.a+6,y:ln.b};sel=0;`);
   h.key('keydown','h',{target:'gl'});ticks(h,6);assert.ok(h.read('lines[0].L0')<10);assert.deepEqual(lengths(h),[20,30]);
@@ -166,7 +158,6 @@ test('anchor diagram keeps selection separate from actual dropping and retrieval
   assert.match(starboard.getAttribute('aria-label'),/bringing in/);select(h,2);
   assert.equal(port.getAttribute('aria-pressed'),'true');assert.equal(starboard.getAttribute('aria-pressed'),'true');
   assert.equal(port.classList.contains('deployed'),false);assert.equal(starboard.classList.contains('deployed'),true);
-  h.run("setShip('tender');updateMooringUI()");h.run("setShip('super');updateMooringUI()");
   assert.equal(h.element('anchorDiagram').dataset.mode,'paired');
   assert.ok([...h.document.querySelectorAll('[data-anchor]')].every(b=>!b.hidden&&!b.disabled));
   assert.equal(port.querySelector('.equipment-label').textContent,'Port');assert.deepEqual(h.errors,[]);

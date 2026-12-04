@@ -1,8 +1,7 @@
-/* Stern-To data: the hull outline, the three vessels, the moored yachts' colours and the four harbours.
+/* Stern-To data: the hull outline, the two yachts, the moored yachts' colours and the four harbours.
    Pure data, shared by the game and its tests. Harbour coordinates are for the 50 m yacht; GEO scales them. */
 export const HULL=[[24,0],[23.3,.8],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3],[-25,-4.3],[-5,-4.7],[10,-4.5],[19,-2.9],[23.3,-.8]]; /* the stem is rounded, so contact starts where the bow visibly is */
 export const SHIPS={
- tender:{name:'Tender',spec:'15 m sport centre console · four 600 hp outboards · mid 50s kn · jumps the swell',L:15,B:4.4,m:14e3,tA:25e3,tS:14e3,thr:2.5e3,cd:.3,steeringSpeed:10,rudderScale:3},
  super:{name:'Superyacht',spec:'50 m · 500 t · 2 × 1,200 kW · about 16 kn',L:50,B:9.4,m:5e5,tA:180e3,tS:125e3,thr:30e3},
  ls:{name:'Megayacht',spec:'74 m · 1,500 t · 2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,cd:.9}};
 export const LOOKS=[

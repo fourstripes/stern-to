@@ -155,9 +155,9 @@ test('mobile and reduced detail tiers cut real geometry, texture and shader work
 
 test('wind-blown spray survives reduced detail and makes foam when it reaches the moving water', t => {
   const h = createGameHarness({ coarse: true }); t.after(() => h.close());
-  h.run("setShip('tender');start();env.wk=20;env.wFrom=270;env.sh=0;setWaves();parts=[];");
+  h.run("setShip('super');start();env.wk=20;env.wFrom=270;env.sh=0;setWaves();parts=[];hold=true;");
   const puff = h.run(`(() => {
-    const p=puff(S.x,1,S.y,false);p.x=S.x;p.z=S.y;p.spray=true;p.dr=1;p.g=9.81;
+    const p=puff(S.x,1,S.y+60,false);p.x=S.x;p.z=S.y+60;p.spray=true;p.dr=1;p.g=9.81;
     p.vx=p.vy=p.vz=0;p.life=p.max=5;p.s=.5;return p;
   })()`);
   const initialX = puff.x;
