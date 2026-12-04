@@ -36,7 +36,7 @@ test('keyboard and pointer holds coexist; blur clears momentary inputs while pre
   const h=fixture(t);play(h);h.run('S.lever[1]=.6');
   h.key('keydown','a',{target:'gl'});h.key('keydown',' ',{target:'thR'});assert.equal(h.read('S.thr'),1);
   h.key('keyup',' ',{target:'thR'});assert.equal(h.read('S.thr'),-1);
-  h.pointer(h.element('lvP').querySelector('[data-d="1"]'),'pointerdown',{pointerId:3});assert.equal(h.read('S.lever[0]'),.32);
+  h.pointer(h.element('lvP').querySelector('[data-d="1"]'),'pointerdown',{pointerId:3});assert.equal(h.read('S.lever[0]'),.37);
   h.window.dispatchEvent(new h.window.Event('blur'));
   assert.equal(h.read('S.thr'),0);assert.equal(h.read('S.lever[0]'),0);assert.equal(h.read('S.lever[1]'),.6);
 });

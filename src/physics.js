@@ -8,6 +8,9 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export function createVesselPhysics(ship) {
   const lengthScale = ship.L / 50, beamScale = ship.B / 9.4;
   const areaScale = lengthScale ** 2, yawScale = areaScale ** 2;
+  const surgeLinear = 3000 * areaScale, vMax = ship.kn / 1.94384, thrustAtTop = .6 * ship.kW * 1e3 / vMax;
+  const thrustFade = Math.max(0, (ship.tA - thrustAtTop) / vMax);
+  const surgeQuadratic = (2 * thrustAtTop - surgeLinear * vMax) / (vMax * vMax);
   return Object.freeze({
     mass: ship.m, length: ship.L, beam: ship.B,
     mx: 1.1 * ship.m, my: 1.6 * ship.m,
@@ -15,8 +18,11 @@ export function createVesselPhysics(ship) {
     thrustAhead: ship.tA, thrustAstern: ship.tS,
     propArm: 3.2 * beamScale,
     thrusterForce: ship.thr, thrusterArm: 20 * lengthScale,
-    surgeLinear: 3000 * areaScale,
-    surgeQuadratic: 5350 * lengthScale * beamScale * (ship.cd ?? 1),
+    surgeLinear,
+    // Propeller thrust falls away as the boat gathers way (T = T0 n|n| - k |n| u). k and the quadratic hull drag are
+    // fitted so that, at full power and the rated top speed, thrust times speed is a realistic 60% of the engines'
+    // shaft power. Bollard (standing) thrust, which is what you feel alongside, is unchanged.
+    thrustFade, surgeQuadratic,
     swayLinear: 20000 * areaScale, swayQuadratic: 72000 * areaScale,
     yawLinear: 4e6 * yawScale, yawQuadratic: 1.6e8 * yawScale * lengthScale,
     yawSurge: 1.5e6 * yawScale,
@@ -26,7 +32,9 @@ export function createVesselPhysics(ship) {
 
 export function vesselForces(model, state) {
   const { u, v, r } = state;
-  const thrust = rpm => (rpm >= 0 ? model.thrustAhead : -model.thrustAstern) * rpm * rpm;
+  // ahead, the wake runs away from the screw and thrust falls with speed; astern while still making headway the screw
+  // bites harder into the oncoming water, so it brakes a little more (and the same, mirrored, going astern)
+  const thrust = rpm => (rpm >= 0 ? model.thrustAhead : -model.thrustAstern) * rpm * rpm - model.thrustFade * Math.abs(rpm) * u;
   const port = thrust(state.rpm[0]), starboard = thrust(state.rpm[1]);
   let X = port + starboard - (model.surgeLinear * u + model.surgeQuadratic * u * Math.abs(u));
   let Y = -model.swayLinear * v - model.swayQuadratic * v * Math.abs(v);

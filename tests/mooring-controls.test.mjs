@@ -57,10 +57,10 @@ test('switching sections clears captured haul inputs while independent engine an
   h.run('S.lever[1]=.6');h.pointer(bump,'pointerdown',{pointerId:11});h.pointer('thR','pointerdown',{pointerId:12});h.pointer('chIn','pointerdown',{pointerId:13});
   assert.equal(h.read('anchorHold.direction'),1);assert.equal(h.element('chIn').hasPointerCapture(13),true);
   h.click('linesT');
-  assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.32,.6]);assert.equal(h.read('anchorHold'),null);assert.equal(h.element('chIn').hasPointerCapture(13),false);
+  assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.37,.6]);assert.equal(h.read('anchorHold'),null);assert.equal(h.element('chIn').hasPointerCapture(13),false);
   assert.equal(bump.hasPointerCapture(11),true);assert.equal(h.element('thR').hasPointerCapture(12),true);
   assert.equal(h.read('[...inputSources.values()].filter(command=>command.kind==="haul"||command.kind==="anchor").length'),0);
-  h.pointer('chIn','pointerup',{pointerId:13});assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.32,.6]);
+  h.pointer('chIn','pointerup',{pointerId:13});assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.37,.6]);
   h.pointer(bump,'pointerup',{pointerId:11});h.pointer('thR','pointerup',{pointerId:12});assert.deepEqual(h.read('[S.thr,...S.lever]'),[0,0,.6]);
 });
 
@@ -99,7 +99,7 @@ for(const loss of ['auto-releases beyond reach','parts under strain']){
     h.run('S.lever[1]=.6');h.pointer(bump,'pointerdown',{pointerId:41});h.pointer('thR','pointerdown',{pointerId:42});h.pointer(action,'pointerdown',{pointerId:43});h.key('keydown',key,{target:'gl'});
     assert.equal(h.read('haul'),direction);h.run('step(.02)');
     assert.equal(h.read('lines[0].state'),'stowed');assert.equal(h.read('sel'),-1);assert.deepEqual(h.read('[lines[1].state,lines[1].L0]'),['fast',10]);
-    assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.32,.6]);assert.equal(h.element(action).hasPointerCapture(43),false);assert.equal(bump.hasPointerCapture(41),true);assert.equal(h.element('thR').hasPointerCapture(42),true);
+    assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.37,.6]);assert.equal(h.element(action).hasPointerCapture(43),false);assert.equal(bump.hasPointerCapture(41),true);assert.equal(h.element('thR').hasPointerCapture(42),true);
     assert.equal(h.read('[...inputSources.values()].some(command=>command.kind==="haul")'),false);assert.deepEqual(h.read('[S.anchors.length,S.fend,...S.fendN]'),[2,3,4,4]);
     h.pointer('thR','pointerup',{pointerId:42});h.key('keydown',key,{target:'gl',repeat:true});h.run('step(.02)');assert.equal(h.read('haul'),0);assert.equal(h.read('lines[1].L0'),10);
   });

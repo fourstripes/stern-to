@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-sternsea';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-power';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-sternsea';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-sternsea';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-power';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-power';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -2413,7 +2413,7 @@ function applyHeldInputs(){
   }
   if(!S)return;S.thr=thr;haul=lineHaul;anchorHold=anchorInput;
   for(let i=0;i<2;i++){
-    if(bumps[i]!==null){S.lever[i]=bumps[i]*.32;bumpOwned[i]=true;}
+    if(bumps[i]!==null){S.lever[i]=bumps[i]*.37;bumpOwned[i]=true;}
     else if(bumpOwned[i]){S.lever[i]=0;bumpOwned[i]=false;}
   }
 }
