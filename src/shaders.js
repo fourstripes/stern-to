@@ -65,7 +65,10 @@ float hullH(vec2 p){
 float sternCap(vec2 p,float y){
   if(uHullPl.w<.5)return y;
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y,lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),sc=clamp(L/25.,.35,1.);
-  float m=(1.-smoothstep(-L*.6,-L*.1,lx))*smoothstep(-L-3.*sc,-L+.5*sc,lx)*(1.-smoothstep(B*1.1,B*1.5,abs(ly)));
+  /* held down only against her own plating: the press follows the drawn hull outline (slight taper aft, rounded
+     corners) and eases out over a couple of metres beyond it, so the dip matches whichever yacht is sailing */
+  float fx=clamp(lx/L,-1.,1.),hw=B*(fx>.1?1.-pow((fx-.1)/.9,2.15):.93+.07*clamp(fx+.9,0.,1.));
+  float m=(1.-smoothstep(-L*.6,-L*.1,lx))*smoothstep(-L-2.5*sc,-L,lx)*(1.-smoothstep(hw+.15*sc,hw+2.5*sc,abs(ly)));
   return mix(y,min(y,uHullPl.x+uHullPl.y*lx+uHullPl.z*ly),m);
 }`;
 export const SKY_VERT=`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
