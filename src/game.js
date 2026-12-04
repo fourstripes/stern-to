@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-menufit';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-sternsea';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-menufit';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-menufit';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-sternsea';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-sternsea';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1064,9 +1064,16 @@ const BW_HZ=30,bwHist=new Float32Array(150);let bwHi=0,bwAcc=0;
 const BOW_WASH=1.8; /* strength of the white water climbing the bow: height, reach and mist all scale with it */
 /* lay one slice of a sheet on the sea: the water is sampled at the hull, mid and outer edge and blended between */
 const bwX=new Float32Array(BW_R),bwZ=new Float32Array(BW_R),BW_A=[1,1,1,.97,.9,.8,.68,.54,.38,.22,.09,0]; /* dense where it meets the water at the hull, clearing up the hull, over the crest and out to the edge */
+/* the sea as the shader draws it round the stern: the lump heaped up behind the transom, and the crest held down to her
+   waterline under the quarters (mirrors hullH's lump term and sternCap), so the quarter sheets ride the same water */
+function sternSea(x,z){let y=waveH(x,z);const P=U.uHullPl.value;if(P.w<.5)return y;
+  const L=LEN/2,B=BEAM/2,dx=x-S.x,dz=z-S.y,c=Math.cos(S.psi),s=Math.sin(S.psi),lx=dx*c+dz*s,ly=-dx*s+dz*c,sc=clamp(L/25,.35,1),st=U.uStern.value;
+  if(st.y>.01)y+=st.y*Math.exp(-(((lx+L+(4+.4*Math.max(S.u,0))*sc)/(4.5*sc))**2)-((ly/(B*.95))**2));
+  const m=(1-ssm(-L*.6,-L*.1,lx))*ssm(-L-3*sc,-L+.5*sc,lx)*(1-ssm(B*1.1,B*1.5,Math.abs(ly)));
+  return m>0?y+(Math.min(y,P.x+P.y*lx+P.z*ly+.2*sc)-y)*m:y;}
 function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa){
   for(let r=0;r<BW_R;r++){const e=BW_SEC[r],dx=x+e[0]*hp,dz=zb+sd*(e[1]*hp*out+spread*r/(BW_R-1));bwX[r]=ox+dx*c-dz*sn;bwZ[r]=oz+dx*sn+dz*c;}
-  const L=BW_R-1,M=6,w0=waveH(bwX[0],bwZ[0]),w3=waveH(bwX[M],bwZ[M]),w5=waveH(bwX[L],bwZ[L]);
+  const L=BW_R-1,M=6,w0=sternSea(bwX[0],bwZ[0]),w3=sternSea(bwX[M],bwZ[M]),w5=sternSea(bwX[L],bwZ[L]);
   for(let r=0;r<BW_R;r++){const o=(i*BW_R+r)*3,w=r<=M?w0+(w3-w0)*r/M:w3+(w5-w3)*(r-M)/(L-M);arr[o]=bwX[r];arr[o+1]=w+BW_SEC[r][2]*hp;arr[o+2]=bwZ[r];ua[(i*BW_R+r)*2]=u;if(ca)ca[(i*BW_R+r)*4+3]=BW_A[r]*fa;}} /* the quarters carry a smaller sheet that flattens out astern */
 const lampP=new T3.Mesh(new T3.SphereGeometry(.28,8,6),new T3.MeshBasicMaterial({color:0xff4030}));
 const lampS=new T3.Mesh(new T3.SphereGeometry(.28,8,6),new T3.MeshBasicMaterial({color:0x30ff80}));own.add(lampP,lampS);
@@ -1251,13 +1258,13 @@ function updateSmoke(dt){
   if(state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),n0=Math.abs(S.rpm[0]),n1=Math.abs(S.rpm[1]),nMax=Math.max(n0,n1);
     const ez=hullHW(-19*SL)+.06,ox=-s0,oy=c0; /* outlets on the hull sides; (ox,oy) points out to starboard */
     for(let i=0;i<2;i++){const n=i?n1:n0,sd=i?1:-1;v3a.set(-19*SL,.46*SL,sd*ez).applyMatrix4(own.matrixWorld);
-      if(v3a.y<waveH(v3a.x,v3a.z)+.12)for(let j=0,m=cnt2(dt*(4+22*n));j<m;j++){const o=rnd(.3,1.2),a=rnd(.2,1.4);
+      if(v3a.y<sternSea(v3a.x,v3a.z)+.12)for(let j=0,m=cnt2(dt*(4+22*n));j<m;j++){const o=rnd(.3,1.2),a=rnd(.2,1.4);
         spawn(Math.random()<.6?1:0,v3a.x+sd*ox*o-c0*a,v3a.z+sd*oy*o-s0*a,sd*ox*rnd(.4,1)-c0*rnd(.2,.8)+S.u*c0*.5,sd*oy*rnd(.4,1)-s0*rnd(.2,.8)+S.u*s0*.5,rnd(.18,.36)*(.7+.5*n),rnd(.6,1.3),.35);}}
     if(nMax<.7)S.plumeArm=true;
     if(S.plumeArm&&nMax>.92){S.plumeArm=false;S.plumeT=0;S.plumeSide=n0>.92&&n1>.92?-(S.plumeSide||1):n0>.92?-1:1;} /* one plume, from the side whose engine hit full (alternating when both do) */
     if(S.plumeT!=null){S.plumeT+=dt;if(S.plumeT>.8)S.plumeT=null;
       else if(Math.random()<dt*16){const sd=S.plumeSide;v3a.set(-19*SL,.5*SL,sd*(ez+.15)).applyMatrix4(own.matrixWorld);
-        if(v3a.y>=waveH(v3a.x,v3a.z)){const q=puff(v3a.x,v3a.y,v3a.z,false);
+        if(v3a.y>=sternSea(v3a.x,v3a.z)){const q=puff(v3a.x,v3a.y,v3a.z,false);
           if(q){q.x=v3a.x;q.z=v3a.z;q.ex=true;q.exh=true;q.dk=true;const out=rnd(1.2,2);q.vx=sd*ox*out-c0*rnd(.2,.6)+(S.u*c0-S.v*s0)*.6;q.vz=sd*oy*out-s0*rnd(.2,.6)+(S.u*s0+S.v*c0)*.6;q.vy=rnd(.7,1.1);
             q.s=rnd(.55,.85)*Math.sqrt(SL);q.life=q.max=rnd(2.2,3.2);q.sp.material.color.setHex(0x1b1d20);}}}}}
   if(state==='play'&&!hold&&Math.random()<dt*.6){v3a.set(-.95*SL,12.75*SL,0).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);
@@ -1276,7 +1283,7 @@ function updateSmoke(dt){
       for(let j=cnt2(rate*dt);j--;){const bow=Math.random()<.55,sd=Math.random()<.5?-1:1;let xl,zl;
         if(bow){xl=BOW_TIP-Math.pow(Math.random(),1.6)*7;zl=sd*(HULL_WL(xl)*SB+.08);}
         else{const tr=Math.random()<.4;xl=tr?-25.2:-25+Math.random()*6;zl=tr?rnd(-1,1)*HULL_SIDE(-25)*SB*.95:sd*(HULL_WL(xl)*SB+.08);}
-        v3a.set(xl*SL,0,zl).applyMatrix4(own.matrixWorld);const wy=waveH(v3a.x,v3a.z),out=rnd(.2,.7),up=rnd(.4,1.3)*(.6+.4*Math.min(1,sp2/4));
+        v3a.set(xl*SL,0,zl).applyMatrix4(own.matrixWorld);const wy=sternSea(v3a.x,v3a.z),out=rnd(.2,.7),up=rnd(.4,1.3)*(.6+.4*Math.min(1,sp2/4));
         const ox=-s0*sd,oz=c0*sd,ax=xl<-25?-c0:c0*(bow?.3:0),az=xl<-25?-s0:s0*(bow?.3:0);
         drops(v3a.x,wy+.05,v3a.z,S.u*c0+ox*out+ax*out,up,S.u*s0+oz*out+az*out,3,.25,.016*q,rnd(.3,.6),wy-.4);}}
   }
