@@ -657,3 +657,17 @@ html #app.mooring-split .dock{max-width:470px}
 #menu .berths{grid-template-columns:repeat(12,minmax(0,1fr))}#menu .berths .bc{grid-column:span 3}#menu .berths .bc.reefrun{order:1}#menu .berths .bc.mission,#menu .berths .bc.explore{grid-column:span 6;order:2}
 #menu .berths .bc em{font-size:11.5px;line-height:1.3}
 #menu .berths .bc em{grid-row:auto}
+/* main menu type scales linearly with the space each section has, so every label stays on one line at any screen size */
+#menu .hd,#menu .shipsel,#menu .berths,#menu .mstart,#menu .conds,#menu .acts{container-type:inline-size}
+#menu h1{font-size:clamp(20px,11cqi,36px);white-space:nowrap}
+#menu .hd{flex-direction:column;align-items:flex-start}
+#menu .eyebrow{font-size:clamp(7px,2.75cqi,12px);letter-spacing:clamp(.04em,.6cqi,.16em);white-space:nowrap}
+#menu .shipsel .btn{font-size:clamp(9px,3.8cqi,14px);white-space:nowrap}
+#menu .berths .bc{padding:clamp(5px,1.8cqi,8px) clamp(4px,1.6cqi,10px);min-width:0}
+#menu .berths .bc strong{font-size:clamp(7px,3.45cqi,16px);letter-spacing:.01em;white-space:nowrap}
+#menu .berths .bc em{font-size:clamp(7px,2.4cqi,11.5px);white-space:nowrap}
+#menu .berths .bc .cond{font-size:clamp(7px,2.4cqi,12px)}
+#menu .mstart,#menu .mstart .btn{font-size:clamp(8px,2.6cqi,11px)}
+#menu .conds label{font-size:clamp(8px,2.6cqi,12px)}
+#menu .conds b{font-size:clamp(11px,3.6cqi,16px)}
+#menu .acts .btn{font-size:clamp(10px,3.6cqi,16px);white-space:nowrap}
