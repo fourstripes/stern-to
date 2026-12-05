@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261204-soft';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261205-reefin';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261204-soft';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261204-soft';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261205-reefin';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261205-reefin';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -36,7 +36,8 @@ let buoys=[],obstacles=[],lvI=0,LV=LEVELS[0],slip=LV.slip,stops=null,allSlips=[]
 let worldEdge=true; /* the reef, shore and ocean swell (open-water handling tests switch them off) */
 const EXIT_A=Math.PI/2,REEF_RIN=990,REEF_HW=38,OCEAN_R0=1180,OCEAN_R1=1480;
 const REEF_CH=[[0,800],[0,920],[20,1000],[46,1080],[20,1160],[0,1240],[0,1440]]; /* straight, then one gentle hump to port and back: a camel's back */
-const RUN_A=[250,770,180]; /* reef run start: inside the lagoon, heading west with the reef to port, one left turn into the pass */
+const RUN_A=[250,770,180];
+const MISSION_A=[0,1905,-90]; /* the mission starts at sea, where the reef run finishes: in through the pass to the fuel dock */ /* reef run start: inside the lagoon, heading west with the reef to port, one left turn into the pass */
 const REEF_KNOB=[-1,1080,20],KNOB_MARK={x:22,y:1080,t:'red'};
 /* a small reef standing in the middle of the pass, with the channel opened out either side: east and west cardinal marks,
    pass either side of it */
@@ -243,8 +244,8 @@ function reset(){
   nightEnv0=null;Object.assign(env,selectedWeather);
   if(U.uNight.value)applyNight(0);
   physGood=null;physWarned=false;
-  const s=reefRun?[RUN_A[0]/GEO,RUN_A[1]/GEO,RUN_A[2]]:LV.start; /* the reef sits at fixed world positions, whatever the harbour scale */ /* the reef run starts inside the mouth, heading for the pass */
-  tideV=(Math.random()<.5?-1:1)*(.35+.4*Math.random()); /* each run its own tide, in or out, about 0.7 to 1.5 kn */
+  const s=reefRun?[RUN_A[0]/GEO,RUN_A[1]/GEO,RUN_A[2]]:LV.mission&&!explore?[MISSION_A[0]/GEO,MISSION_A[1]/GEO,MISSION_A[2]]:LV.start; /* the reef sits at fixed world positions, whatever the harbour scale */ /* the reef run starts inside the mouth, heading for the pass */
+  tideV=(Math.random()<.5?-1:1)*(.45+.5*Math.random()); /* each run its own tide, in or out, about 0.9 to 1.8 kn */
   S={x:s[0]*GEO,y:s[1]*GEO,stage:0,svc:null,dmgBank:0,mode:'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:[0,0,0,0,0,0,0,0],boom:null,bowX:19.5,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:s[2]*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],thr:0,thrAct:0,rud:0,
      damage:0,hits:0,t:0,hold:0,inPos:false,lastTouch:-9,roll:0,shake:0};
   parts=[];$('rud').value=0;cam.x=S.x;cam.y=S.y;
@@ -272,6 +273,8 @@ const inHarbour=(x,y)=>(LV.harbourZones||[]).some(([x0,y0,x1,y1])=>x>=x0*GEO&&x<
 function updateNavigation(dt=0){
   if(!S||explore)return;
   if(reefRun){const nx=REEF_CH.filter(q=>q[1]!==MID_Y).find(q=>q[1]>S.y+25),f=runFin();navCache.path=[nx||[f[0],f[1]]];navCache.index=0;navCache.key='reef';return;}
+  /* coming in from sea on the mission: follow the marked pass, then across the lagoon to the fuel dock */
+  if(stops&&S.stage===0&&S.mode!=='depart'&&S.y>760){const nx=[...REEF_CH].reverse().filter(q=>q[1]!==MID_Y).find(q=>q[1]<S.y-25);navCache.path=[nx||[0,700]];navCache.index=0;navCache.key='reefin';navCache.finalTarget=[slip.x,slip.y];return;}
   const mz=S.mode!=='depart'&&!S.anchors.length&&!S.anchorCmd?medZone():null;
   const goal=S.mode==='depart'?[LV.start[0]*GEO,LV.start[1]*GEO]:mz?[mz.x,mz.y]:[slip.x,slip.y],key=lvI+'|'+shipId+'|'+S.stage+'|'+S.mode+'|'+(mz?'z':'b');
   const here=[S.x,S.y],clearance=BEAM*.5+.6*GEO;
@@ -421,8 +424,15 @@ function step(dt){
   // The dominant shared wave supplies the forcing phase. Acceleration is down
   // its slope; short visual chop is filtered out of this planar hull model.
   syncWavePhase();const sw=WV[0],sd=[sw.dx,sw.dz],ph=sw.k*(sd[0]*S.x+sd[1]*S.y)-sw.ph,seaShelter=shelter(S.x,S.y);
-  const fs=(-60e3*env.sh*Math.cos(ph)+2500*env.sh*env.sh)*MR*seaShelter*1.4,su=sd[0]*cs+sd[1]*sn,sv=-sd[0]*sn+sd[1]*cs;
-  X+=fs*su;Y+=fs*sv;N+=5e5*MR*SL*env.sh*Math.sin(ph)*2*su*sv*seaShelter;
+  const fs=(-60e3*env.sh*Math.cos(ph)+2500*env.sh*env.sh)*MR*seaShelter*1.65,su=sd[0]*cs+sd[1]*sn,sv=-sd[0]*sn+sd[1]*cs;
+  X+=fs*su;Y+=fs*sv;N+=5e5*MR*SL*env.sh*Math.sin(ph)*2*su*sv*seaShelter*1.2;
+  /* the long ocean swell outside the reef pushes her too: surging her along and setting her sideways as each crest goes
+     through, with a slow drift in the way the swell runs. Where the deep-water swell runs onto the shallows at the
+     reef's outer edge it shoals, steepening and pushing harder, strongest right at the edge and in the mouth of the pass */
+  if(worldEdge&&waterSettings.ocean){const ow=WV[6],oc=waterSettings.ocean,od=Math.hypot(S.x-oc.x,S.y-oc.z),ot=clamp((od-oc.r0)/(oc.r1-oc.r0),0,1),ex=ot*ot*(3-2*ot);
+    if(ow&&ex>0){const oph=ow.k*(ow.dx*S.x+ow.dz*S.y)-ow.ph,shoal=1+.9*Math.exp(-(((od-1430)/110)**2)),A=ow.amp*ex*shoal,mg=physics.mx*9.81;
+      const of=-.18*mg*A*ow.k*Math.cos(oph)+.004*mg*A*A*ow.k,ou=ow.dx*cs+ow.dz*sn,ov=-ow.dx*sn+ow.dz*cs;
+      X+=of*ou;Y+=of*ov;N+=.15*mg*A*ow.k*LEN*Math.sin(oph)*ou*ov;}}
   if(KW.on){KW.pos+=KW.c*dt;const xb=kingX(S.x,S.y);
     if(xb<100&&xb>0&&!S.kingSaid){S.kingSaid=1;toast('Here it comes · bow into it!',2600);}
     // push along its travel, strongest on the face, at bow and stern separately so a beam-on boat gets slewed round
@@ -2667,7 +2677,7 @@ function syncWakeLock(){
 }
 const bEl=$('berths');
 LEVELS.forEach((L,i)=>{const b=document.createElement('button');b.className='bc'+(L.mission?' mission':'');b.type='button';
-  b.innerHTML=L.mission?`<strong>Mission</strong><em>Four stops, night to dusk</em>`:`<strong>${L.name}</strong>`;
+  b.innerHTML=L.mission?`<strong>Mission</strong><em>In through the reef, four stops</em>`:`<strong>${L.name}</strong>`;
   b.onclick=()=>pick(i);bEl.appendChild(b);});
 const MISSION_I=LEVELS.findIndex(L=>L.mission);
 {const b=document.createElement('button');b.className='bc explore';b.type='button';b.innerHTML='<strong>Explore</strong><em>Free play, drive anywhere</em>';b.onclick=()=>pick(MISSION_I,true);bEl.appendChild(b);}

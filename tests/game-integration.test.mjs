@@ -38,7 +38,7 @@ test('both yachts and four harbours build, simulate and reset with real Three.js
       assert.ok(Math.abs(h.run('S.t') - .25) < 1e-9, `${label}: fixed simulation advances`);
       finiteScene(h, label);
       h.run('reset();');
-      assert.deepEqual(h.read('[S.x,S.y,S.psi]'), h.read('[LV.start[0]*GEO,LV.start[1]*GEO,LV.start[2]*D2R]'), `${label}: restart location`);
+      assert.deepEqual(h.read('[S.x,S.y,S.psi]'), h.read('LV.mission?[MISSION_A[0]/GEO*GEO,MISSION_A[1]/GEO*GEO,MISSION_A[2]*D2R]:[LV.start[0]*GEO,LV.start[1]*GEO,LV.start[2]*D2R]'), `${label}: restart location`);
       assert.deepEqual(h.read('[S.t,S.u,S.v,S.r,parts.length]'), [0, 0, 0, 0, 0], `${label}: reset state`);
       h.run('openMenu();');
     }

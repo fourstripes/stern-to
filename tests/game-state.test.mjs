@@ -55,7 +55,7 @@ function game() {
     const KN=1.94384,D2R=Math.PI/180,TAU=Math.PI*2;
     const sgn=Math.sign,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>(a+b)/2;
     ${between('/* ---------- ship ---------- */', '/* ---------- state ---------- */')}
-    const WV=buildWaves(env);
+    const WV=buildWaves(env),waterSettings={ocean:null};
     function setWaves(){buildWaves(env,WV);}
     function syncWavePhase(){for(const w of WV)w.ph=w.om*T;}
     let S,state='menu',T=0,parts=[],toastT=0,banner='',paused=false;

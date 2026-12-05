@@ -29,7 +29,7 @@ export const LEVELS=[
    o.boat(-13,62,-90,28,7);o.boat(172,-45.2,0,36,8);}},
  // Mission: one island, three stops, sailed in one go. Fuel on the south quay (easy), the yard's dock cut into the east side (medium),
  // then stern-to between the piers of the north basin, behind its breakwater (hard).
- {name:'Mission',mission:true,sub:'A night run for fuel, dawn at the shipyard, collect the owner, then anchor off the little island at dusk. One run, one score.',wind:[10,250],swell:[.3,200],start:[-330,300,0],par:1300,
+ {name:'Mission',mission:true,sub:'In from sea through the reef pass at night for fuel, dawn at the shipyard, collect the owner, then anchor off the little island at dusk. One run, one score.',wind:[10,250],swell:[.3,200],start:[-330,300,0],par:1600,
   stops:[{name:'Fuel dock',dur:9,doing:'Taking fuel',done:'Fuel on board',slip:{x:-60,y:206.6,h:0,len:64,wid:13.5,either:true}},
          {name:'Shipyard',dur:10,doing:'Yard crew at work',done:'Repairs done',slip:{x:181,y:0,h:180,len:60,wid:15.4,either:true}},
          {name:"Owner's berth",dur:14,doing:'Owner flying in',done:'Owner aboard',slip:{x:0,y:-229.5,h:-90,len:58,wid:13.4}},
