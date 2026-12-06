@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-twinplume';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-tinykick';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-twinplume';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-twinplume';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-twinplume';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-tinykick';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-tinykick';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-tinykick';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -570,7 +570,7 @@ function step(dt){
     const k=Math.min(1,S.eBurst||0);
     if(k>.05)for(let i=0;i<2;i++){const px=(S.rpm[i]>=0?-25.5:-21),py=(i?1:-1)*3.2;
       /* foam thrown out from where the burst wells up, mostly down the jet */
-      const bd=S.rpm[i]>=0?Math.PI:0;for(let j=cnt(k*45*dt);j--;){const an=bd+(rnd(-1,1)+rnd(-1,1))*.5,v0=rnd(2.1,5.6),o=emit(1,px+Math.cos(an)*.8,py+Math.sin(an)*.6,Math.cos(an)*v0,Math.sin(an)*v0*.8,rnd(.35,.7),rnd(2,4),.3);if(o)o.sw=(Math.random()<.5?-1:1)*rnd(.2,.6);} /* a burst fans out down the jet */
+      const bd=S.rpm[i]>=0?Math.PI:0;for(let j=cnt(k*18*dt);j--;){const an=bd+(rnd(-1,1)+rnd(-1,1))*.5,v0=rnd(.4,1.2),o=emit(1,px+Math.cos(an)*.25,py+Math.sin(an)*.2,Math.cos(an)*v0,Math.sin(an)*v0*.8,rnd(.18,.32),rnd(.8,1.6),.12);if(o)o.sw=(Math.random()<.5?-1:1)*rnd(.2,.6);} /* a burst fans out down the jet */
 }
   }
   if(Math.abs(S.thrAct)>.1){
@@ -1333,10 +1333,10 @@ function updateSmoke(dt){
   if(state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),k=Math.min(1,S.eBurst||0),tk=Math.min(1,S.tBurst||0),q=Math.sqrt(SL);
     /* a kick of the engines throws fine droplets up off the boil over each screw */
     if(k>.05)for(let i=0;i<2;i++){v3a.set((S.rpm[i]>=0?-25.5:-21)*SL,0,(i?1:-1)*3.2*SB).applyMatrix4(own.matrixWorld);
-      for(let j=cnt2(k*30*dt);j--;){const an=rnd(0,TAU),o=rnd(.5,2);drops(v3a.x,.2,v3a.z,Math.cos(an)*o+S.u*c0*.5,rnd(1,2.6)*k,Math.sin(an)*o+S.u*s0*.5,10,.6,.024*q,rnd(.5,.9),-.8);}}
+      for(let j=cnt2(k*12*dt);j--;){const an=rnd(0,TAU),o=rnd(.15,.6);drops(v3a.x,.15,v3a.z,Math.cos(an)*o+S.u*c0*.5,rnd(.4,1.1)*k,Math.sin(an)*o+S.u*s0*.5,6,.3,.016*q,rnd(.35,.6),-.8);}} /* only a tiny light blast right over the screw */
     /* the bow thruster's jet throws fine spray out of the tunnel */
     if(tk>.05){const d=-sgn(S.thrAct||1);v3a.set(20*SL,.1,d*(HULL_WL(20)*SB+.2)).applyMatrix4(own.matrixWorld);
-      for(let j=cnt2(tk*30*dt);j--;)drops(v3a.x,.15,v3a.z,-s0*d*rnd(3,6),rnd(.6,1.8),c0*d*rnd(3,6),10,.7,.022*q,rnd(.4,.8),-.8);}
+      for(let j=cnt2(tk*12*dt);j--;)drops(v3a.x,.12,v3a.z,-s0*d*rnd(.6,1.6),rnd(.3,.9),c0*d*rnd(.6,1.6),6,.3,.016*q,rnd(.3,.55),-.8);} /* a tiny puff right at the tunnel mouth */
     /* tiny splashes right at the waterline, wrapping round the bow and the stern corners: the sea working against the
        plating, a few at idle, more with way on or a sea running */
     {const sp2=Math.hypot(S.u,S.v),rate=(4+10*Math.min(1,sp2/5)+14*Math.min(1,env.sh))*(.5+.5*q);

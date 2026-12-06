@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261206-twinplume';
+import { WATER_GLSL } from './water.js?v=20261206-tinykick';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -50,13 +50,13 @@ float hullH(vec2 p){
   /* where the flows off each side meet again behind the transom they pile up into a tumbling hump (the rooster tail) */
   if(U>1.){float rt=(5.+1.3*U)*sc,rx=lx+L+rt;h+=min(.32,.011*U*U)*1.4*sc*exp(-SQ(rx/(3.2*sc+.25*rt))-SQ(ly/(B*.55)));}
   /* a burst of thrust lifts a mound of water over the props, or beside the bow off the thruster */
-  h+=.16*uBurst.x*sc*exp(-SQ((lx-pc)/(4.5*sc))-SQ(ly/(B*.8)));
+  h+=.05*uBurst.x*sc*exp(-SQ((lx-pc)/(1.5*sc))-SQ((abs(ly)-.667*B)/(1.2*sc)));
   if(uQuarter>0.&&U>.5)h+=uQuarter*min(.32,.014*U*U)*sc*exp(-SQ((lx+L*.82)/(5.5*sc))-SQ((abs(ly)-B-1.1*sc)/(1.8*sc))); /* a small rise off each quarter, flattening behind the transom */
   /* the stern presses a passing crest flat under her quarters and transom, and a lump of water heaps up behind as she lifts */
   /* when the stern lifts after pressing a crest down, the water rushes back in behind the transom and heaps up */
   if(uStern.y>.01)h+=uStern.y*exp(-SQ((lx+L+(4.+.4*max(U,0.))*sc)/(4.5*sc))-SQ(ly/(B*.95)));
   float ts=uProp.y<0.?-1.:1.;
-  h+=(.07*abs(uProp.y)+.1*uBurst.y)*sc*exp(-SQ((lx-L*.8)/(3.*sc))-SQ((ly+ts*(B+5.*sc))/(4.*sc)));
+  h+=.07*abs(uProp.y)*sc*exp(-SQ((lx-L*.8)/(3.*sc))-SQ((ly+ts*(B+5.*sc))/(4.*sc)))+.03*uBurst.y*sc*exp(-SQ((lx-L*.8)/(1.2*sc))-SQ((ly+ts*(B+1.2*sc))/(1.2*sc)));
   return h;
 }
 /* The stern never goes under: along her after half and just behind the transom the sea is held down to her own
@@ -235,12 +235,12 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
       c=mix(c,foamC(n),clamp(band*marble*run*.8,0.,1.)*.4);
       /* a kick of the engines: bubbly water wells up over the props and a ring of foam spreads from it */
       /* the wash carries the burst aft (or forward going astern) as it spreads, so it is an uneven, drifting patch, not a circle */
-      float age=min(uBurst.z,3.5),pdir=uProp.x>=0.?-1.:1.,pc2=(uProp.x>=0.?-sL-4.*sSc:-sL+7.*sSc)+pdir*age*2.6*sSc;
-      vec2 bq=vec2((slx-pc2)/1.45,sly/.9);float er=length(bq),fray=noise(rot(L2,.7)*4.6)*.6+noise(rot(L2,2.1)*11.+3.1)*.4; /* rotated layers hide the noise grid */
-      float slw=1.-smoothstep(.5,3.,abs(sU)),well=uBurst.x*exp(-SQ(er/((4.5+1.8*age)*sSc)))+.45*slw*(abs(uRpm.x)*exp(-SQ(length(vec2((slx-pc2)/1.45,(sly+.667*sB)/.9))/(3.2*sSc)))+abs(uRpm.y)*exp(-SQ(length(vec2((slx-pc2)/1.45,(sly-.667*sB)/.9))/(3.2*sSc)))); /* a pale boil over each screw */
+      float age=min(uBurst.z,3.5),pdir=uProp.x>=0.?-1.:1.,pc2=(uProp.x>=0.?-sL-1.5*sSc:-sL+5.*sSc)+pdir*age*.6*sSc; /* the kick puffs up right at the screws */
+      float bys=sly<0.?sly+.667*sB:sly-.667*sB;vec2 bq=vec2((slx-pc2)/1.2,bys/.9);float er=length(bq),fray=noise(rot(L2,.7)*4.6)*.6+noise(rot(L2,2.1)*11.+3.1)*.4; /* rotated layers hide the noise grid */
+      float slw=1.-smoothstep(.5,3.,abs(sU)),well=uBurst.x*.6*exp(-SQ(er/((.9+.4*age)*sSc)))+.45*slw*(abs(uRpm.x)*exp(-SQ(length(vec2((slx-pc2)/1.45,(sly+.667*sB)/.9))/(3.2*sSc)))+abs(uRpm.y)*exp(-SQ(length(vec2((slx-pc2)/1.45,(sly-.667*sB)/.9))/(3.2*sSc)))); /* a pale boil over each screw */
       c=mix(c,vec3(.12,.36,.36)*lit2,clamp(well,0.,1.)*.3);
-      float R=(2.4+2.9*age)*sSc*(.75+.5*noise(bq/max(er,.01)*2.3+L2*.03)),ring=uBurst.x*(1.-age/4.)*exp(-SQ((er-R)/(.9*sSc+.2*age)))*smoothstep(.4,.7,fray);
-      c=mix(c,foamC(n),clamp(ring*.8,0.,1.)*.55);
+      float R=(.5+.55*age)*sSc*(.75+.5*noise(bq/max(er,.01)*2.3+L2*.03)),ring=uBurst.x*max(0.,1.-age/1.6)*exp(-SQ((er-R)/(.3*sSc+.05*age)))*smoothstep(.4,.7,fray);
+      c=mix(c,foamC(n),clamp(ring*.7,0.,1.)*.45); /* a tiny, quick ring of light foam: the first little blast before the wash */
     }
     c*=1.-.15*uCloud*(1.-uNight)*smoothstep(.5,.78,noise(p*.0032+vec2(uT*.005,uT*.0032))); /* slow cloud shadows drifting across the sea */
     c=mix(c,c*vec3(.3,.36,.5),uNight);
