@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261205-reefin';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-surf';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261205-reefin';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261205-reefin';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-surf';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-surf';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -62,7 +62,7 @@ function reefD(x,y){const r=Math.hypot(x,y),a=Math.atan2(y,x);let da=a-EXIT_A;da
 /* lateral marks along the channel, paired across it: red to port and green to starboard heading in from sea */
 const REEF_BUOYS=(()=>{const out=[];for(let i=0;i<REEF_CH.length-1;i++){const A=REEF_CH[i],B=REEF_CH[i+1],L=Math.hypot(B[0]-A[0],B[1]-A[1]),dx=(A[0]-B[0])/L,dy=(A[1]-B[1])/L;
   for(const f of i===REEF_CH.length-2?[.3,.85]:[.5]){const x=A[0]+(B[0]-A[0])*f,y=A[1]+(B[1]-A[1])*f,o=REEF_HW-8;out.push({x:x+dy*o,y:y-dx*o,t:'red'},{x:x-dy*o,y:y+dx*o,t:'green'});}}
-  return [out[0],out[1],out[out.length-2],out[out.length-1],KNOB_MARK,{x:MID_REEF[0]+15,y:MID_Y,t:'east'},{x:MID_REEF[0]-15,y:MID_Y,t:'west'}];})();
+  return [out[0],out[1],out[out.length-2],out[out.length-1],KNOB_MARK,{x:MID_REEF[0]+15,y:MID_Y,t:'east'},{x:MID_REEF[0]-15,y:MID_Y,t:'west'},{x:16,y:1600,t:'safe'}];})(); /* safe-water (landfall) mark off the pass: red and white stripes, red ball, white long flash every 10 s */
 /* the land ringing the harbour: a nearer range and a taller one behind, each a ridge rising from the sea and falling away
    behind; both open only at the exit. on(a,r) is true on dry land at bearing a and range r from the harbour. */
 const LAND=[[1150,170,150,0,.0015,.012],[1500,260,220,1.9,.012,.05]].map(([r0,D,hMax,ph,lo,hi])=>{
@@ -251,7 +251,7 @@ function reset(){
   parts=[];$('rud').value=0;cam.x=S.x;cam.y=S.y;
   lines=LINE_DEF.map((d,i)=>({i,name:d[0],kind:d[3],a:d[1]*SL,b:d[2]*SB,state:'stowed',bol:null,L0:0,t:0,ten:0,strain:0,fx:S.x,fy:S.y,ready:false,dist:999,prog:0,reach:0,good:false}));S.bowY=0;sel=-1;haul=0;anchorHold=null;$('result').hidden=true;
   setMooringSection(null);
-  if(stops){slip=stops[0].slip;buildSlipMarker();S.night=MISSION_NIGHT;applyNight(S.night);}
+  if(stops){slip=stops[0].slip;buildSlipMarker();S.night=0;applyNight(0);}
   resetTraffic();homeHands();resetVisuals();resetTrail();
 }
 function resetTraffic(){
@@ -1223,7 +1223,7 @@ function puff(x,y,z,fire){
   let q=puffs.find(o=>o.life<=0);
   if(!q){if(puffs.length>=260)return null;q={life:0,sp:new T3.Sprite(new T3.SpriteMaterial({map:foamTex,transparent:true,depthWrite:false}))};scene3.add(q.sp);puffs.push(q);}
   q.life=q.max=fire?rnd(.45,.9):rnd(3,5.5);q.fire=fire;q.x=x+rnd(-1,1);q.y=y;q.z=z+rnd(-1,1);q.vy=fire?rnd(2,4.5):rnd(1.6,3.2);q.s=fire?rnd(1.6,2.8):rnd(1.6,2.6);
-  q.spray=false;q.mist=false;q.streak=false;q.jet=false;q.hitWater=false;q.exh=false;q.dk=false;q.faint=false;q.dr=0;q.g=9.8;q.sp.material.map=foamTex;q.sp.material.rotation=0;q.sp.material.blending=fire?T3.AdditiveBlending:T3.NormalBlending;q.sp.material.color.setHex(fire?0xff6a14:0x17191b);q.sp.visible=true;q.ex=false;q.bright=false;q.hull=false;q.kind=null;q.broke=false;q.spin=0;q.aniso=1;return q;
+  q.spray=false;q.surf=false;q.mist=false;q.streak=false;q.jet=false;q.hitWater=false;q.exh=false;q.dk=false;q.faint=false;q.dr=0;q.g=9.8;q.sp.material.map=foamTex;q.sp.material.rotation=0;q.sp.material.blending=fire?T3.AdditiveBlending:T3.NormalBlending;q.sp.material.color.setHex(fire?0xff6a14:0x17191b);q.sp.visible=true;q.ex=false;q.bright=false;q.hull=false;q.kind=null;q.broke=false;q.spin=0;q.aniso=1;return q;
 }
 const cnt2=q=>{const n=Math.floor(q);return n+(Math.random()<q-n?1:0);};let puffLive=0;
 /* Spray thrown off the hull must never pass back into it: as she drives on, anything the plating would run through is
@@ -1237,8 +1237,33 @@ function keepOffHull(q){
   const sd=Math.sign(hullV.z)||1;hullV.z=sd*need;hullV.applyMatrix4(own.matrixWorld);q.x=hullV.x;q.z=hullV.z;
   const c0=Math.cos(S.psi),s0=Math.sin(S.psi),nx=-s0*sd,nz=c0*sd,vn=q.vx*nx+q.vz*nz;if(vn<1){q.vx+=(1-vn)*nx;q.vz+=(1-vn)*nz;}
 }
+/* surf on the reef either side of the pass: as each swell pitches over at the drop-off (the same line the sea shader
+   breaks it on) it throws up a burst of spray that blows in over the reef. Never in the channel itself. */
+const SURF_STEP=9;
+function reefSurf(dt){
+  const ow=WV[6];if(!worldEdge||!ow||!(ow.amp>.3)||puffLive>220)return;
+  const cx=camera.position.x,cz=camera.position.z;if(Math.abs(Math.hypot(cx,cz)-1440)>900)return;
+  const ca=Math.atan2(cz,cx),j0=Math.round(ca*1440/SURF_STEP),nt=U.uNight.value,lit=1-.62*nt;let made=0;
+  for(let j=j0-80;j<=j0+80&&made<14;j++){
+    const a=j*SURF_STEP/1440+(Math.sin(j*12.9898)*43758.5453%1)*.004,da=((a-EXIT_A+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
+    if(Math.abs(da)>.72)continue;
+    const wob=6*Math.sin(a*41)+4*Math.sin(a*97+1)+3*Math.sin(a*173+2),r=1443+wob,x=r*Math.cos(a),z=r*Math.sin(a);
+    if((x-cx)**2+(z-cz)**2>700*700)continue;
+    let dc=1e5;for(let i=0;i<6;i++){const A=REEF_CH[i],B=REEF_CH[i+1],ex=B[0]-A[0],ez=B[1]-A[1],t=clamp(((x-A[0])*ex+(z-A[1])*ez)/(ex*ex+ez*ez),0,1);dc=Math.min(dc,Math.hypot(x-A[0]-ex*t,z-A[1]-ez*t));}
+    const w=6*Math.sin(x*.05+z*.031)+4*Math.sin(x*.13-z*.09),hw=REEF_HW+34*Math.exp(-(((z-1330)/85)**2)),cl=clamp((dc-hw-w-8)/32,0,1),m=cl*cl*(3-2*cl)*clamp(((.72-Math.abs(da))*1440)/60,0,1);
+    if(m<.25)continue;
+    /* metres ahead of the crest now and a frame ago: spray goes up as the crest reaches the lip */
+    const ph=ow.k*(ow.dx*x+ow.dz*z)-ow.ph,fa=q=>(((q-Math.PI/2+Math.PI)%(2*Math.PI))+2*Math.PI)%(2*Math.PI)-Math.PI,f1=fa(ph)/ow.k,f0=fa(ph+ow.om*dt)/ow.k;
+    if(!(f0>0&&f1<=0))continue;
+    const A=ow.amp*m,y=waveH(x,z)+.6*A,big=Math.sqrt(A/2.4);made++;
+    for(let k=0;k<5;k++){const q=puff(x+rnd(-5,5),y,z+rnd(-5,5),false);if(!q)break;const mist=k<3;
+      q.spray=true;q.bright=true;q.surf=true;sprayKind(q,mist?'mist':'sheet');q.sp.material.color.setHex(0xf3f7f8).multiplyScalar(lit);
+      const fw=rnd(2,5)*big;q.vx=ow.dx*fw;q.vz=ow.dz*fw;q.vy=(mist?rnd(2.5,4.5):rnd(4,7.5))*big;
+      q.dr=mist?.7:.35;q.g=mist?1.4:9.8;q.s=(mist?rnd(2.2,3.6):rnd(.7,1.2))*big;q.life=q.max=mist?rnd(2.4,3.6):rnd(1,1.5);}}
+}
 function updateSmoke(dt){
   if(dt<=0)return;
+  reefSurf(dt);
   ownInv.copy(own.matrixWorld).invert();
   // heavy weather: when the bow drops hard into a sea, a sheet of spray goes up and blows back over the foredeck
   /* heavy-weather spray is triggered by how deep the bow digs into a sea (see updateBowWave) */
@@ -1337,7 +1362,7 @@ function updateSmoke(dt){
         else{L=q.s*(2.2+spd*.45)*(1+(1-f)*.5);W=q.s*(q.jet?.9:.55)*(1+(1-f)*1.2);op=(q.jet?.35:.75)*Math.min(1,f*2.2)*Math.min(1,(q.max-q.life)*10);}
         q.sp.scale.set(L,W,1);q.sp.material.opacity=op;}
       else{const sc=q.s*(1+(1-f)*(q.mist?2.4:1.4));q.sp.scale.set(sc*q.aniso,sc/Math.sqrt(q.aniso),1);if(q.spin)q.sp.material.rotation+=q.spin*dt;
-        q.sp.material.opacity=(q.mist?(q.kind==='mist'?.3:.22):.6)*(q.bright?1.7:1)*Math.min(1,f*2.5)*Math.min(1,(q.max-q.life)*8);}
+        q.sp.material.opacity=(q.mist?(q.kind==='mist'?.3:.22):.6)*(q.bright?1.7:1)*(q.surf?1.5:1)*Math.min(1,f*2.5)*Math.min(1,(q.max-q.life)*8);}
       continue;}
     if(q.exh){q.vx+=(wvx-q.vx)*.9*dt;q.vz+=(wvz-q.vz)*.9*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;const f=q.life/q.max,sc=q.s*(1+(1-f)*(q.faint?2:1.8));
       q.sp.position.set(q.x,q.y,q.z);q.sp.scale.set(sc,sc,1);q.sp.material.opacity=(q.faint?.07:q.dk?.3:.22)*f*Math.min(1,(q.max-q.life)*4);continue;}
@@ -1554,6 +1579,7 @@ function updateGlows(){
   const n=U.uNight.value;glowIM.visible=n>.05&&glowSpots.length>0;if(!glowIM.visible)return;glowIM.material.opacity=Math.min(.8,n*.85);
   let k=0;for(const g of glowSpots){if(k>=160)break;let on=1;
     if(g.flash==='red')on=(T%4)<.5?1:0;else if(g.flash==='green')on=((T+2)%4)<.5?1:0;else if(g.flash==='q9'){const t=T%15;on=t<4.5&&(t%.5)<.25?1:0;} /* west cardinal: quick flashing nine */
+    else if(g.flash==='lfl')on=(T%10)<2?1:0; /* safe water: long flash, 10 s */
     else if(g.flash==='q3'){const t=T%10;on=(t<.25||(t>.5&&t<.75)||(t>1&&t<1.25))?1:0;}
     if(!on)continue;const q=g.q;if(q&&q.m)_gp2.set(q.m.position.x,q.m.position.y+q.lampY,q.m.position.z);else _gp2.set(g.x,g.y,g.z);
     _gs2.setScalar(g.size);_gm2.compose(_gp2,camera.quaternion,_gs2);glowIM.setMatrixAt(k,_gm2);glowIM.setColorAt(k,_gc2.setHex(g.color));k++;}
@@ -1568,7 +1594,7 @@ function buildHarbourExtras(rand,blocks,parks){
   if(EX.lamps&&lampSpots.length){const post=new T3.InstancedMesh(new T3.CylinderGeometry(.07,.1,4.6,6).translate(0,2.3,0),M('#3a4248',.5),lampSpots.length),head=new T3.InstancedMesh(new T3.BoxGeometry(.5,.22,.5).translate(0,4.7,0),M('#2b3136',.4,'#000000'),lampSpots.length),m=new T3.Matrix4();
     lampSpots.forEach((q,i)=>{m.makeTranslation(q[0],q[1],q[2]);post.setMatrixAt(i,m);head.setMatrixAt(i,m);glowSpots.push({x:q[0],y:q[1]+4.5,z:q[2],size:1.5,color:0xd9b27a});});lvG.add(post,head);}
   /* buoy lights flash at night */
-  if(EX.buoyFlash)for(const q of buoys)if(q.lampY)glowSpots.push({q,size:q.t==='east'||q.t==='west'?1.7:2,color:q.t==='red'?0xff3b2e:q.t==='green'?0x38ff78:0xffffff,flash:q.t==='red'?'red':q.t==='green'?'green':q.t==='west'?'q9':'q3'});
+  if(EX.buoyFlash)for(const q of buoys)if(q.lampY)glowSpots.push({q,size:q.t==='east'||q.t==='west'?1.7:2,color:q.t==='red'?0xff3b2e:q.t==='green'?0x38ff78:0xffffff,flash:q.t==='red'?'red':q.t==='green'?'green':q.t==='west'?'q9':q.t==='safe'?'lfl':'q3'});
   /* trees along the promenade */
   if(EX.trees&&treeSpots.length){const canopy=new T3.InstancedMesh(new T3.SphereGeometry(1,8,6),new T3.MeshStandardMaterial({roughness:.95}),treeSpots.length),trunk=new T3.InstancedMesh(new T3.CylinderGeometry(.14,.2,2.2,6).translate(0,1.1,0),M('#5a4632',.9),treeSpots.length),m=new T3.Matrix4(),cc=new T3.Color();
     treeSpots.forEach((q,i)=>{const s=.8+.5*q[3];m.makeTranslation(q[0],q[1],q[2]);trunk.setMatrixAt(i,m);m.makeScale(1.9*s,2.3*s,1.9*s);m.setPosition(q[0],q[1]+2.2+2*s,q[2]);canopy.setMatrixAt(i,m);canopy.setColorAt(i,cc.setRGB(.2+.08*q[3],.33+.08*q[3],.16));});lvG.add(trunk,canopy);}
@@ -1662,6 +1688,9 @@ function build3D(){
       const p3=new T3.Mesh(new T3.CylinderGeometry(.42,.5,1,10),blk);p3.position.y=2.9;
       const c1=new T3.Mesh(new T3.ConeGeometry(.45,.6,10),blk);c1.position.y=3.9;c1.rotation.x=Math.PI;const c2=new T3.Mesh(new T3.ConeGeometry(.45,.6,10),blk);c2.position.y=4.55;
       g.add(p1,p2,p3,c1,c2);}
+    else if(q.t==='safe'){const rd=M('#d23a2c',.55),wh=M('#eeeeea',.55); /* vertical red and white stripes, a red ball on top */
+      for(let k=0;k<8;k++){const sl=new T3.Mesh(new T3.CylinderGeometry(.55,.75,2.6,4,1,false,k*Math.PI/4,Math.PI/4),k%2?wh:rd);sl.position.y=1.3;g.add(sl);}
+      const mast=new T3.Mesh(new T3.CylinderGeometry(.08,.08,1.2,6),rd);mast.position.y=3.2;const ball=new T3.Mesh(new T3.SphereGeometry(.38,12,8),rd);ball.position.y=4.05;g.add(mast,ball);q.lampY=4.7;}
     else{const m=M(red?'#d23a2c':'#1f9a4a',.55),body=new T3.Mesh(new T3.CylinderGeometry(.55,.7,2.2,12),m);body.position.y=1.1;g.add(body);
       const top=red?new T3.Mesh(new T3.CylinderGeometry(.5,.5,.9,12),m):new T3.Mesh(new T3.ConeGeometry(.55,1.1,12),m);top.position.y=red?2.65:2.75;g.add(top);
       const lamp=new T3.Mesh(new T3.SphereGeometry(.14,8,6),new T3.MeshBasicMaterial({color:red?0xff4a3a:0x40ff80}));lamp.position.y=red?3.25:3.45;g.add(lamp);q.lampY=lamp.position.y;}
@@ -1867,17 +1896,18 @@ const hullHW=xm=>{const x=xm/SL,P=[[25,0],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3]];
 // a point just outboard of the hull at a fairlead: lines and chain start here, so they never cut through the ship
 const fairPt=(xm,sd,lift)=>{const y=deckY-.46*SL+sheerAt(xm)+(lift||0),x=rakeX(xm/SL,y/SL)*SL;return v3a.set(x,y,sd*(HULL_SIDE(xm/SL)*SB+.14)).applyMatrix4(own.matrixWorld);};
 // Weather and mission clocks advance with the simulation, including during frame catch-up.
-/* The mission opens at night: the run to the fuel dock and the fuelling are in the dark, and dawn breaks over the leg to
-   the shipyard, full day by the time she is alongside. The final leg runs on into dusk and night as before. */
+/* The mission opens in daylight: in from sea through the reef pass to the fuel dock. Dusk falls while she takes fuel,
+   the run to the shipyard is in the dark, and dawn breaks while the yard works on her. The final leg runs on into dusk
+   and night as before. */
 function missionDawn(){
   if(!stops||S.nightOn)return null;
-  if(S.stage===0)return MISSION_NIGHT;
-  if(S.stage===1){const d=Math.hypot(slip.x-S.x,slip.y-S.y);if(!S.dawn0)S.dawn0=Math.max(d,80);
-    const f=clamp(1-d/S.dawn0,0,1),t=clamp((f-.05)/.8,0,1);return MISSION_NIGHT*(1-t*t*(3-2*t));}
-  return S.stage===2?0:null;}
+  const sv=S.svc!=null?clamp(S.svc/stops[S.stage].dur,0,1):null,sm=t=>t*t*(3-2*t);
+  if(S.stage===0){if(sv!=null)S.duskK=Math.max(S.duskK||0,sv);return MISSION_NIGHT*sm(S.duskK||0);}
+  if(S.stage===1){if(sv!=null)S.dawnK=Math.max(S.dawnK||0,sv);return MISSION_NIGHT*(1-sm(S.dawnK||0));}
+  return 0;}
 function advanceMissionEnvironment(dt){
   {const n=missionDawn();if(n!=null&&Math.abs(n-(S.night||0))>1e-4){
-    S.night=n;applyNight(n);if(S.stage===1&&n<MISSION_NIGHT*.8&&!S.dawnSaid){S.dawnSaid=true;toast('Dawn breaking over the yard',2400);}}}
+    S.night=n;applyNight(n);if(S.stage===0&&n>MISSION_NIGHT*.3&&!S.duskSaid){S.duskSaid=true;toast('Night falling over the fuel quay',2400);}if(S.stage===1&&S.dawnK>0&&n<MISSION_NIGHT*.8&&!S.dawnSaid){S.dawnSaid=true;toast('Dawn breaking over the yard',2400);}}}
   if(stops&&stops[S.stage].anchor&&!S.nightOn&&state==='play'){
     const d=Math.hypot(slip.x-S.x,slip.y-S.y);if(!S.leg0)S.leg0={d:Math.max(d,80),wk:env.wk,sh:env.sh};
     const f=clamp(1-d/S.leg0.d,0,1),ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);},up=ss(0,.3,f),down=ss(.55,1,f);
