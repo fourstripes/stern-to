@@ -14,7 +14,7 @@ export function createVesselPhysics(ship) {
   return Object.freeze({
     mass: ship.m, length: ship.L, beam: ship.B,
     mx: 1.1 * ship.m, my: 1.6 * ship.m,
-    iz: 1.2e8 * (ship.m / 5e5) * areaScale,
+    iz: 1.45e8 * (ship.m / 5e5) * areaScale, // a big, heavy hull: slow to start a turn and slow to stop one
     thrustAhead: ship.tA, thrustAstern: ship.tS,
     propArm: 3.2 * beamScale,
     thrusterForce: ship.thr, thrusterArm: 20 * lengthScale,

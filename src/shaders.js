@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261206-seakeep';
+import { WATER_GLSL } from './water.js?v=20261206-heavysea';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;

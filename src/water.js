@@ -5,6 +5,8 @@ const GRAVITY = 9.81;
 const WAVE_COUNT = 8; // six local waves and the open-ocean swell outside the reef (a main train and a cross swell)
 export const OCEAN_WAVE = 6;
 const MAX_STEEPNESS = .6;
+// Swell runs a little slower than deep-water theory, so it reads as a heavy, rolling sea at game scale.
+export const OCEAN_PACE = .78, SWELL_PACE = .88;
 const KING_SLOPE = Math.SQRT2 * Math.exp(-.5) / 11;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
@@ -27,18 +29,19 @@ export function buildWaves(env, out = []) {
     [wind + .55, 6.5, .07 * strength],
     [wind - .15, 4.2, .045 * strength],
     // The open-ocean swell: long and big, but it only runs where the sea is exposed (outside the reef, see
-    // settings.ocean), so it never reaches the harbour.
-    [(finite(env.oFrom, 180) + 180) * Math.PI / 180, Math.max(60, finite(env.oLam, 165)), Math.max(0, finite(env.oAmp, 2.4 + .5 * Math.min(1.5, height)))],
-    // a second, shorter swell a little off the first: the two cross, so the open sea is confused and short-crested,
-    // not ruled lines
-    [(finite(env.oFrom, 180) + 180) * Math.PI / 180 + .5, Math.max(45, finite(env.oLam, 165) * .68), Math.max(0, finite(env.oAmp, 2.4 + .5 * Math.min(1.5, height))) * .42]
+    // settings.ocean), so it never reaches the harbour. It is its own sea: the swell setting (sh) shapes the inlet
+    // and harbour only, so the two never stack into an unreal sea.
+    [(finite(env.oFrom, 180) + 180) * Math.PI / 180, Math.max(60, finite(env.oLam, 250)), Math.max(0, finite(env.oAmp, 2.3))],
+    // a second train, a little shorter and a few degrees off the first: the two drift in and out of step, so the
+    // swell comes in sets. Every couple of minutes a run of bigger ones, then long, lower ones between.
+    [(finite(env.oFrom, 180) + 180) * Math.PI / 180 + .2, Math.max(45, finite(env.oLam, 250) * .82), Math.max(0, finite(env.oAmp, 2.3)) * .45]
   ];
   let steepness = 0;
   for (let i = 0; i < WAVE_COUNT; i++) {
     const [direction, length, amp] = spectrum[i];
     const wave = out[i] ?? (out[i] = {});
     wave.dx = Math.sin(direction); wave.dz = -Math.cos(direction);
-    wave.k = TAU / length; wave.amp = amp; wave.om = Math.sqrt(GRAVITY * wave.k); wave.ocean = i >= OCEAN_WAVE;
+    wave.k = TAU / length; wave.amp = amp; wave.ocean = i >= OCEAN_WAVE; wave.om = (wave.ocean ? OCEAN_PACE : i < 2 ? SWELL_PACE : 1) * Math.sqrt(GRAVITY * wave.k);
     if (!wave.ocean) steepness += amp * wave.k; // the gentle ocean swell does not cut the local chop
   }
   out.length = WAVE_COUNT;

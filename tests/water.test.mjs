@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildWaves, evaluateWater, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from '../src/water.js';
+import { OCEAN_PACE, SWELL_PACE, buildWaves, evaluateWater, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from '../src/water.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
 const environment = { wk: 18, wFrom: 250, sFrom: 190, sh: 1.2, lam: 48 };
@@ -11,10 +11,10 @@ test('wave parameters obey dispersion and keep storm steepness below overturning
   for (const height of [0, .2, 1.5, 9, 30]) {
     const waves = buildWaves({ ...environment, sh: height });
     assert.equal(waves.length, 8);
-    for (const wave of waves) {
+    waves.forEach((wave, i) => {
       close(Math.hypot(wave.dx, wave.dz), 1);
-      close(wave.om ** 2, 9.81 * wave.k);
-    }
+      close(wave.om ** 2, (wave.ocean ? OCEAN_PACE : i < 2 ? SWELL_PACE : 1) ** 2 * 9.81 * wave.k);
+    });
     assert.ok(waves.chop * waves.reduce((sum, wave) => sum + (wave.ocean ? 0 : wave.amp * wave.k), 0) <= .60000001);
   }
   const waves = buildWaves({ ...environment, wk: 0, sh: 0 });
