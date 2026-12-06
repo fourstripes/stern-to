@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-forefoot';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-sun';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-forefoot';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-forefoot';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-forefoot';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-sun';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-sun';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-sun';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -734,7 +734,7 @@ glc.addEventListener('webglcontextrestored',()=>{
 });
 renderer.toneMapping=T3.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;renderer.outputColorSpace=T3.SRGBColorSpace;
 const scene3=new T3.Scene(),camera=new T3.PerspectiveCamera(38,1,1,7000);
-const FOG=new T3.Color(.3,.345,.375),SUN=new T3.Vector3(-.33,.34,-.88).normalize();
+const FOG=new T3.Color(.3,.345,.375),SUN=new T3.Vector3(-.86,.34,-.38).normalize(); /* low in the west-north-west: its glare lies off to port coming in through the pass, not down the channel */
 scene3.fog=new T3.FogExp2(FOG,.0007);
 // r155 removed the old internal PI multiplier for these lights. Preserve the art direction.
 const LIGHT_SCALE=Math.PI;
