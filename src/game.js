@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-sun';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-vbow';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-sun';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-sun';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-sun';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-vbow';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-vbow';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-vbow';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -889,7 +889,12 @@ YG.forEach(([g,key],i)=>{if(i<3||i>=YG_TOP||key==='pool'||key==='pocket')return;
 /* round bilge, as on a Lürssen or Abeking & Rasmussen displacement yacht: the sides run down nearly plumb, turn through a
    generous radius and sweep in under her to a narrow keel, a quarter superellipse rather than a V or a flat floor */
 const vBottom=(g,depth,keel=.14)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<0){const t=Math.min(1,-y/depth);pa.setZ(k,pa.getZ(k)*(keel+(1-keel)*Math.pow(1-Math.pow(t,2.4),1/2.4)));}}pa.needsUpdate=true;};
-vBottom(YG[0][0],1.6);vBottom(YG[1][0],1.6);
+/* forward the sections draw into a V: the bilge still rounds, but the bottom comes to a fine, sharp keel line under the bow
+   (rounder, flatter-floored sections aft) */
+const vBowK=x=>{const f=clamp((x-(BOW_TIP-24))/24,0,1);return f*f*(3-2*f);};
+const vBottomBow=(g,depth)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<0){const b=vBowK(pa.getX(k)),t=Math.min(1,-y/depth),p=2.4-1.3*b,keel=.14-.13*b;
+  pa.setZ(k,pa.getZ(k)*(keel+(1-keel)*Math.pow(1-Math.pow(t,p),1/p)));}}pa.needsUpdate=true;};
+vBottomBow(YG[0][0],1.6);vBottomBow(YG[1][0],1.6);
 /* The explorer stem keeps its rounded top, but from the deck down it fines into a sharp entry, knife-like at the waterline:
    within a few metres of the stem the hull is drawn in towards a straight, fine wedge, blended smoothly into the round. */
 const STEM_FINE=.6,stemFine=(x,tip=BOW_TIP)=>{const d=tip-x;if(d<=0||d>=5)return 1;const w=HULL_SIDE(BOW_TIP-d);if(w<=1e-4)return 1;
