@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261206-plume';
+import { WATER_GLSL } from './water.js?v=20261206-plumedetail';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -268,6 +268,13 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
         /* astern the foam gathers on the crests of the waves she makes and thins in the troughs */
         float wph=.5+.5*cos(max(aft,0.)*9.81/max(sU*sU,1.5)),onW=run*smoothstep(0.,6.,aft)*exp(-max(aft,0.)/(sL*1.5));
         float gl=clamp(fm.b*4.,0.,1.);
+        /* inside the screws' plume the foam is torn into fine filaments fanning out from the props and racing outward,
+           with small bubbles between them, so the wash has grain and direction instead of reading as a white sheet */
+        if(uProp.x>.05&&aft>-1.){float d=max(aft,0.)+2.5*sSc,an=atan(sly,d),ld=log(d);
+          float jw=min(1.,uProp.x*1.3)*exp(-SQ(an/.75))*exp(-d/(sL*1.5));
+          if(jw>.01){float st=noise(vec2(an*24.,ld*2.6-uT*1.3))*.6+noise(vec2(an*57.+3.,ld*6.-uT*2.1))*.4,fil=smoothstep(.36,.66,st);
+            float bub=smoothstep(.6,.85,noise(rot(vQ,.7)*13.+vec2(0.,uT*1.5)))*smoothstep(.1,.6,cov);
+            white*=mix(1.,.3+.85*fil,jw);lace=max(lace,jw*fil*smoothstep(.08,.5,cov)*(1.-white)*.9);fine+=jw*bub*(1.-white)*.5;}}
         float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.85*hollow)*mix(1.,.4+.8*wph,onW)*(1.-.85*gl),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
         c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
         /* churned water: darker, deeper blue-green where the thrust has stirred it, never sand */
