@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-forefoot';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-deeper';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-forefoot';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-forefoot';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-forefoot';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-deeper';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-deeper';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-deeper';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -906,7 +906,7 @@ fineStem(YG[0][0],BOW_TIP);fineStem(YG[1][0],BOW_TIP*1.003);
    that sweeps up early and stops */
 const FORE_RX=7.5,foreK=x=>{const d=BOW_TIP-x,deep=1+.6*ssm(BOW_TIP-28,BOW_TIP-9,x);if(d>=FORE_RX)return deep;
   const u=1-Math.max(0,d)/FORE_RX;return Math.max(.06,deep*Math.pow(1-Math.pow(u,2.4),1/2.4));};
-{const pa=YG[0][0].attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<-.3)pa.setY(k,-.3+(y+.3)*foreK(pa.getX(k)));}pa.needsUpdate=true;} /* below the boot stripe only, so the black bottom paint still meets the stripe */
+{const pa=YG[0][0].attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<-.3)pa.setY(k,-.3+(y+.3)*1.1*foreK(pa.getX(k)));}pa.needsUpdate=true;} /* black bottom 10% deeper; below the boot stripe only, so the black bottom paint still meets the stripe */
 const HULL_WL=x=>HULL_SIDE(x)*stemFine(x);
 const hullHalfAt=(x,yu)=>HULL_SIDE(x)*(1-(1-stemFine(x))*stemK(yu)); /* half-width in hull units at height yu (hull units): fine at the waterline, flaring to the round deck */ /* half-width at the waterline, with the fine entry */
 /* The hull top and the teak deck are rebuilt as fine fore-and-aft strips that follow the sheer exactly. Large extruded caps
