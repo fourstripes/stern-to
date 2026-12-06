@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-tighthull';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-heave';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-tighthull';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-tighthull';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-tighthull';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-heave';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-heave';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-heave';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1758,7 +1758,10 @@ const newDyn=()=>({y:0,vy:0,rx:0,vrx:0,rz:0,vrz:0,pu:0,acc:0});
 function pose(g,st,x,z,psi,l,b,roll,pitch,dt,gn){gn=gn||1;
   const cs=Math.cos(psi),sn=Math.sin(psi),hl=l*.4,hb=b*.45,k=Math.min(1,22/l)*.6+.3;
   const hf=waveH(x+cs*hl,z+sn*hl),ha=waveH(x-cs*hl,z-sn*hl),hp=waveH(x+sn*hb,z-cs*hb),hs=waveH(x-sn*hb,z+cs*hb);
-  const ty=(waveH(x,z)*.4+(hf+ha+hp+hs)*.15)*k*Math.min(gn,1.5),trx=-Math.atan2(hs-hp,2*hb)*k*1.1*gn-roll,trz=Math.atan2(hf-ha,2*hl)*k*1.2*gn+pitch;
+  /* heave and pitch follow the sea as the hull actually meets it: the samples spread over her length and beam already
+     average out the short seas, so a long ocean swell lifts her right up its crest and drops her into the trough */
+  const hk=.93*Math.min(gn,1.5),pk=.9*gn;
+  const ty=(waveH(x,z)*.4+(hf+ha+hp+hs)*.15)*hk,trx=-Math.atan2(hs-hp,2*hb)*k*1.1*gn-roll,trz=Math.atan2(hf-ha,2*hl)*pk+pitch;
   // each boat has its own roll, pitch and heave period, so it lags the wave and overshoots
   /* periods of a real yacht: roll about 0.78 s per metre of beam (a 50 m yacht about 7 s, the 74 m about 10 s), pitch and
      heave a few seconds; lightly damped in roll, so a big yacht leans slowly into a sea and keeps rolling after it */
