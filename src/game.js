@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-wash';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-forefoot';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-wash';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-wash';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-wash';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-forefoot';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-forefoot';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-forefoot';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -897,6 +897,10 @@ const STEM_FINE=.6,stemFine=(x,tip=BOW_TIP)=>{const d=tip-x;if(d<=0||d>=5)return
 const stemK=y=>ssm(3.1,.6,y); /* round at the deck, sharp from about half a metre above the waterline down */
 const fineStem=(g,tip)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const x=pa.getX(k);if(x>tip-5)pa.setZ(k,pa.getZ(k)*(1-(1-stemFine(x,tip))*stemK(pa.getY(k))));}pa.needsUpdate=true;};
 fineStem(YG[0][0],BOW_TIP);fineStem(YG[1][0],BOW_TIP*1.003);
+/* the forefoot: over the forward 11 m the keel sweeps up in a long, round curve into the stem, so when she lifts her bow
+   clear at speed she shows a rounded forefoot, never a flat floor ending in a corner */
+const FORE_RUN=11,foreK=x=>{const f=clamp((x-(BOW_TIP-FORE_RUN))/FORE_RUN,0,1);return Math.max(.1,Math.pow(1-Math.pow(f,2.2),1/2.2));};
+{const pa=YG[0][0].attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<-.3)pa.setY(k,-.3+(y+.3)*foreK(pa.getX(k)));}pa.needsUpdate=true;} /* below the boot stripe only, so the black bottom paint still meets the stripe */
 const HULL_WL=x=>HULL_SIDE(x)*stemFine(x);
 const hullHalfAt=(x,yu)=>HULL_SIDE(x)*(1-(1-stemFine(x))*stemK(yu)); /* half-width in hull units at height yu (hull units): fine at the waterline, flaring to the round deck */ /* half-width at the waterline, with the fine entry */
 /* The hull top and the teak deck are rebuilt as fine fore-and-aft strips that follow the sheer exactly. Large extruded caps
