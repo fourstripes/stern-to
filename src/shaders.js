@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261206-tightwhite';
+import { WATER_GLSL } from './water.js?v=20261206-blooms';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -273,23 +273,23 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
            with small bubbles between them, so the wash has grain and direction instead of reading as a white sheet */
         if(uProp.x>.05&&aft>-1.){float d=max(aft,0.)+2.5*sSc,an=atan(sly,d),ld=log(d);
           float jw=min(1.,uProp.x*1.6)*exp(-SQ(an/.85))*exp(-d/(sL*2.2));
-          if(jw>.01){float st=noise(vec2(an*24.,ld*2.6-uT*1.3))*.6+noise(vec2(an*57.+3.,ld*6.-uT*2.1))*.4,fil=smoothstep(.36,.66,st);
-            float bub=smoothstep(.6,.85,noise(rot(vQ,.7)*13.+vec2(0.,uT*1.5)))*smoothstep(.1,.6,cov);
+          if(jw>.01){float st=noise(vec2(an*24.,ld*2.6-uT*.45))*.6+noise(vec2(an*57.+3.,ld*6.-uT*.7))*.4,fil=smoothstep(.36,.66,st);
+            float bub=smoothstep(.6,.85,noise(rot(vQ,.7)*13.+vec2(0.,uT*.5)))*smoothstep(.1,.6,cov);
             white*=mix(1.,(.3+.85*fil)*.3,jw);lace=max(lace*(1.-.4*jw),jw*fil*smoothstep(.08,.5,cov)*(1.-white)*.5);fine+=jw*bub*(1.-white)*.3;
-            jglow+=jw*(.7+.3*fil);}}
+            jglow+=jw*exp(-max(d,0.)/(sL*.55));}}
         /* the bow thruster's plume gets the same filaments, fanning out sideways from the tunnel mouth */
         if(abs(uProp.y)>.08){float js=uProp.y<0.?1.:-1.,d=js*sly-sB*.92+2.*sSc,an=atan(slx-sL*.8,max(d,.01)),ld=log(max(d,.01));
           float jw=step(-1.,d)*min(1.,abs(uProp.y)*1.3)*exp(-SQ(an/.75))*exp(-max(d,0.)/(sL*.9));
-          if(jw>.01){float st=noise(vec2(an*24.,ld*2.6-uT*1.3))*.6+noise(vec2(an*57.+3.,ld*6.-uT*2.1))*.4,fil=smoothstep(.36,.66,st);
-            float bub=smoothstep(.6,.85,noise(rot(vQ,.7)*13.+vec2(0.,uT*1.5)))*smoothstep(.1,.6,cov);
+          if(jw>.01){float st=noise(vec2(an*24.,ld*2.6-uT*.45))*.6+noise(vec2(an*57.+3.,ld*6.-uT*.7))*.4,fil=smoothstep(.36,.66,st);
+            float bub=smoothstep(.6,.85,noise(rot(vQ,.7)*13.+vec2(0.,uT*.5)))*smoothstep(.1,.6,cov);
             white*=mix(1.,(.3+.85*fil)*.3,jw);lace=max(lace*(1.-.4*jw),jw*fil*smoothstep(.08,.5,cov)*(1.-white)*.5);fine+=jw*bub*(1.-white)*.3;
-            jglow+=jw*(.7+.3*fil);}}
+            jglow+=jw*exp(-max(d,0.)/(sL*.55));}}
         float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.85*hollow)*mix(1.,.4+.8*wph,onW)*(1.-.85*gl),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
         c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
-        /* under the plumes the jet's bubbles glow through the water: a bright turquoise cloud, marbled and drifting, that
-           carries the shape of the plume more than the surface foam does */
-        if(jglow>.01){float cl=.55+.45*noise(rot(vQ,.4)*.55+vec2(uT*.15,-uT*.1))*(.6+.4*noise(rot(vQ,1.7)*1.9-uT*.3));
-          c=mix(c,vec3(.15,.47,.46)*lit,clamp(jglow*cl*smoothstep(.0,.35,dens+.1),0.,1.)*.75*(1.-foam*.7));}
+        /* under the plumes the jet's bubbles glow through the water in small, round turquoise blooms that billow slowly
+           out each way, close to the screws and the tunnel */
+        if(jglow>.01){float b1=noise(rot(vQ,.4)*.8+vec2(uT*.035,-uT*.025)),b2=noise(rot(vQ,1.9)*1.6-uT*.045),cl=smoothstep(.3,.62,b1*.65+b2*.35); /* round blooms that swell and fade slowly, not a fast sheet */
+          c=mix(c,vec3(.15,.47,.46)*lit,clamp(jglow*cl*smoothstep(.0,.35,dens+.1)*1.3,0.,1.)*.8*(1.-foam*.6));}
         /* churned water: darker, deeper blue-green where the thrust has stirred it, never sand */
         vec3 chc=vec3(.07,.21,.23)*(1.-.7*uNight);
         c=mix(c,chc,clamp(churn*.5,0.,.7)*(1.-foam*.6));

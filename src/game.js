@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-tightwhite';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-blooms';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-tightwhite';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-tightwhite';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-tightwhite';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-blooms';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-blooms';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-blooms';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -552,7 +552,7 @@ function step(dt){
        down its centre and ragged, thinner water at its edges, rather than the whole sea astern turning white */
     S.plT=S.plT||[0,0];S.plT[i]-=dt;
     while(S.plT[i]<=0){S.plT[i]+=rnd(.1,.2)/((.4+a)*Math.min(1,.4+SL*.6)*Math.sqrt(wb)*cruise);
-      const sp0=(3+9*a)*rnd(.6,1.2),rudK=n>0?S.rud/35*(.12+.25*a):0,cone=(rnd(-1,1)+rnd(-1,1)+rnd(-1,1))/3, /* most parcels near the axis */
+      const sp0=(2+6*a)*rnd(.6,1.2),rudK=n>0?S.rud/35*(.12+.25*a):0,cone=(rnd(-1,1)+rnd(-1,1)+rnd(-1,1))/3, /* most parcels near the axis */
         edge=Math.abs(cone),y0=py+rnd(-.35,.35),x0=px+rnd(-.4,.3),spin=(Math.random()<.5?-1:1)*rnd(.1,.35);
       for(let m=Math.round((4.5+8*a*Math.sqrt(wb))*(1-.6*edge));m--;){const f=rnd(.7,1.2),c2=cone+rnd(-.03,.03),al=dir*sp0*f,sd=sp0*f*(.85*c2+rudK);
         const o=emit(1,x0+rnd(-.3,.3),y0+rnd(-.25,.25),al,sd,(rnd(.16,.3)+a*.12)*(1-.3*edge),rnd(1.8,6)*(1-.4*edge),.2+.3*a);if(o){o.sw=spin;o.jet=1;}}}
@@ -579,7 +579,7 @@ function step(dt){
        away from the hull, whitest at the tunnel mouth and thinning to lace */
     S.tpT=(S.tpT||0)-dt;
     while(S.tpT<=0){S.tpT+=rnd(.08,.16)/(.4+a);
-      const sp0=(2.5+6.5*a)*rnd(.6,1.2),cone=(rnd(-1,1)+rnd(-1,1)+rnd(-1,1))/3,edge=Math.abs(cone),x0=20+rnd(-.5,.5),spin=(Math.random()<.5?-1:1)*rnd(.1,.3);
+      const sp0=(1.8+4.5*a)*rnd(.6,1.2),cone=(rnd(-1,1)+rnd(-1,1)+rnd(-1,1))/3,edge=Math.abs(cone),x0=20+rnd(-.5,.5),spin=(Math.random()<.5?-1:1)*rnd(.1,.3);
       for(let m=Math.round((4+7*a)*(1-.6*edge));m--;){const f=rnd(.7,1.2),c2=cone+rnd(-.03,.03);
         const o=emit(1,x0+rnd(-.25,.25),d*(4.6+rnd(0,.3)),sp0*f*.85*c2,d*sp0*f,(rnd(.16,.3)+a*.1)*(1-.3*edge),rnd(1.6,4.5)*(1-.4*edge),.2+.25*a);if(o){o.sw=spin;o.jet=1;}}}
     for(let j=cnt(a*14*dt);j--;){const v1=rnd(2.5,5.5),o=emit(0,20,d*4.6,v1*rnd(-.2,.2),d*v1,1.2,rnd(6,10),.8);if(o)o.jet=1;}
