@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-tinykick';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-tighthull';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-tinykick';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-tinykick';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-tinykick';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-tighthull';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-tighthull';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-tighthull';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1292,8 +1292,8 @@ function updateSmoke(dt){
       for(let i=0,n=Math.round(30*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(0,2.5)*SL;v3a.set(xm,rnd(0,.5)*SL,sd*(HULL_SIDE(xm/SL)*SB+.35)).applyMatrix4(own.matrixWorld);
         const f=rnd(.8,2.8)*Q.k*Math.sqrt(SL),o=rnd(.5,2.4)*(.6+.6*Q.k),u=rnd(1.2,3.3)*Q.peak*(.6+.6*Q.k);
         drops(v3a.x,v3a.y,v3a.z,bvx+c0*f-s0*sd*o,u,bvz+s0*f+c0*sd*o,6,.7,.014*Math.sqrt(SL),rnd(.9,1.5),v3a.y-1.5);}
-      Q.foam=true;for(let i=0,n=Math.round(48*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(.3,9)*SL;v3a.set(xm,0,sd*(hullHW(xm)+.3)).applyMatrix4(own.matrixWorld);
-      const o=rnd(1,3.2)*(.7+.3*Q.k);spawn(1,v3a.x,v3a.z,bvx*.75-s0*sd*o,bvz*.75+c0*sd*o,rnd(.7,1.4)*Math.sqrt(SL),rnd(3,5.5),.45);}} /* the bow driving down presses the water out white along her shoulders: the main white she makes */
+      Q.foam=true;for(let i=0,n=Math.round(36*Q.k);i<n;i++){const sd=Math.random()<pPort?-1:1,xm=STEM_X()-rnd(.3,9)*SL;v3a.set(xm,0,sd*(hullHW(xm)+.3)).applyMatrix4(own.matrixWorld);
+      const sea=clamp(env.sh/1.6,0,1),o=rnd(.6,2.4)*(.7+.3*Q.k)*(.3+.7*sea);spawn(1,v3a.x,v3a.z,bvx*.75-s0*sd*o,bvz*.75+c0*sd*o,rnd(.5,1)*Math.sqrt(SL)*(.6+.4*sea),rnd(2.5,4.5),.25);}} /* the bow driving down presses the water out white along her shoulders: the main white she makes */
     for(let i=0,n=cnt2((6+26*Q.k*Q.k)*dt/Q.dur);i<n;i++){
       const sd=Math.random()<pPort?-1:1,weather=(sd<0)===(Q.bias>0),ph=Math.pow(Math.random(),.7)*Math.min(1,Q.t/Q.dur);
       const xm=STEM_X()-(.4+Math.pow(Math.random(),.8)*5)*SL,lift=.2+ph*2.2*SL*Q.peak*rnd(.5,1);
@@ -2008,8 +2008,10 @@ function updateHullImpacts(dt){
       if(!p.sd){const sd2=Math.random()<.5?-1:1;nx=.45;nz=.89*sd2;ox=nx*c0-nz*s0;oz=nx*s0+nz*c0;}
       const out=(.9+2.6*Math.random())*boost*big*(.15+.85*slow),up=(1.2+3*Math.random())*boost*big*(bow?1:.7)*(.35+.65*slow),tg=rnd(-.9,.9),n=bow?10:4,fk=fwd*rnd(1,3.5);
       drops(v3a.x+ox*.6,Math.max(hy,eta)+.2,v3a.z+oz*.6,S.u*c0+c0*fk+ox*out-oz*tg*1.6+sw[0]*ws,up,S.u*s0+s0*fk+oz*out+ox*tg*1.6+sw[1]*ws,n,.5*boost,(bow?.014+.006*hit:.018)*k,rnd(.8,1.3),eta-.8);}
-    /* white water fanning out across the surface from where she struck */
-    for(let j=0,m=cnt2(p.imp*(bow?40:16)*lo*dt);j<m;j++){const o=rnd(2.5,6)*boost*big*(.04+.96*slow*slow),near=.25+.75*slow;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.3,1.5)*near,v3a.z+oz*rnd(.3,1.5)*near,S.u*c0*.5+ox*o+rnd(-.8,.8)*near,S.u*s0*.5+oz*o+rnd(-.8,.8)*near,rnd(1.1,2)*big*(.3+.7*slow),rnd(3,5)*(.5+.5*slow),.65*near);}
+    /* white water pressed out across the surface from where she struck: tight against the hull in a small sea, thrown
+       out wide off the bow flare only when she drives through a real swell */
+    {const sea=clamp(env.sh/1.6,0,1),reach=.3+.7*sea;
+    for(let j=0,m=cnt2(p.imp*(bow?22:8)*lo*dt);j<m;j++){const o=rnd(.8,2.4)*boost*Math.sqrt(SL)*reach*(.04+.96*slow*slow),near=(.25+.75*slow)*reach;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.2,.8)*near,v3a.z+oz*rnd(.2,.8)*near,S.u*c0*.5+ox*o+rnd(-.4,.4)*near,S.u*s0*.5+oz*o+rnd(-.4,.4)*near,rnd(.45,.85)*big*(.4+.6*slow)*(.6+.4*sea),rnd(2,3.5)*(.5+.5*slow),.22*near);}}
   }
 }
 function updateBowWave(dt){
