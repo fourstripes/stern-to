@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261206-shore';
+import { WATER_GLSL } from './water.js?v=20261206-wash';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -288,9 +288,9 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
        c=mix(c,foamC(n),clamp(fold*tear*1.15,0.,.92));}}
     if(kingFoam>0.)c=mix(c,foamC(n),kingFoam*.7); // the crest breaking along its face
     /* wash on the shore: where the open swell runs up the land the water over the shallow foot goes white with each surge */
-    {float ox=waterOcean(vQ).x;if(ox>.02){float ly=landY(vQ);if(ly>-7.){float dep=max(-ly,0.),so2=.5+.5*sin(uW[6].z*oceanWrap(vQ,uW[6].xy).x-uPh[6]);
+    {float ox=waterOcean(vQ).x;if(ox>.02){float ly=landY(vQ);if(ly>-14.){float dep=max(-ly,0.),so2=.5+.5*sin(uW[6].z*oceanWrap(vQ,uW[6].xy).x-uPh[6]);
       vec2 fl2=vec2(uT*.3,-uT*.5);float lc=smoothstep(.3,.75,noise(vQ*.25+fl2)*.55+noise(vQ*1.1-fl2)*.45);
-      float wash=(1.-smoothstep(0.,6.5,dep))*(.3+.7*so2*so2)*(.4+.8*lc)*ox;c=mix(c,foamC(n)*1.05,clamp(wash,0.,1.)*.85);}}}
+      float wash=((1.-smoothstep(0.,4.,dep))*.7+(1.-smoothstep(2.,13.,dep))*.55*so2)*(.35+.65*so2*so2)*(.4+.8*lc)*ox; /* white at the waterline, and each surge spreads it out over the shelving foot */c=mix(c,foamC(n)*1.05,clamp(wash,0.,1.)*.85);}}}
     /* breakers either side of the pass: the lip pitching over white, then the bore of broken water tumbling in over the reef */
     if(brk.y+brk.z>.002){vec2 fl=vec2(uT*.4,-uT*.9);float lace=smoothstep(.25,.7,noise(vQ*.21+fl)*.55+noise(vQ*.9-fl*1.3)*.45);
       float ww=clamp(brk.z*(.9+.7*lace)+brk.y*(.6+.8*lace),0.,1.);c=mix(c,foamC(n)*1.08,ww*.95);}
