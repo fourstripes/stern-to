@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-blooms';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-twinplume';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-blooms';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-blooms';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-blooms';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-twinplume';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-twinplume';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-twinplume';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -554,7 +554,7 @@ function step(dt){
     while(S.plT[i]<=0){S.plT[i]+=rnd(.1,.2)/((.4+a)*Math.min(1,.4+SL*.6)*Math.sqrt(wb)*cruise);
       const sp0=(2+6*a)*rnd(.6,1.2),rudK=n>0?S.rud/35*(.12+.25*a):0,cone=(rnd(-1,1)+rnd(-1,1)+rnd(-1,1))/3, /* most parcels near the axis */
         edge=Math.abs(cone),y0=py+rnd(-.35,.35),x0=px+rnd(-.4,.3),spin=(Math.random()<.5?-1:1)*rnd(.1,.35);
-      for(let m=Math.round((4.5+8*a*Math.sqrt(wb))*(1-.6*edge));m--;){const f=rnd(.7,1.2),c2=cone+rnd(-.03,.03),al=dir*sp0*f,sd=sp0*f*(.85*c2+rudK);
+      for(let m=Math.round((4.5+8*a*Math.sqrt(wb))*(1-.6*edge));m--;){const f=rnd(.7,1.2),c2=cone+rnd(-.03,.03),al=dir*sp0*f,sd=sp0*f*((.3+.55*clamp((Math.abs(S.u)-1.5)/2.5,0,1))*c2+rudK); /* narrower jets when manoeuvring, so each screw's plume stays its own */
         const o=emit(1,x0+rnd(-.3,.3),y0+rnd(-.25,.25),al,sd,(rnd(.16,.3)+a*.12)*(1-.3*edge),rnd(1.8,6)*(1-.4*edge),.2+.3*a);if(o){o.sw=spin;o.jet=1;}}}
     if(te>.15)for(let j=cnt(te*16*dt);j--;){const r=rnd(.2,1.2),o=emit(1,px+dir*rnd(0,1.5),py+rnd(-1,1)*r*.5,dir*rnd(1.5,3.5),rnd(-.8,.8),rnd(.4,.7),rnd(1.5,3),.3);if(o){o.sw=(Math.random()<.5?-1:1)*rnd(.2,.6);o.jet=1;}} /* white water boiling up right over the props, carried off down the jet */
     for(let j=cnt((a*26*dt+dt)*wb);j--;){const sp1=(1.5+5*a)*rnd(.6,1.1);const o=emit(0,px,py+rnd(-.6,.6),dir*sp1,sp1*(rnd(-.25,.25)+(n>0?S.rud/35*.3:0)),1.2+a*1.2,rnd(6,10),.9);if(o)o.jet=1;}
@@ -788,7 +788,7 @@ function waveSampleAt(x,z){
   return sampleWater(WV,waterSettings,x,z,T,waterProbe);
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={uYaw:{value:0},uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uBurst:{value:new T3.Vector4(0,0,9,9)},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={uYaw:{value:0},uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uBurst:{value:new T3.Vector4(0,0,9,9)},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},uRpm:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
 const shelter=(x,z)=>{const t=clamp((Math.hypot(x-shC.x,z-shC.y)-45*GEO)/(165*GEO),0,1);return .22+.78*t*t*(3-2*t);};
@@ -2120,7 +2120,7 @@ function sync3D(dt){
     const moving=o.tr&&o.tr.st==='go',w0=WV[0],sg=moving?0:w0.amp*shelter(o.x,o.y)*1.6*Math.sin(w0.k*(w0.dx*o.x+w0.dz*o.y)-w0.ph-.8);
     pose(o.mesh,o.dyn,o.x+w0.dx*sg,o.y+w0.dz*sg,o.psi,o.l,o.b,0,0,dt,moving?1:2.4);}
   updateMooringLines();
-  U.uShip.value.set(S.x,S.y,Math.cos(S.psi),Math.sin(S.psi));{U.uSlop.value=Math.min(.22,Math.abs(ownDyn.vy)*.45+Math.abs(ownDyn.vrx)*1.4);U.uHull.value.set(LEN/2,BEAM/2,S.u,S.v);U.uProp.value.set((S.rpm[0]+S.rpm[1])/2,S.thrAct);U.uYaw.value=Math.abs(S.r)*LEN/Math.max(Math.abs(S.u),1);U.uBurst.value.set(S.eBurst||0,S.tBurst||0,S.eAge??9,S.tAge??9);}
+  U.uShip.value.set(S.x,S.y,Math.cos(S.psi),Math.sin(S.psi));{U.uSlop.value=Math.min(.22,Math.abs(ownDyn.vy)*.45+Math.abs(ownDyn.vrx)*1.4);U.uHull.value.set(LEN/2,BEAM/2,S.u,S.v);U.uProp.value.set((S.rpm[0]+S.rpm[1])/2,S.thrAct);U.uRpm.value.set(S.rpm[0],S.rpm[1]);U.uYaw.value=Math.abs(S.r)*LEN/Math.max(Math.abs(S.u),1);U.uBurst.value.set(S.eBurst||0,S.tBurst||0,S.eAge??9,S.tAge??9);}
   // foam thrown off the bow as it drops into a wave
   if(state==='play'&&ownDyn.vrz<-.02&&Math.hypot(S.u,S.v)>1&&Math.random()<dt*40){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),sd=Math.random()<.5?-1:1;
     spawn(1,S.x+c0*LEN*.46-s0*sd*1.5,S.y+s0*LEN*.46+c0*sd*1.5,S.u*c0*.4-s0*sd*rnd(1,2.5),S.u*s0*.4+c0*sd*rnd(1,2.5),rnd(.6,1.1)*Math.max(.5,Math.sqrt(SL)),rnd(1.5,3),.5);}

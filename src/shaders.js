@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261206-blooms';
+import { WATER_GLSL } from './water.js?v=20261206-twinplume';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -29,7 +29,7 @@ vec3 sky(vec3 d,float fine){
    boil at the props and thruster */
 export const HULL_GLSL=`
 #define SQ(x) ((x)*(x))
-uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp;uniform float uQuarter,uYaw;uniform vec2 uStern;uniform vec4 uHullPl;
+uniform vec4 uShip,uHull,uBurst;uniform vec2 uProp,uRpm;uniform float uQuarter,uYaw;uniform vec2 uStern;uniform vec4 uHullPl;
 float hullH(vec2 p){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
   if(dot(d,d)>L*L*36.)return 0.;
@@ -237,7 +237,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
       /* the wash carries the burst aft (or forward going astern) as it spreads, so it is an uneven, drifting patch, not a circle */
       float age=min(uBurst.z,3.5),pdir=uProp.x>=0.?-1.:1.,pc2=(uProp.x>=0.?-sL-4.*sSc:-sL+7.*sSc)+pdir*age*2.6*sSc;
       vec2 bq=vec2((slx-pc2)/1.45,sly/.9);float er=length(bq),fray=noise(rot(L2,.7)*4.6)*.6+noise(rot(L2,2.1)*11.+3.1)*.4; /* rotated layers hide the noise grid */
-      float well=(abs(uProp.x)*.45*(1.-smoothstep(.5,3.,abs(sU)))+uBurst.x)*exp(-SQ(er/((4.5+1.8*age)*sSc)));
+      float slw=1.-smoothstep(.5,3.,abs(sU)),well=uBurst.x*exp(-SQ(er/((4.5+1.8*age)*sSc)))+.45*slw*(abs(uRpm.x)*exp(-SQ(length(vec2((slx-pc2)/1.45,(sly+.667*sB)/.9))/(3.2*sSc)))+abs(uRpm.y)*exp(-SQ(length(vec2((slx-pc2)/1.45,(sly-.667*sB)/.9))/(3.2*sSc)))); /* a pale boil over each screw */
       c=mix(c,vec3(.12,.36,.36)*lit2,clamp(well,0.,1.)*.3);
       float R=(2.4+2.9*age)*sSc*(.75+.5*noise(bq/max(er,.01)*2.3+L2*.03)),ring=uBurst.x*(1.-age/4.)*exp(-SQ((er-R)/(.9*sSc+.2*age)))*smoothstep(.4,.7,fray);
       c=mix(c,foamC(n),clamp(ring*.8,0.,1.)*.55);
@@ -271,12 +271,18 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
         float jglow=0.; /* aerated water under the plumes: a turquoise cloud below the surface */
         /* inside the screws' plume the foam is torn into fine filaments fanning out from the props and racing outward,
            with small bubbles between them, so the wash has grain and direction instead of reading as a white sheet */
-        if(uProp.x>.05&&aft>-1.){float d=max(aft,0.)+2.5*sSc,an=atan(sly,d),ld=log(d);
-          float jw=min(1.,uProp.x*1.6)*exp(-SQ(an/.85))*exp(-d/(sL*2.2));
+        /* each screw makes its own plume: manoeuvring slowly you see two, one from either side; underway they close up
+           into a single wash down the middle */
+        if(aft>-1.)for(int pi=0;pi<2;pi++){float rp=pi==0?uRpm.x:uRpm.y;if(rp<=.05)continue;
+          float mrg=smoothstep(1.5,4.,abs(sU)),oy=mix((pi==0?-.667:.667)*sB,0.,mrg),d=max(aft,0.)+2.5*sSc,an=atan(sly-oy,d),ld=log(d);
+          float jw=min(1.,rp*1.6)*exp(-SQ(an/mix(.5,.85,mrg)))*exp(-d/(sL*2.2))*mix(1.,.55,mrg);
           if(jw>.01){float st=noise(vec2(an*24.,ld*2.6-uT*.45))*.6+noise(vec2(an*57.+3.,ld*6.-uT*.7))*.4,fil=smoothstep(.36,.66,st);
             float bub=smoothstep(.6,.85,noise(rot(vQ,.7)*13.+vec2(0.,uT*.5)))*smoothstep(.1,.6,cov);
             white*=mix(1.,(.3+.85*fil)*.3,jw);lace=max(lace*(1.-.4*jw),jw*fil*smoothstep(.08,.5,cov)*(1.-white)*.5);fine+=jw*bub*(1.-white)*.3;
             jglow+=jw*exp(-max(d,0.)/(sL*.55));}}
+        /* manoeuvring, the water between the two screws' plumes stays clearer, so you see one coming from each side */
+        {float sepK=(1.-smoothstep(1.5,4.,abs(sU)))*step(0.,aft)*min(1.,(max(uRpm.x,0.)+max(uRpm.y,0.))*1.5)*exp(-SQ(sly/(.28*sB)))*exp(-aft/(sL*1.2));
+          white*=1.-.75*sepK;lace*=1.-.5*sepK;}
         /* the bow thruster's plume gets the same filaments, fanning out sideways from the tunnel mouth */
         if(abs(uProp.y)>.08){float js=uProp.y<0.?1.:-1.,d=js*sly-sB*.92+2.*sSc,an=atan(slx-sL*.8,max(d,.01)),ld=log(max(d,.01));
           float jw=step(-1.,d)*min(1.,abs(uProp.y)*1.3)*exp(-SQ(an/.75))*exp(-max(d,0.)/(sL*.9));
