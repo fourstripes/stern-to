@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-bowdown';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-forefoot';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-bowdown';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-bowdown';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-bowdown';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-forefoot';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-forefoot';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-forefoot';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -901,9 +901,11 @@ const STEM_FINE=.6,stemFine=(x,tip=BOW_TIP)=>{const d=tip-x;if(d<=0||d>=5)return
 const stemK=y=>ssm(3.1,.6,y); /* round at the deck, sharp from about half a metre above the waterline down */
 const fineStem=(g,tip)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const x=pa.getX(k);if(x>tip-5)pa.setZ(k,pa.getZ(k)*(1-(1-stemFine(x,tip))*stemK(pa.getY(k))));}pa.needsUpdate=true;};
 fineStem(YG[0][0],BOW_TIP);fineStem(YG[1][0],BOW_TIP*1.003);
-/* the forefoot: over the forward 11 m the keel sweeps up in a long, round curve into the stem, so when she lifts her bow
-   clear at speed she shows a rounded forefoot, never a flat floor ending in a corner */
-const FORE_RUN=11,foreK=x=>{const f=clamp((x-(BOW_TIP-FORE_RUN))/FORE_RUN,0,1);return Math.max(.1,Math.pow(1-Math.pow(f,2.2),1/2.2));};
+/* the forefoot: the keel runs on deep right forward (a touch deeper under the bow, as on an explorer hull), then the stem
+   carries on down past the waterline and turns in one big, round radius into the keel: a full, deep forefoot, not a floor
+   that sweeps up early and stops */
+const FORE_RX=7.5,foreK=x=>{const d=BOW_TIP-x,deep=1+.6*ssm(BOW_TIP-28,BOW_TIP-9,x);if(d>=FORE_RX)return deep;
+  const u=1-Math.max(0,d)/FORE_RX;return Math.max(.06,deep*Math.pow(1-Math.pow(u,2.4),1/2.4));};
 {const pa=YG[0][0].attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<-.3)pa.setY(k,-.3+(y+.3)*foreK(pa.getX(k)));}pa.needsUpdate=true;} /* below the boot stripe only, so the black bottom paint still meets the stripe */
 const HULL_WL=x=>HULL_SIDE(x)*stemFine(x);
 const hullHalfAt=(x,yu)=>HULL_SIDE(x)*(1-(1-stemFine(x))*stemK(yu)); /* half-width in hull units at height yu (hull units): fine at the waterline, flaring to the round deck */ /* half-width at the waterline, with the fine entry */
@@ -1756,10 +1758,6 @@ function pose(g,st,x,z,psi,l,b,roll,pitch,dt,gn){gn=gn||1;
   stepDampedSpring(st,'rx','vrx',trx,wr,.28,dt); /* stabilisers keep a slow roll from building up in a beam sea */
   stepDampedSpring(st,'rz','vrz',trz,wp,.3,dt);
   stepDampedSpring(st,'y','vy',ty,wh,.45,dt);
-  /* a displacement yacht never gets air under her bow: her forefoot stays buried, so wherever the sea drops away under
-     the stem she pitches (and settles) down with it instead of lifting clear */
-  if(g===own){const xb=.44*l,wb=waveH(x+cs*xb,z+sn*xb),bowWL=st.y+Math.sin(st.rz)*xb,lim=wb+.2*Math.min(2,l/50);
-    if(bowWL>lim){const ex=bowWL-lim,dz=Math.min(.12,Math.asin(Math.min(.9,ex*.8/xb)));st.rz-=dz;if(st.vrz>0)st.vrz*=.5;st.y-=ex*.2;if(st.vy>0)st.vy*=.6;}}
   g.position.set(x,st.y,z);g.rotation.set(st.rx,-psi,st.rz);
 }
 const ownDyn=newDyn();
@@ -2091,7 +2089,7 @@ function sync3D(dt){
      by the stern as they approach hull speed. */
   const fr=Math.max(0,S.u)/Math.sqrt(9.81*LEN),ac=S.u*S.r,ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
   const heel=clamp(ac*.055,-.07,.07);
-  const trim=clamp(ownDyn.acc*.012,-.018,.018)+.01*ss(.12,.4,fr); /* about a degree squatting under full power, never a lifting bow */
+  const trim=clamp(ownDyn.acc*.03,-.04,.04)+.012*ss(.12,.4,fr);
   if(!isFinite(ownDyn.y+ownDyn.rx+ownDyn.rz+ownDyn.acc))Object.assign(ownDyn,newDyn());
   pose(own,ownDyn,RX,RY,RP,LEN,BEAM,S.roll*.6+heel-(S.listV||0),trim,dt);
   /* A yacht's stern never goes under in a passing sea: it presses the water down as the crest runs past, and when the
