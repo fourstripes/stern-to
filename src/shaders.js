@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261206-deep';
+import { WATER_GLSL } from './water.js?v=20261206-shore';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -80,6 +80,15 @@ export const SKY_FRAG=SKY_GLSL+`varying vec3 vD;void main(){gl_FragColor=vec4(sk
 /* the reef, shared by the sea's vertex and fragment passes */
 export const REEF_GLSL=`
 uniform vec2 uReefCh[7];uniform vec4 uReefP[8],uReefZ;
+/* the land's height under a point (the same ridges as LAND in game.js, without the gullies), for the wash on the shore */
+float landSm(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
+float landRing(float a,float r,float r0,float D,float hM,float ph,float lo,float hi){
+  float h=max(0.,.55+.5*sin(a*3.+1.+ph)+.3*sin(a*7.+2.+ph*2.)+.12*sin(a*13.+ph)+.035*sin(a*31.+.7))*hM*landSm(lo,hi,.5-.5*cos(a-uReefZ.x));
+  float H=h+5.*landSm(0.,8.,h),Hd=H-10.*(1.-landSm(0.,8.,h)),t=(r-(r0+90.*sin(a*5.+ph)))/D;
+  if(t<0.||t>2.)return -99.;return -15.+(Hd+10.)*(t<=1.?1.-pow(1.-t,1.8):1.-pow(t-1.,1.8));}
+float landY(vec2 p){float r=length(p),a=atan(p.y,p.x);if(r<1100.||r>2700.)return -99.;
+  return max(landRing(a,r,1150.,170.,150.,0.,.0015,.012),landRing(a,r,1500.,260.,220.,1.9,.012,.05));}
+
   /* how far onto the reef a point is, in metres (the same sum as reefD() in game.js): positive on the reef */
   float reefD(vec2 p){float r=length(p),a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265;
     float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),rin=uReefZ.y+40.*sin(a*23.)+25.*sin(a*57.+1.),dc=1e5;
@@ -97,15 +106,16 @@ uniform vec2 uReefCh[7];uniform vec4 uReefP[8],uReefZ;
     float a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265,dc=1e5;
     for(int i=0;i<6;i++){vec2 A=uReefCh[i],e=uReefCh[i+1]-A;float t=clamp(dot(p-A,e)/dot(e,e),0.,1.);dc=min(dc,length(p-A-e*t));}
     float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),hw=uReefZ.z+34.*exp(-pow((p.y-1330.)/85.,2.));
-    float m=smoothstep(8.,40.,dc-hw-w)*smoothstep(0.,60.,(.72-abs(da))*r); /* clear of the channel, inside the reef's arc */
-    if(m<=0.)return vec3(0.);
+    float m=smoothstep(70.,190.,dc-hw-w)*smoothstep(0.,60.,(.72-abs(da))*r); /* well out along the reef: by the mouth the bottom shelves gradually, so the swell only steepens there */
+    if(dc-hw-w<15.)return vec3(0.);
     float k=uW[6].z,A0=uW[6].w;if(A0<=0.)return vec3(0.);
     float e=1440.-r+6.*sin(a*41.)+4.*sin(a*97.+1.)+3.*sin(a*173.+2.), /* (reefSurf() in game.js throws the spray off this same line) */ /* metres in from the drop-off (a slightly ragged line, so it peels) */
       ph=k*oceanWrap(p,uW[6].xy).x-uPh[6],f=(mod(ph-1.5708+3.14159265,6.28318531)-3.14159265)/k, /* metres ahead of the crest */
       c=e-f; /* where the crest itself is, measured in from the drop-off */
     float stand=smoothstep(-70.,-6.,c)*(1.-smoothstep(-6.,8.,c)); /* stands up over the last stretch of deep water, collapses at the edge */
     float prof=f>0.?exp(-SQ(f/5.)):exp(-SQ(f/18.)); /* steep face ahead, long back */
-    float lift=.7*A0*stand*prof*m;
+    float steep=smoothstep(15.,70.,dc-hw-w)*smoothstep(0.,60.,(.72-abs(da))*r); /* nearer the mouth it only stands up a little */
+    float lift=A0*stand*prof*(.25*steep+.45*m);
     float bore=smoothstep(-6.,3.,c)*exp(-max(c,0.)/60.)*smoothstep(-6.,0.,e)*(f>0.?exp(-SQ(f/3.)):exp(f/30.)); /* the broken crest running in, white water behind it */
     float lip=smoothstep(-22.,-4.,c)*(1.-smoothstep(-2.,6.,c))*exp(-SQ((f-1.)/2.2));
     return vec3(lift,bore*m,lip*m);}
@@ -204,7 +214,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
         c=mix(c,c*.3+sh*lit,smoothstep(-45.,5.,rd)*.85);
         float sw=.5+.5*sin(uW[0].z*dot(uW[0].xy,p)-uPh[0]),so=.5+.5*sin(uW[6].z*oceanWrap(p,uW[6].xy).x-uPh[6]),ex=smoothstep(1050.,1350.,length(p));
         vec2 fl=vec2(uT*.35,-uT*.27);float lace=smoothstep(.32,.78,noise(p*.33+fl)*.6+noise(p*1.4-fl*1.7)*.4); /* broken white water, not haze */
-        float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex);
+        float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex)*(1.-.75*ex*exp(-SQ(length(p-vec2(0.,1440.))/170.))); /* the mouth itself shelves gently: little white there */
         c=mix(c,foamC(n)*1.05,clamp(surf*1.25,0.,1.)*.88);}}
     /* the water the yacht works: everything here is read at the water's own point, so it rides the waves */
     if(dot(sd,sd)<SQ(sL*5.)){float lit2=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.)),tr=max(aft,0.);vec2 L2=vQ;
@@ -277,6 +287,10 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
        float streak=noise(vec2(wp.x*.18,wp.y*.9)+vec2(-uT*.25,0.))*.6+noise(p*.9+uT*.1)*.4,tear=smoothstep(.42,.74,streak+fold*.28);
        c=mix(c,foamC(n),clamp(fold*tear*1.15,0.,.92));}}
     if(kingFoam>0.)c=mix(c,foamC(n),kingFoam*.7); // the crest breaking along its face
+    /* wash on the shore: where the open swell runs up the land the water over the shallow foot goes white with each surge */
+    {float ox=waterOcean(vQ).x;if(ox>.02){float ly=landY(vQ);if(ly>-7.){float dep=max(-ly,0.),so2=.5+.5*sin(uW[6].z*oceanWrap(vQ,uW[6].xy).x-uPh[6]);
+      vec2 fl2=vec2(uT*.3,-uT*.5);float lc=smoothstep(.3,.75,noise(vQ*.25+fl2)*.55+noise(vQ*1.1-fl2)*.45);
+      float wash=(1.-smoothstep(0.,6.5,dep))*(.3+.7*so2*so2)*(.4+.8*lc)*ox;c=mix(c,foamC(n)*1.05,clamp(wash,0.,1.)*.85);}}}
     /* breakers either side of the pass: the lip pitching over white, then the bore of broken water tumbling in over the reef */
     if(brk.y+brk.z>.002){vec2 fl=vec2(uT*.4,-uT*.9);float lace=smoothstep(.25,.7,noise(vQ*.21+fl)*.55+noise(vQ*.9-fl*1.3)*.45);
       float ww=clamp(brk.z*(.9+.7*lace)+brk.y*(.6+.8*lace),0.,1.);c=mix(c,foamC(n)*1.08,ww*.95);}

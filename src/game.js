@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-deep';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-shore';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-deep';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-deep';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-deep';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-shore';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-shore';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-shore';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1250,7 +1250,7 @@ function reefSurf(dt){
     const wob=6*Math.sin(a*41)+4*Math.sin(a*97+1)+3*Math.sin(a*173+2),r=1443+wob,x=r*Math.cos(a),z=r*Math.sin(a);
     if((x-cx)**2+(z-cz)**2>700*700)continue;
     let dc=1e5;for(let i=0;i<6;i++){const A=REEF_CH[i],B=REEF_CH[i+1],ex=B[0]-A[0],ez=B[1]-A[1],t=clamp(((x-A[0])*ex+(z-A[1])*ez)/(ex*ex+ez*ez),0,1);dc=Math.min(dc,Math.hypot(x-A[0]-ex*t,z-A[1]-ez*t));}
-    const w=6*Math.sin(x*.05+z*.031)+4*Math.sin(x*.13-z*.09),hw=REEF_HW+34*Math.exp(-(((z-1330)/85)**2)),cl=clamp((dc-hw-w-8)/32,0,1),m=cl*cl*(3-2*cl)*clamp(((.72-Math.abs(da))*1440)/60,0,1);
+    const w=6*Math.sin(x*.05+z*.031)+4*Math.sin(x*.13-z*.09),hw=REEF_HW+34*Math.exp(-(((z-1330)/85)**2)),cl=clamp((dc-hw-w-70)/120,0,1),m=cl*cl*(3-2*cl)*clamp(((.72-Math.abs(da))*1440)/60,0,1);
     if(m<.25)continue;
     /* metres ahead of the crest now and a frame ago: spray goes up as the crest reaches the lip */
     const ph=ow.k*oceanWrap(waterSettings,ow.dx,ow.dz,x,z,_owr).s-ow.ph,fa=q=>(((q-Math.PI/2+Math.PI)%(2*Math.PI))+2*Math.PI)%(2*Math.PI)-Math.PI,f1=fa(ph)/ow.k,f0=fa(ph+ow.om*dt)/ow.k;
