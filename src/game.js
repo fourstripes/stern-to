@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-swell';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-deep';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-swell';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-swell';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-swell';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-deep';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-deep';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-deep';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1487,11 +1487,11 @@ function advanceFoam(){
    ridges the sun lights and shades (see LAND for their shape). Gullies run down them, there is dark scrub low down, rock
    up high and a pale rocky shore at the water. Only a light haze is laid over them, so they read as solid land rather
    than flat grey cut-outs. Both open only at the exit to the south, and each falls away behind so it looks whole from sea. */
-LAND.forEach((L,ri)=>{const N=360,R=14,RR=2*R,pos=[],colr=[],idx=[],haze=ri?.55:.4;
+LAND.forEach((L,ri)=>{const ss8=x=>{const t=Math.max(0,Math.min(1,x/8));return t*t*(3-2*t);},N=360,R=14,RR=2*R,pos=[],colr=[],idx=[],haze=ri?.55:.4;
   for(let i=0;i<=N;i++){const a=i/N*TAU,h=L.crest(a),H=L.lift(h),rr=L.rr(a),vary=.9+.2*Math.sin(a*29+L.ph*3)*Math.sin(a*11);
     for(let j=0;j<=RR;j++){const t=j/R,tf=t<=1?t:2-t,gully=1+.16*Math.sin(a*70+L.ph+tf*2.5)*tf*(1-.5*tf);
       const prof=t<=1?1-Math.pow(1-t,1.8):1-Math.pow(t-1,1.8); /* up the face to a rounded top, then down the back */
-      const y=-5+H*prof*gully,r=rr+L.D*t,e=h>1?Math.max(0,y)/L.hMax:0;pos.push(Math.cos(a)*r,y,Math.sin(a)*r);
+      const Hd=H-10*(1-ss8(h)),y=-15+(Hd+10)*prof*gully,r=rr+L.D*t, /* the foot runs down to 15 m and low ground stays deep, so a big swell's troughs never bare it */e=h>1?Math.max(0,y)/L.hMax:0;pos.push(Math.cos(a)*r,y,Math.sin(a)*r);
       /* shore rock, dark scrub, drier scrub, bare rock towards the tops */
       let c=e<.08?[.3,.29,.25]:e<.35?[.075,.095,.06]:e<.6?[.12,.125,.085]:[.2,.19,.16];
       if(y<4&&h>1)c=[.32,.3,.26];colr.push(c[0]*vary,c[1]*vary,c[2]*vary);
