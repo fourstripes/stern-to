@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-vbow';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-qa';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-vbow';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-vbow';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-vbow';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-qa';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-qa';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-qa';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -888,7 +888,6 @@ YG.forEach(([g,key],i)=>{if(i<3||i>=YG_TOP||key==='pool'||key==='pocket')return;
 /* below the waterline the hull narrows into a soft V, so a rolling or pitching yacht shows a shaped bottom, not a flat slab */
 /* round bilge, as on a Lürssen or Abeking & Rasmussen displacement yacht: the sides run down nearly plumb, turn through a
    generous radius and sweep in under her to a narrow keel, a quarter superellipse rather than a V or a flat floor */
-const vBottom=(g,depth,keel=.14)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<0){const t=Math.min(1,-y/depth);pa.setZ(k,pa.getZ(k)*(keel+(1-keel)*Math.pow(1-Math.pow(t,2.4),1/2.4)));}}pa.needsUpdate=true;};
 /* forward the sections draw into a V: the bilge still rounds, but the bottom comes to a fine, sharp keel line under the bow
    (rounder, flatter-floored sections aft) */
 const vBowK=x=>{const f=clamp((x-(BOW_TIP-24))/24,0,1);return f*f*(3-2*f);};
@@ -1913,7 +1912,7 @@ function missionDawn(){
   const sv=S.svc!=null?clamp(S.svc/stops[S.stage].dur,0,1):null,sm=t=>t*t*(3-2*t);
   if(S.stage===0){if(sv!=null)S.duskK=Math.max(S.duskK||0,sv);return MISSION_NIGHT*sm(S.duskK||0);}
   if(S.stage===1){if(sv!=null)S.dawnK=Math.max(S.dawnK||0,sv);return MISSION_NIGHT*(1-sm(S.dawnK||0));}
-  return 0;}
+  return S.stage===2?0:null;} /* the anchorage leg runs its own dusk */
 function advanceMissionEnvironment(dt){
   {const n=missionDawn();if(n!=null&&Math.abs(n-(S.night||0))>1e-4){
     S.night=n;applyNight(n);if(S.stage===0&&n>MISSION_NIGHT*.3&&!S.duskSaid){S.duskSaid=true;toast('Night falling over the fuel quay',2400);}if(S.stage===1&&S.dawnK>0&&n<MISSION_NIGHT*.8&&!S.dawnSaid){S.dawnSaid=true;toast('Dawn breaking over the yard',2400);}}}
