@@ -10,7 +10,7 @@ const close = (actual, expected, tolerance = 1e-7) => assert.ok(Math.abs(actual 
 test('wave parameters obey dispersion and keep storm steepness below overturning', () => {
   for (const height of [0, .2, 1.5, 9, 30]) {
     const waves = buildWaves({ ...environment, sh: height });
-    assert.equal(waves.length, 7);
+    assert.equal(waves.length, 8);
     for (const wave of waves) {
       close(Math.hypot(wave.dx, wave.dz), 1);
       close(wave.om ** 2, 9.81 * wave.k);

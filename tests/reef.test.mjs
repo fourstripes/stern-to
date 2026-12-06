@@ -8,7 +8,7 @@ const ocean = { shelterX: 0, shelterZ: 0, scale: 1, king: { on: false, d: [1, 0]
 test('the long ocean swell runs only outside the reef, with consistent slopes through the transition', () => {
   const waves = buildWaves({ wFrom: 270, sFrom: 180, wk: 0, lam: 48, sh: 0 });
   assert.equal(sampleWater(waves, ocean, 0, 300, 4).height, 0, 'calm in the harbour');
-  let big = 0;for (let t = 0; t < 14; t += .5) big = Math.max(big, sampleWater(waves, ocean, 0, 1700, t).height);
+  let big = 0;for (let t = 0; t < 60; t += .25) big = Math.max(big, sampleWater(waves, ocean, 0, 1700, t).height); // two crossing swells: give their peaks time to line up
   assert.ok(big > 1.5, 'a big swell outside: ' + big.toFixed(2));
   const e = 1e-3, p = evaluateWater(waves, ocean, 30, 1320, 3.1), xp = evaluateWater(waves, ocean, 30 + e, 1320, 3.1), xm = evaluateWater(waves, ocean, 30 - e, 1320, 3.1);
   assert.ok(Math.abs(p.dyx - (xp.height - xm.height) / (2 * e)) < 1e-4, 'height slope matches through the exposure ramp');

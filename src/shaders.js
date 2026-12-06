@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261202-wake';
+import { WATER_GLSL } from './water.js?v=20261206-swell';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -101,7 +101,7 @@ uniform vec2 uReefCh[7];uniform vec4 uReefP[8],uReefZ;
     if(m<=0.)return vec3(0.);
     float k=uW[6].z,A0=uW[6].w;if(A0<=0.)return vec3(0.);
     float e=1440.-r+6.*sin(a*41.)+4.*sin(a*97.+1.)+3.*sin(a*173.+2.), /* (reefSurf() in game.js throws the spray off this same line) */ /* metres in from the drop-off (a slightly ragged line, so it peels) */
-      ph=k*dot(uW[6].xy,p)-uPh[6],f=(mod(ph-1.5708+3.14159265,6.28318531)-3.14159265)/k, /* metres ahead of the crest */
+      ph=k*oceanWrap(p,uW[6].xy).x-uPh[6],f=(mod(ph-1.5708+3.14159265,6.28318531)-3.14159265)/k, /* metres ahead of the crest */
       c=e-f; /* where the crest itself is, measured in from the drop-off */
     float stand=smoothstep(-70.,-6.,c)*(1.-smoothstep(-6.,8.,c)); /* stands up over the last stretch of deep water, collapses at the edge */
     float prof=f>0.?exp(-SQ(f/5.)):exp(-SQ(f/18.)); /* steep face ahead, long back */
@@ -202,7 +202,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
         vec3 sh=mix(vec3(.04,.25,.25),vec3(.11,.34,.29),m),cor=mix(vec3(.14,.12,.08),vec3(.22,.19,.12),noise(p*.6));
         sh=mix(sh,cor,smoothstep(.5,.72,m)*smoothstep(3.,16.,rd));
         c=mix(c,c*.3+sh*lit,smoothstep(-45.,5.,rd)*.85);
-        float sw=.5+.5*sin(uW[0].z*dot(uW[0].xy,p)-uPh[0]),so=.5+.5*sin(uW[6].z*dot(uW[6].xy,p)-uPh[6]),ex=smoothstep(1050.,1350.,length(p));
+        float sw=.5+.5*sin(uW[0].z*dot(uW[0].xy,p)-uPh[0]),so=.5+.5*sin(uW[6].z*oceanWrap(p,uW[6].xy).x-uPh[6]),ex=smoothstep(1050.,1350.,length(p));
         vec2 fl=vec2(uT*.35,-uT*.27);float lace=smoothstep(.32,.78,noise(p*.33+fl)*.6+noise(p*1.4-fl*1.7)*.4); /* broken white water, not haze */
         float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex);
         c=mix(c,foamC(n)*1.05,clamp(surf*1.25,0.,1.)*.88);}}

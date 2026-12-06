@@ -2,7 +2,7 @@
 // time is seconds, and directions use the game's world X/Z plane.
 const TAU = Math.PI * 2;
 const GRAVITY = 9.81;
-const WAVE_COUNT = 7; // six local waves and the long open-ocean swell outside the reef
+const WAVE_COUNT = 8; // six local waves and the open-ocean swell outside the reef (a main train and a cross swell)
 export const OCEAN_WAVE = 6;
 const MAX_STEEPNESS = .6;
 const KING_SLOPE = Math.SQRT2 * Math.exp(-.5) / 11;
@@ -28,14 +28,17 @@ export function buildWaves(env, out = []) {
     [wind - .15, 4.2, .045 * strength],
     // The open-ocean swell: long and big, but it only runs where the sea is exposed (outside the reef, see
     // settings.ocean), so it never reaches the harbour.
-    [(finite(env.oFrom, 180) + 180) * Math.PI / 180, Math.max(60, finite(env.oLam, 210)), Math.max(0, finite(env.oAmp, 2.4 + .5 * Math.min(1.5, height)))]
+    [(finite(env.oFrom, 180) + 180) * Math.PI / 180, Math.max(60, finite(env.oLam, 165)), Math.max(0, finite(env.oAmp, 2.4 + .5 * Math.min(1.5, height)))],
+    // a second, shorter swell a little off the first: the two cross, so the open sea is confused and short-crested,
+    // not ruled lines
+    [(finite(env.oFrom, 180) + 180) * Math.PI / 180 + .5, Math.max(45, finite(env.oLam, 165) * .68), Math.max(0, finite(env.oAmp, 2.4 + .5 * Math.min(1.5, height))) * .42]
   ];
   let steepness = 0;
   for (let i = 0; i < WAVE_COUNT; i++) {
     const [direction, length, amp] = spectrum[i];
     const wave = out[i] ?? (out[i] = {});
     wave.dx = Math.sin(direction); wave.dz = -Math.cos(direction);
-    wave.k = TAU / length; wave.amp = amp; wave.om = Math.sqrt(GRAVITY * wave.k); wave.ocean = i === OCEAN_WAVE;
+    wave.k = TAU / length; wave.amp = amp; wave.om = Math.sqrt(GRAVITY * wave.k); wave.ocean = i >= OCEAN_WAVE;
     if (!wave.ocean) steepness += amp * wave.k; // the gentle ocean swell does not cut the local chop
   }
   out.length = WAVE_COUNT;
@@ -44,6 +47,20 @@ export function buildWaves(env, out = []) {
   out.chop = Math.min(.7, MAX_STEEPNESS / Math.max(steepness, 1e-9));
   return out;
 }
+
+// Swell refracts as it feels the reef and the shore: near the land its crests swing round to run along the coast,
+// wrapping round the reef and into the pass instead of marching through in straight lines. Returns the wave's
+// travel coordinate (metres) and its gradient (the local direction of travel). Shared with the GLSL below.
+export function oceanWrap(settings, dx, dz, x, z, out = {}) {
+  const ocean = settings.ocean, a = dx * x + dz * z;
+  if (!ocean || !(ocean.r1 > ocean.r0)) { out.s = a; out.gx = dx; out.gz = dz; return out; }
+  const qx = x - ocean.x, qz = z - ocean.z, r = Math.max(Math.hypot(qx, qz), 1), lo = ocean.r1 - 130, hi = ocean.r1 + 420;
+  const t = clamp((r - lo) / (hi - lo), 0, 1), b = .65 * (1 - t * t * (3 - 2 * t)), db = t > 0 && t < 1 ? -.65 * 6 * t * (1 - t) / (hi - lo) : 0;
+  const cn = -r, rx = qx / r, rz = qz / r, e = (cn - a) * db;
+  out.s = a + (cn - a) * b; out.gx = (1 - b) * dx - b * rx + e * rx; out.gz = (1 - b) * dz - b * rz + e * rz;
+  return out;
+}
+const wrapTmp = {};
 
 // Evaluate a Lagrangian parameter point, including analytic surface derivatives.
 // Reuse `out` for frequent calls. The shelter function is independent of camera
@@ -69,19 +86,21 @@ export function evaluateWater(waves, settings, x, z, time, out = {}) {
   let vx = 0, vz = 0, vy = 0;
   for (const wave of waves) {
     /* a wave may carry its own running phase, so a sea whose wavelength changes over time never jumps or races */
-    const phase = wave.k * (wave.dx * x + wave.dz * z) - (Number.isFinite(wave.ph) ? wave.ph : wave.om * time);
+    let wdx = wave.dx, wdz = wave.dz, along = wdx * x + wdz * z;
+    if (wave.ocean) { oceanWrap(settings, wave.dx, wave.dz, x, z, wrapTmp); along = wrapTmp.s; wdx = wrapTmp.gx; wdz = wrapTmp.gz; }
+    const phase = wave.k * along - (Number.isFinite(wave.ph) ? wave.ph : wave.om * time);
     const f = wave.ocean ? exposure : shelter, fx = wave.ocean ? exposureX : shelterX, fz = wave.ocean ? exposureZ : shelterZ;
     const sin = Math.sin(phase), cos = Math.cos(phase), amp = wave.amp * f;
     const ax = wave.amp * fx, az = wave.amp * fz;
-    const dx = ax * cos - amp * wave.k * wave.dx * sin;
-    const dz = az * cos - amp * wave.k * wave.dz * sin;
-    px += chop * wave.dx * amp * cos; pz += chop * wave.dz * amp * cos; height += amp * sin;
-    jxx += chop * wave.dx * dx; jxz += chop * wave.dx * dz;
-    jzx += chop * wave.dz * dx; jzz += chop * wave.dz * dz;
-    dyx += ax * sin + amp * wave.k * wave.dx * cos;
-    dyz += az * sin + amp * wave.k * wave.dz * cos;
-    vx += chop * wave.dx * amp * wave.om * sin;
-    vz += chop * wave.dz * amp * wave.om * sin; vy -= amp * wave.om * cos;
+    const dx = ax * cos - amp * wave.k * wdx * sin;
+    const dz = az * cos - amp * wave.k * wdz * sin;
+    px += chop * wdx * amp * cos; pz += chop * wdz * amp * cos; height += amp * sin;
+    jxx += chop * wdx * dx; jxz += chop * wdx * dz;
+    jzx += chop * wdz * dx; jzz += chop * wdz * dz;
+    dyx += ax * sin + amp * wave.k * wdx * cos;
+    dyz += az * sin + amp * wave.k * wdz * cos;
+    vx += chop * wdx * amp * wave.om * sin;
+    vz += chop * wdz * amp * wave.om * sin; vy -= amp * wave.om * cos;
   }
   const king = settings.king;
   if (king?.on && king.A > 0) {
@@ -179,11 +198,19 @@ vec3 waterOcean(vec2 p){
   vec2 d=p-uOcean.xy;float r=length(d),w=uOcean.w-uOcean.z,t=clamp((r-uOcean.z)/w,0.,1.);
   return vec3(t*t*(3.-2.*t),d*((t>0.&&t<1.&&r>0.)?6.*t*(1.-t)/(w*r):0.));
 }
+/* oceanWrap() above: the swell's travel coordinate and local direction, bending round the reef and shore */
+vec3 oceanWrap(vec2 p,vec2 d){
+  float a=dot(d,p);if(uOcean.w<=uOcean.z)return vec3(a,d);
+  vec2 q=p-uOcean.xy;float r=max(length(q),1.),lo=uOcean.w-130.,hi=uOcean.w+420.,t=clamp((r-lo)/(hi-lo),0.,1.);
+  float b=.65*(1.-t*t*(3.-2.*t)),db=(t>0.&&t<1.)?-.65*6.*t*(1.-t)/(hi-lo):0.;vec2 rh=q/r;
+  return vec3(mix(a,-r,b),(1.-b)*d-b*rh-(a+r)*db*rh);
+}
 void waterSurface(vec2 p,out vec3 o,out vec3 tx,out vec3 tz){
   vec3 sh=waterShelter(p),oc=waterOcean(p);o=vec3(p.x,0.,p.y);tx=vec3(1.,0.,0.);tz=vec3(0.,0.,1.);
   for(int i=0;i<${WAVE_COUNT};i++){
-    vec3 f=i==${6}?oc:sh;
-    vec2 d=uW[i].xy;float k=uW[i].z,a=uW[i].w*f.x,ph=k*dot(d,p)-uPh[i],s=sin(ph),c=cos(ph);
+    vec3 f=i>=${OCEAN_WAVE}?oc:sh;
+    vec2 d=uW[i].xy;float al=dot(d,p);if(i>=${OCEAN_WAVE}){vec3 ow=oceanWrap(p,d);al=ow.x;d=ow.yz;}
+    float k=uW[i].z,a=uW[i].w*f.x,ph=k*al-uPh[i],s=sin(ph),c=cos(ph);
     vec2 da=uW[i].w*f.yz,dd=da*c-a*k*d*s,dy=da*s+a*k*d*c;
     o.xz+=uChop*d*a*c;o.y+=a*s;
     tx+=vec3(uChop*d.x*dd.x,dy.x,uChop*d.y*dd.x);

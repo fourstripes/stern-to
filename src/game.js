@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-surf';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-swell';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261202-wake';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-surf';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-surf';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-swell';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-swell';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-swell';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -430,9 +430,9 @@ function step(dt){
      through, with a slow drift in the way the swell runs. Where the deep-water swell runs onto the shallows at the
      reef's outer edge it shoals, steepening and pushing harder, strongest right at the edge and in the mouth of the pass */
   if(worldEdge&&waterSettings.ocean){const ow=WV[6],oc=waterSettings.ocean,od=Math.hypot(S.x-oc.x,S.y-oc.z),ot=clamp((od-oc.r0)/(oc.r1-oc.r0),0,1),ex=ot*ot*(3-2*ot);
-    if(ow&&ex>0){const oph=ow.k*(ow.dx*S.x+ow.dz*S.y)-ow.ph,shoal=1+.9*Math.exp(-(((od-1430)/110)**2)),A=ow.amp*ex*shoal,mg=physics.mx*9.81;
-      const of=-.18*mg*A*ow.k*Math.cos(oph)+.004*mg*A*A*ow.k,ou=ow.dx*cs+ow.dz*sn,ov=-ow.dx*sn+ow.dz*cs;
-      X+=of*ou;Y+=of*ov;N+=.15*mg*A*ow.k*LEN*Math.sin(oph)*ou*ov;}}
+    if(ow&&ex>0)for(const w of [ow,WV[7]]){if(!w)continue;const wr=oceanWrap(waterSettings,w.dx,w.dz,S.x,S.y,_owr),oph=w.k*wr.s-w.ph,shoal=1+.9*Math.exp(-(((od-1430)/110)**2)),A=w.amp*ex*shoal,mg=physics.mx*9.81;
+      const of=-.18*mg*A*w.k*Math.cos(oph)+.004*mg*A*A*w.k,ou=wr.gx*cs+wr.gz*sn,ov=-wr.gx*sn+wr.gz*cs; /* pushed along the swell's own, bent, line of travel */
+      X+=of*ou;Y+=of*ov;N+=.15*mg*A*w.k*LEN*Math.sin(oph)*ou*ov;}}
   if(KW.on){KW.pos+=KW.c*dt;const xb=kingX(S.x,S.y);
     if(xb<100&&xb>0&&!S.kingSaid){S.kingSaid=1;toast('Here it comes · bow into it!',2600);}
     // push along its travel, strongest on the face, at bow and stern separately so a beam-on boat gets slewed round
@@ -1239,7 +1239,7 @@ function keepOffHull(q){
 }
 /* surf on the reef either side of the pass: as each swell pitches over at the drop-off (the same line the sea shader
    breaks it on) it throws up a burst of spray that blows in over the reef. Never in the channel itself. */
-const SURF_STEP=9;
+const SURF_STEP=9,_owr={};
 function reefSurf(dt){
   const ow=WV[6];if(!worldEdge||!ow||!(ow.amp>.3)||puffLive>220)return;
   const cx=camera.position.x,cz=camera.position.z;if(Math.abs(Math.hypot(cx,cz)-1440)>900)return;
@@ -1253,12 +1253,12 @@ function reefSurf(dt){
     const w=6*Math.sin(x*.05+z*.031)+4*Math.sin(x*.13-z*.09),hw=REEF_HW+34*Math.exp(-(((z-1330)/85)**2)),cl=clamp((dc-hw-w-8)/32,0,1),m=cl*cl*(3-2*cl)*clamp(((.72-Math.abs(da))*1440)/60,0,1);
     if(m<.25)continue;
     /* metres ahead of the crest now and a frame ago: spray goes up as the crest reaches the lip */
-    const ph=ow.k*(ow.dx*x+ow.dz*z)-ow.ph,fa=q=>(((q-Math.PI/2+Math.PI)%(2*Math.PI))+2*Math.PI)%(2*Math.PI)-Math.PI,f1=fa(ph)/ow.k,f0=fa(ph+ow.om*dt)/ow.k;
+    const ph=ow.k*oceanWrap(waterSettings,ow.dx,ow.dz,x,z,_owr).s-ow.ph,fa=q=>(((q-Math.PI/2+Math.PI)%(2*Math.PI))+2*Math.PI)%(2*Math.PI)-Math.PI,f1=fa(ph)/ow.k,f0=fa(ph+ow.om*dt)/ow.k;
     if(!(f0>0&&f1<=0))continue;
     const A=ow.amp*m,y=waveH(x,z)+.6*A,big=Math.sqrt(A/2.4);made++;
     for(let k=0;k<5;k++){const q=puff(x+rnd(-5,5),y,z+rnd(-5,5),false);if(!q)break;const mist=k<3;
       q.spray=true;q.bright=true;q.surf=true;sprayKind(q,mist?'mist':'sheet');q.sp.material.color.setHex(0xf3f7f8).multiplyScalar(lit);
-      const fw=rnd(2,5)*big;q.vx=ow.dx*fw;q.vz=ow.dz*fw;q.vy=(mist?rnd(2.5,4.5):rnd(4,7.5))*big;
+      const fw=rnd(2,5)*big;q.vx=_owr.gx*fw;q.vz=_owr.gz*fw;q.vy=(mist?rnd(2.5,4.5):rnd(4,7.5))*big;
       q.dr=mist?.7:.35;q.g=mist?1.4:9.8;q.s=(mist?rnd(2.2,3.6):rnd(.7,1.2))*big;q.life=q.max=mist?rnd(2.4,3.6):rnd(1,1.5);}}
 }
 function updateSmoke(dt){
