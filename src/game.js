@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-plumedetail';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-thrplume';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-plumedetail';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-plumedetail';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-plumedetail';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-thrplume';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-thrplume';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-thrplume';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -575,10 +575,16 @@ function step(dt){
   }
   if(Math.abs(S.thrAct)>.1){
     const d=-sgn(S.thrAct),a=Math.abs(S.thrAct);
-    for(let j=cnt(a*80*dt);j--;){const o=Math.pow(Math.random(),1.6);emit(1,20+rnd(-.8,.8),d*(4.6+o*1.2),rnd(-.6,.6)*(1+o),d*(.6+5*o),rnd(.3,.55)*(1+o),rnd(1,2.2),.35);} /* a fan from the tunnel: most of it boils up right by the hull */
-    for(let j=cnt(a*14*dt);j--;)emit(0,20,d*4.6,rnd(-.5,.5),d*rnd(2.5,5.5),1.5,rnd(6,10),.7);
+    /* the thruster's jet leaves the tunnel as a narrow plume and fans out (about 11 degrees either side) as it carries
+       away from the hull, whitest at the tunnel mouth and thinning to lace */
+    S.tpT=(S.tpT||0)-dt;
+    while(S.tpT<=0){S.tpT+=rnd(.08,.16)/(.4+a);
+      const sp0=(2.5+6.5*a)*rnd(.6,1.2),cone=(rnd(-1,1)+rnd(-1,1)+rnd(-1,1))/3,edge=Math.abs(cone),x0=20+rnd(-.5,.5),spin=(Math.random()<.5?-1:1)*rnd(.1,.3);
+      for(let m=Math.round((4+7*a)*(1-.6*edge));m--;){const f=rnd(.7,1.2),c2=cone+rnd(-.03,.03);
+        const o=emit(1,x0+rnd(-.25,.25),d*(4.6+rnd(0,.3)),sp0*f*.85*c2,d*sp0*f,(rnd(.16,.3)+a*.1)*(1-.3*edge),rnd(1.6,4.5)*(1-.4*edge),.2+.25*a);if(o){o.sw=spin;o.jet=1;}}}
+    for(let j=cnt(a*14*dt);j--;){const v1=rnd(2.5,5.5),o=emit(0,20,d*4.6,v1*rnd(-.2,.2),d*v1,1.2,rnd(6,10),.8);if(o)o.jet=1;}
     if(Math.random()<a*9*dt)emit(4,20,d*5,rnd(-.4,.4),d*rnd(2,4),1.2,rnd(3,6),.5,(Math.random()<.5?-1:1)*rnd(.8,1.7));
-    for(let j=cnt(a*14*dt);j--;)emit(5,20+rnd(-1,1),d*rnd(4.8,5.6),rnd(-.6,.6),d*rnd(.8,4),rnd(1.1,1.8),rnd(3,6),.6); /* the jet surfaces a few metres out as churned water */
+    for(let j=cnt(a*14*dt);j--;){const v1=rnd(.8,4);emit(5,20+rnd(-.5,.5),d*rnd(4.8,5.6),v1*rnd(-.2,.2),d*v1,rnd(1.1,1.8),rnd(3,6),.6);} /* the jet surfaces a few metres out as churned water */
   }
   const sp=Math.hypot(u,v);
   if(sp>.3){
