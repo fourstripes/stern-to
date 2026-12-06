@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-thrplume';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261206-underwater';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-thrplume';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-thrplume';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-thrplume';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261206-underwater';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261206-underwater';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261206-underwater';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -556,7 +556,7 @@ function step(dt){
         edge=Math.abs(cone),y0=py+rnd(-.35,.35),x0=px+rnd(-.4,.3),spin=(Math.random()<.5?-1:1)*rnd(.1,.35);
       for(let m=Math.round((4.5+8*a*Math.sqrt(wb))*(1-.6*edge));m--;){const f=rnd(.7,1.2),c2=cone+rnd(-.03,.03),al=dir*sp0*f,sd=sp0*f*(.85*c2+rudK);
         const o=emit(1,x0+rnd(-.3,.3),y0+rnd(-.25,.25),al,sd,(rnd(.16,.3)+a*.12)*(1-.3*edge),rnd(1.8,6)*(1-.4*edge),.2+.3*a);if(o){o.sw=spin;o.jet=1;}}}
-    if(te>.15)for(let j=cnt(te*16*dt);j--;){const r=rnd(.2,1.2),o=emit(1,px+dir*rnd(0,1.5),py+rnd(-1,1)*r*.5,dir*rnd(1.5,3.5),rnd(-.8,.8),rnd(.4,.7),rnd(1.5,3),.3);if(o)o.sw=(Math.random()<.5?-1:1)*rnd(.2,.6);} /* white water boiling up right over the props, carried off down the jet */
+    if(te>.15)for(let j=cnt(te*16*dt);j--;){const r=rnd(.2,1.2),o=emit(1,px+dir*rnd(0,1.5),py+rnd(-1,1)*r*.5,dir*rnd(1.5,3.5),rnd(-.8,.8),rnd(.4,.7),rnd(1.5,3),.3);if(o){o.sw=(Math.random()<.5?-1:1)*rnd(.2,.6);o.jet=1;}} /* white water boiling up right over the props, carried off down the jet */
     for(let j=cnt((a*26*dt+dt)*wb);j--;){const sp1=(1.5+5*a)*rnd(.6,1.1);const o=emit(0,px,py+rnd(-.6,.6),dir*sp1,sp1*(rnd(-.25,.25)+(n>0?S.rud/35*.3:0)),1.2+a*1.2,rnd(6,10),.9);if(o)o.jet=1;}
     if(Math.random()<a*16*dt)emit(4,px,py+rnd(-.6,.6),dir*(1.2+4*a)*rnd(.6,1.1),rnd(-.4,.4),1.3+a*1.3,rnd(4,7.5),.6,(i?1:-1)*dir*rnd(.7,1.7));
     if(Math.random()<a*24*dt)emit(5,px,py+rnd(-.6,.6),dir*(1.5+5*a)*rnd(.5,1.1),rnd(-.5,.5),1.2+a*1.2,rnd(3,6),.6);
@@ -1488,7 +1488,7 @@ function advanceFoam(){
   fadeMat.uniforms.uSpread.value=spread*(FR/512)**2;
   let n=0;
   for(const q of parts){if(q.k===2||q.k===3||n>=MAXW)continue;
-    const f=q.life/q.max,a=Math.min(1,(q.max-q.life)*(q.k===1?5:2))*f*add*(q.jet?.35+.65*f:1); /* a prop jet is whitest at the screw and thins to lace as it spreads */
+    const f=q.life/q.max,a=Math.min(1,(q.max-q.life)*(q.k===1?5:2))*f*add*(q.jet?(.35+.65*f)*.55:1); /* a prop jet is whitest at the screw and thins to lace as it spreads */
     sP.setXYZW(n,q.x,q.y,q.size,q.k===4?q.s+q.w*(q.max-q.life):q.s);
     if(q.k===0)sC.setXYZ(n,.3*a,0,0);else if(q.k===1)sC.setXYZ(n,.95*a,0,3);else if(q.k===4)sC.setXYZ(n,.12*a,1.1*a,2);else sC.setXYZ(n,.1*a,.8*a,1);
     n++;}
