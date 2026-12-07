@@ -4,7 +4,7 @@ import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, r
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-bowspray';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261207-tracked-wake';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261207-thrust-plumes';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -17,10 +17,10 @@ const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* EX: optional visual details, each switchable */
 const EX={lamps:1,buoyFlash:1,boatWindows:1,roofs:1,trees:1,cloudShadow:1,shallows:1,rocks:1,quarter:1};
 // everything below scales from the 50 m boat: SL length, SB beam, MR mass, GEO the harbour, LK line strength
-let shipId='super',LEN,BEAM,SL,SB,MR,GEO,LK,physics,THR_X;
+let shipId='super',LEN,BEAM,SL,SB,MR,GEO,LK,physics;
 function setShipParams(id){
   const q=SHIPS[id];shipId=id;LEN=q.L;BEAM=q.B;SL=LEN/50;SB=BEAM/9.4;MR=q.m/5e5;GEO=id==='ls'?1.45:1;LK=Math.pow(MR,.67); // the harbour grows to take the 74 m
-  physics=createVesselPhysics(q);THR_X=physics.thrusterArm;
+  physics=createVesselPhysics(q);
 }
 setShipParams('super');
 function poly(x,y,psi,l,b){const cs=Math.cos(psi),sn=Math.sin(psi),sl=l/50,sb=b/9.4;return HULL.map(([a,d])=>{a*=sl;d*=sb;return[x+a*cs-d*sn,y+a*sn+d*cs];});}
@@ -413,23 +413,55 @@ function propellerJet(i){
   const bollard=rpm<0?physics.thrustAstern:physics.thrustAhead;
   return direction*Math.min(Math.abs(rpm),Math.sqrt(Math.max(0,thrust)/bollard));
 }
-function updatePropellerBursts(jets,dt){
-  // Each screw has an ahead and astern burst so its previous wash can fade in place through a reversal.
-  const bursts=S.propBursts??=Array.from({length:4},(_,i)=>({
-    x:i%2===0?-25.5:-21,y:i<2?-3.2:3.2,direction:i%2===0?-1:1,strength:0,age:9
-  }));
-  const slow=1-clamp((Math.abs(S.u)-1)/4,0,1),decay=Math.exp(-dt/1.6);
-  for(let i=0;i<2;i++){
-    const jet=jets[i],previous=S.previousPropJets?.[i]??0;
-    const rise=Math.abs(jet)-Math.max(0,previous*sgn(jet));
-    if(rise<=.35*dt||slow<=0)continue;
-    const burst=bursts[2*i+(jet>0?0:1)];
-    if(burst.strength<.15)burst.age=0;
-    burst.strength=Math.min(1.2,burst.strength+rise*1.6*slow);
+// Each outlet keeps its own pulse so a reversal can leave the old plume in the water.
+const PLUME_OUTLETS=[
+  {x:-25.5,side:-1,dir:-1},{x:-21,side:-1,dir:1},
+  {x:-25.5,side:1,dir:-1},{x:-21,side:1,dir:1},
+  {x:20,side:-1,dir:-1},{x:20,side:1,dir:1}
+];
+function updateThrustPlumes(jets,dt,currentX,currentY){
+  const plumes=S.thrustPlumes??=PLUME_OUTLETS.map(()=>({armed:true,age:3,alpha:0}));
+  const scale=Math.sqrt(SL),headingX=Math.cos(S.psi),headingY=Math.sin(S.psi);
+  const slow=1-ssm(1.4,5,Math.abs(S.u));
+  for(let i=0;i<plumes.length;i++){
+    const plume=plumes[i],{x,side,dir}=PLUME_OUTLETS[i],thruster=i>=4;
+    const power=Math.max(0,-dir*(thruster?S.thrAct:jets[i>>1]));
+    if(power<=.035)plume.armed=true;
+    if(plume.armed&&power>.075){
+      plume.armed=false;
+      if(thruster||slow>.02){
+        const edge=thruster?HULL_WL(x)*SB+.12:dir>0?HULL_WL(x)*SB-.18:3.2*SB;
+        const slip=thruster?0:dir>0?.6:.03,along=thruster?0:dir,out=thruster?side:side*slip;
+        const length=Math.hypot(along,out);
+        Object.assign(plume,{age:0,peak:power,gain:thruster?1:slow,stamped:false,
+          sx:S.x+x*SL*headingX-side*edge*headingY,sy:S.y+x*SL*headingY+side*edge*headingX,
+          ax:(along*headingX-out*headingY)/length,ay:(along*headingY+out*headingX)/length,
+          vx:.65*currentX,vy:.65*currentY});
+      }
+    }
+    if(plume.age>=2.4){plume.alpha=0;continue;}
+    const age=plume.age+=dt;
+    if(age<.48)plume.peak=Math.max(plume.peak,power);
+    const spread=ssm(.05,1.15,age),drive=.45+.55*plume.peak;
+    const travel=(3+4*drive)*(1-Math.exp(-age/.94))*scale;
+    plume.x=plume.sx+plume.ax*travel+plume.vx*age;
+    plume.y=plume.sy+plume.ay*travel+plume.vy*age;
+    plume.length=(.46+1.28*spread)*scale;
+    plume.width=(.22+(1.55+.62*drive)*spread)*scale;
+    plume.alpha=plume.gain*(.26+.75*plume.peak)*ssm(0,.15,age)*(1-ssm(.64,2.4,age));
+    if(age<.48||plume.stamped)continue;
+    plume.stamped=true;
+    // The cap sheds little parcels into the sea. They carry on drifting after the initial bloom dies away.
+    const count=Math.round(5+8*plume.peak*plume.gain),pace=(1.35+1.65*drive)*scale;
+    for(let j=0;j<count;j++){
+      const edge=(j+.5)*2/count-1,forward=pace*rnd(.62,1),across=edge*pace*.84,offset=edge*plume.width;
+      const px=plume.x-plume.ay*offset,py=plume.y+plume.ax*offset;
+      const vx=plume.ax*forward-plume.ay*across,vy=plume.ay*forward+plume.ax*across;
+      const foam=spawn(1,px,py,vx,vy,rnd(.21,.48)*scale,rnd(1.25,2.3),.24);
+      if(foam){foam.jet=1;foam.sw=edge*.55;}
+      if(j%3===1)spawn(5,px,py,vx*.8,vy*.8,rnd(.55,.95)*scale,rnd(1.6,2.5),.48);
+    }
   }
-  for(const burst of bursts){burst.strength*=decay;burst.age+=dt;}
-  S.previousPropJets=jets;
-  return bursts;
 }
 const engineOrder = lever => Math.abs(lever) < .02 ? 0 : lever;
 function step(dt){
@@ -625,27 +657,19 @@ function step(dt){
     if(Math.random()<a*16*dt)emit(4,px,py+rnd(-.6,.6),dir*(1.2+4*a)*rnd(.6,1.1),rnd(-.4,.4),1.3+a*1.3,rnd(4,7.5),.6,(i?1:-1)*dir*rnd(.7,1.7));
     if(Math.random()<a*24*dt)emit(5,px,py+rnd(-.6,.6),dir*(1.5+5*a)*rnd(.5,1.1),rnd(-.5,.5),1.2+a*1.2,rnd(3,6),.6);
   }
-  /* A kick throws foam out from the active screw, down the jet. */
-  for(const burst of updatePropellerBursts(jets,dt)){
-    const k=Math.min(1,burst.strength);if(k<=.05)continue;
-    const bd=burst.direction<0?Math.PI:0;
-    for(let j=cnt(k*18*dt);j--;){const an=bd+(rnd(-1,1)+rnd(-1,1))*.5,v0=rnd(.4,1.2),o=emit(1,burst.x+Math.cos(an)*.25,burst.y+Math.sin(an)*.2,Math.cos(an)*v0,Math.sin(an)*v0*.8,rnd(.18,.32),rnd(.8,1.6),.12);if(o)o.sw=(Math.random()<.5?-1:1)*rnd(.2,.6);}
-  }
-  {const ta=Math.abs(S.thrAct),tr=Math.max(0,ta-(S.taPrev??ta))/dt;S.taPrev=ta;
-    if(tr>.5)S.tBurst=Math.min(1.2,(S.tBurst||0)+tr*dt*1.2);
-    S.tBurst=(S.tBurst||0)*Math.exp(-dt/1.4);}
+  updateThrustPlumes(jets,dt,tx,ty);
   if(Math.abs(S.thrAct)>.1){
-    const d=-sgn(S.thrAct),a=Math.abs(S.thrAct);
+    const d=-sgn(S.thrAct),a=Math.abs(S.thrAct),lip=HULL_WL(20);
     /* the thruster's jet leaves the tunnel as a narrow plume and fans out (about 11 degrees either side) as it carries
        away from the hull, whitest at the tunnel mouth and thinning to lace */
     S.tpT=(S.tpT||0)-dt;
     while(S.tpT<=0){S.tpT+=rnd(.08,.16)/(.4+a);
       const sp0=(1.8+4.5*a)*rnd(.6,1.2),cone=(rnd(-1,1)+rnd(-1,1)+rnd(-1,1))/3,edge=Math.abs(cone),x0=20+rnd(-.5,.5),spin=(Math.random()<.5?-1:1)*rnd(.1,.3);
       for(let m=Math.round((4+7*a)*(1-.6*edge));m--;){const f=rnd(.7,1.2),c2=cone+rnd(-.03,.03);
-        const o=emit(1,x0+rnd(-.25,.25),d*(4.6+rnd(0,.3)),sp0*f*.85*c2,d*sp0*f,(rnd(.16,.3)+a*.1)*(1-.3*edge),rnd(1.6,4.5)*(1-.4*edge),.2+.25*a);if(o){o.sw=spin;o.jet=1;}}}
-    for(let j=cnt(a*14*dt);j--;){const v1=rnd(2.5,5.5),o=emit(0,20,d*4.6,v1*rnd(-.2,.2),d*v1,1.2,rnd(6,10),.8);if(o)o.jet=1;}
-    if(Math.random()<a*9*dt)emit(4,20,d*5,rnd(-.4,.4),d*rnd(2,4),1.2,rnd(3,6),.5,(Math.random()<.5?-1:1)*rnd(.8,1.7));
-    for(let j=cnt(a*14*dt);j--;){const v1=rnd(.8,4);emit(5,20+rnd(-.5,.5),d*rnd(4.8,5.6),v1*rnd(-.2,.2),d*v1,rnd(1.1,1.8),rnd(3,6),.6);} /* the jet surfaces a few metres out as churned water */
+        const o=emit(1,x0+rnd(-.25,.25),d*(lip+rnd(.35,.7)),sp0*f*.85*c2,d*sp0*f,(rnd(.16,.3)+a*.1)*(1-.3*edge),rnd(1.6,4.5)*(1-.4*edge),.2+.25*a);if(o){o.sw=spin;o.jet=1;}}}
+    for(let j=cnt(a*14*dt);j--;){const v1=rnd(2.5,5.5),o=emit(0,20,d*(lip+.8),v1*rnd(-.2,.2),d*v1,1.2,rnd(6,10),.8);if(o)o.jet=1;}
+    if(Math.random()<a*9*dt)emit(4,20,d*(lip+1.6),rnd(-.4,.4),d*rnd(2,4),1.2,rnd(3,6),.5,(Math.random()<.5?-1:1)*rnd(.8,1.7));
+    for(let j=cnt(a*14*dt);j--;){const v1=rnd(.8,4);emit(5,20+rnd(-.5,.5),d*(lip+rnd(1.4,2.5)),v1*rnd(-.2,.2),d*v1,rnd(1.1,1.8),rnd(3,6),.6);} /* the jet surfaces a few metres out as churned water */
   }
   const sp=Math.hypot(u,v);
   if(sp>.3){
@@ -858,7 +882,7 @@ function waveSampleAt(x,z){
   return sampleWater(WV,waterSettings,x,z,T,waterProbe,1e-3); /* a millimetre is far finer than anything on screen, and saves an iteration or two on every sample */
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uPropJet:{value:new T3.Vector2()},uPropBurst:{value:new T3.Vector4(0,0,0,0)},uPropBurstAge:{value:new T3.Vector4(9,9,9,9)},uThruster:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uPropJet:{value:new T3.Vector2()},uPlumePose:{value:PLUME_OUTLETS.map(()=>new T3.Vector4())},uPlumeForm:{value:PLUME_OUTLETS.map(()=>new T3.Vector4())},uThruster:{value:0},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
 const shelter=(x,z)=>{const t=clamp((Math.hypot(x-shC.x,z-shC.y)-45*GEO)/(165*GEO),0,1);return .22+.78*t*t*(3-2*t);};
@@ -1207,6 +1231,12 @@ const BOW_WASH=1.8; /* strength of the white water climbing the bow: height, rea
 const bwX=new Float64Array(BW_R),bwZ=new Float64Array(BW_R),bwAcross=new Float64Array(BW_R);
 const flowGauss=(x,z)=>Math.exp(-x*x-z*z);
 const sternWidth=(x,L,B)=>B*(.93+.07*clamp(x/L+.9,0,1));
+/* Matches sternCrestDrop in the sea shader. Keep a smooth limit for extreme spray. */
+function sternCrestDrop(excess,scale){
+  const crest=Math.max(0,excess-.065*scale),limit=1.55*scale,knee=.30*scale;
+  const blend=Math.max(0,1-Math.abs(crest-limit)/knee);
+  return (Math.min(crest,limit)-.25*knee*blend*blend)*ssm(0,.16*scale,crest);
+}
 /* Same hull displacement as the sea shader, for sheets, spray and the outlets at the waterline. */
 function sternSea(x,z){
   let y=waveH(x,z);
@@ -1223,7 +1253,7 @@ function sternSea(x,z){
     y-=run*Math.min(.085,.005*speed*speed)*sc*ssm(0,1.7*sc,aft)*flowGauss((aft-2.8*sc)/(3.8*sc),span/(B*.65));
     y+=run*Math.min(.19,.006*speed*speed)*sc*flowGauss((aft-meet)/(3.6*sc+.22*meet),span/(B*.6));
     y+=U.uQuarter.value*run*Math.min(.2,.009*speed*speed)*sc*flowGauss((lx+L*.83)/(4.6*sc),(span-width-.48*sc)/(1.25*sc));
-    y+=U.uStern.value.y*ssm(0,2.5*sc,aft)*flowGauss((aft-(5+.35*speed)*sc)/(5.5*sc),span/(B*.88));
+    y+=U.uStern.value.y*ssm(0,2.8*sc,aft)*flowGauss((aft-(3.8+.18*speed)*sc)/(3.25*sc),span/(B*.74));
   }
   if(u<0)y-=Math.min(.22,.012*u*u)*sc*flowGauss((lx-L-3*sc)/(6.5*sc),ly/(B*.95));
   if(Math.abs(lx+L)<=25*sc&&span<=B*2.5){
@@ -1236,24 +1266,16 @@ function sternSea(x,z){
     }
     y+=.29*boil*sc*(1-.8*ssm(.5,3,Math.abs(u)))*(1+.12*Math.sin(T*3.1+lx*1.3)*Math.cos(T*2.3+ly*1.7));
   }
-  for(let i=0;i<4;i++){
-    const strength=U.uPropBurst.value.getComponent(i);
-    if(strength<.002)continue;
-    const dir=i===0||i===2?1:-1,age=Math.min(U.uPropBurstAge.value.getComponent(i),3.5);
-    const qx=lx+L-(dir>0?-.5:4)*sc+dir*age*.6*sc,qz=ly-(i<2?-1:1)*.681*B;
-    y+=.05*strength*sc*flowGauss(qx/(1.5*sc),qz/(1.2*sc));
-  }
-  const thr=U.uThruster.value,ts=thr.x<0?-1:1;
-  y+=.07*Math.abs(thr.x)*sc*flowGauss((lx-L*.8)/(3*sc),(ly+ts*(B+5*sc))/(4*sc));
-  y+=.03*thr.y*sc*flowGauss((lx-L*.8)/(1.2*sc),(ly+ts*(B+1.2*sc))/(1.2*sc));
+  const thruster=U.uThruster.value,ts=thruster<0?-1:1;
+  y+=.07*Math.abs(thruster)*sc*flowGauss((lx-L*.8)/(3*sc),(ly+ts*(B+5*sc))/(4*sc));
 
-  const excess=y-(P.x+P.y*lx+P.z*ly);
-  if(excess<=.06*sc||lx>-.14*L||lx<-L-1.8*sc||span>B+1.8*sc)return y;
+  const way=U.uStern.value.x,excess=y-(P.x+P.y*lx+P.z*ly);
+  if(way<=0||excess<=.065*sc||lx>-.34*L||lx<-L-2.65*sc||span>B+2.65*sc)return y;
   const rb=.23*B,rl=.10*L,sb=1+(span-sternWidth(lx,L,B))/rb,sl=1+aft/rl;
   const nb=Math.max(sb,0),nl=Math.max(sl,0),normal=Math.hypot(nb,nl);
   const rim=normal>1e-4?(normal-1)*normal/Math.hypot(nb/rb,nl/rl):Math.max((sb-1)*rb,(sl-1)*rl);
-  const contact=(1-ssm(-.52*L,-.14*L,lx))*(1-ssm(0,1.75*sc,rim));
-  return y-.32*sc*ssm(.06*sc,1.15*sc,excess)*contact;
+  const contact=(1-ssm(-.68*L,-.34*L,lx))*(1-ssm(0,2.65*sc,rim));
+  return y-way*sternCrestDrop(excess,sc)*contact;
 }
 function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa,bowPose=null){
   const rootX=ox+x*c-zb*sn,rootZ=oz+x*sn+zb*c;
@@ -1515,16 +1537,17 @@ function updateSmoke(dt){
   if(state==='play'&&!hold&&Math.random()<dt*.6){v3a.set(-.95*SL,12.75*SL,0).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);
     if(q){q.x=v3a.x;q.z=v3a.z;q.ex=true;q.exh=true;q.faint=true;q.vx=0;q.vz=0;q.vy=rnd(.6,1);q.s=rnd(.4,.6);q.life=q.max=rnd(2,3);q.sp.material.color.setHex(0xa9b1b6);}}
   /* spray from the stern and from thrust (drawn only: the bursts themselves are timed in the simulation step) */
-  if(state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),tk=Math.min(1,S.tBurst||0),q=Math.sqrt(SL);
-    /* a kick of the engines throws fine droplets up off the boil over each screw */
-    for(const burst of S.propBursts??[]){
-      const k=Math.min(1,burst.strength);if(k<=.05)continue;
-      v3a.set(burst.x*SL,0,burst.y*SB).applyMatrix4(own.matrixWorld);
-      for(let j=cnt2(k*12*dt);j--;){const along=burst.direction*rnd(.15,.6)+S.u*.5,across=rnd(-.35,.35);
-        drops(v3a.x,.15,v3a.z,c0*along-s0*across,rnd(.4,1.1)*k,s0*along+c0*across,6,.3,.016*q,rnd(.35,.6),-.8);}}
-    /* the bow thruster's jet throws fine spray out of the tunnel */
-    if(tk>.05){const d=-sgn(S.thrAct||1);v3a.set(20*SL,.1,d*(HULL_WL(20)*SB+.2)).applyMatrix4(own.matrixWorld);
-      for(let j=cnt2(tk*12*dt);j--;)drops(v3a.x,.12,v3a.z,-s0*d*rnd(.6,1.6),rnd(.3,.9),c0*d*rnd(.6,1.6),6,.3,.016*q,rnd(.3,.55),-.8);} /* a tiny puff right at the tunnel mouth */
+  if(state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),q=Math.sqrt(SL);
+    for(const plume of S.thrustPlumes??[]){
+      if(plume.alpha<=.05||plume.age>.78)continue;
+      const surface=sternSea(plume.x,plume.y);
+      for(let j=cnt2(plume.alpha*27*dt);j--;){
+        const along=rnd(.35,1.2),across=rnd(-.7,.7),offset=across*plume.width*.55;
+        const x=plume.x-plume.ay*offset,y=plume.y+plume.ax*offset;
+        drops(x,surface+.035,y,plume.ax*along-plume.ay*across+plume.vx,
+          rnd(.33,.94),plume.ay*along+plume.ax*across+plume.vy,6,.3,.014*q,rnd(.28,.58),surface-.5);
+      }
+    }
     /* tiny splashes right at the waterline, wrapping round the bow and the stern corners: the sea working against the
        plating, a few at idle, more with way on or a sea running */
     {const sp2=Math.hypot(S.u,S.v),rate=(4+10*Math.min(1,sp2/5)+14*Math.min(1,env.sh))*(.5+.5*q);
@@ -2350,22 +2373,31 @@ function sync3D(dt){
   U.uSlop.value=Math.min(.22,Math.abs(ownDyn.vy)*.45+Math.abs(ownDyn.vrx)*1.4);
   U.uHull.value.set(LEN/2,BEAM/2,S.u,S.v);
   U.uPropJet.value.set(propellerJet(0),propellerJet(1));
-  U.uThruster.value.set(S.thrAct,S.tBurst||0);
-  for(let i=0;i<4;i++){
-    const burst=S.propBursts?.[i];
-    U.uPropBurst.value.setComponent(i,burst?.strength??0);
-    U.uPropBurstAge.value.setComponent(i,burst?.age??9);
+  U.uThruster.value=S.thrAct;
+  for(let i=0;i<PLUME_OUTLETS.length;i++){
+    const plume=S.thrustPlumes?.[i],form=U.uPlumeForm.value[i];
+    if(plume?.alpha>0){
+      U.uPlumePose.value[i].set(plume.x,plume.y,plume.ax,plume.ay);
+      form.set(plume.length,plume.width,plume.alpha,plume.age);
+    }else form.z=0;
   }
-  /* Sample the real boot-stripe plane and pass a small, delayed lift downstream after a crest. */
+  /* Use the boot-stripe plane as the contact height. Underway, feed the crest
+     pushed under the transom into a delayed, spreading mound just astern. */
   {own.updateMatrixWorld();v3a.set(0,1,0).applyQuaternion(own.quaternion);
     U.uHullPl.value.set(own.position.y,-(v3a.x*c0+v3a.z*s0)/v3a.y,(v3a.x*s0-v3a.z*c0)/v3a.y,1);
-    v3a.set(-.47*LEN,0,0).applyMatrix4(own.matrixWorld);
-    const sc=clamp(SL,.35,1.6),imm=clamp(waveH(v3a.x,v3a.z)-v3a.y-.12*sc,0,.62*sc);
-    S.stDn=(S.stDn||0)+(imm-(S.stDn||0))*(1-Math.exp(-dt*8));
-    S.stLump=(S.stLump||0)+(S.stDn*.48-(S.stLump||0))*(1-Math.exp(-dt/.7));
-    U.uStern.value.set(S.stDn,S.stLump);
-    if(state==='play'&&!hold&&S.stLump>.11*sc&&Math.random()<dt*S.stLump*15){
-      const bx=-LEN/2-rnd(3,8)*sc,by=rnd(-1,1)*BEAM*.38;
+    const sc=clamp(SL,.35,1.6),way=ssm(.6,3.4,S.u);
+    let pressed=0;
+    if(way>0)for(let side=-1;side<=1;side++){
+      v3a.set(-LEN/2+.24*sc,0,side*BEAM*.26).applyMatrix4(own.matrixWorld);
+      pressed+=way*sternCrestDrop(waveH(v3a.x,v3a.z)-v3a.y,sc)*(side===0?.5:.25);
+    }
+    S.stDn=(S.stDn||0)+(pressed-(S.stDn||0))*(1-Math.exp(-dt*8));
+    const lift=Math.min(S.stDn*.62,.56*sc);
+    S.stLump=(S.stLump||0)+(lift-(S.stLump||0))*(1-Math.exp(-dt/.58));
+    const mound=Math.min(S.stLump,.56*sc*way);
+    U.uStern.value.set(way,mound);
+    if(state==='play'&&!hold&&mound>.11*sc&&Math.random()<dt*mound*15){
+      const bx=-LEN/2-rnd(2.8,6.5)*sc,by=rnd(-1,1)*BEAM*.34;
       spawn(1,RX+bx*c0-by*s0,RY+bx*s0+by*c0,S.u*c0*.4+rnd(-.4,.4),S.u*s0*.4+rnd(-.4,.4),rnd(.4,.8)*Math.sqrt(SL),rnd(1.7,3),.24);
     }}
   updateHullImpacts(dt);updateBowWave(dt);updateTrail(dt);
@@ -2682,12 +2714,11 @@ function drawFrame(now){
     p.x+=p.vx*dt;p.y+=p.vy*dt;const d=Math.exp(-(p.jet?.25+.45*Math.min(1,age/4):.35+1.1*Math.min(1,age/3.5))*dt); /* a prop jet keeps its momentum longer, so it carries out into a plume */ /* a jet carries its water for a few seconds, then settles */p.vx*=d;p.vy*=d;p.size+=p.g*dt;}
   const VW=AW;
   // leave ripples where the hull has been
-  if(active&&dt>0){const sp=Math.hypot(S.u,S.v),c0=Math.cos(S.psi),s0=Math.sin(S.psi),act=Math.max(Math.abs(S.rpm[0]),Math.abs(S.rpm[1]));
-    if(Math.hypot(S.x-wkX,S.y-wkY)>2.2||(T-wkT>.9&&(sp>.1||act>.05||Math.abs(S.thrAct)>.2))){
-      wkX=S.x;wkY=S.y;wkT=T;const a=Math.min(1.4,.25+sp*.4)*Math.max(.5,Math.sqrt(SL));
+  if(active&&dt>0){const sp=Math.hypot(S.u,S.v),c0=Math.cos(S.psi),s0=Math.sin(S.psi);
+    if(sp>.13&&(Math.hypot(S.x-wkX,S.y-wkY)>2.2||T-wkT>.9)){
+      wkX=S.x;wkY=S.y;wkT=T;const a=Math.min(1.4,sp*.52)*Math.max(.5,Math.sqrt(SL));
       wakeDrop(S.x+c0*LEN*.44,S.y+s0*LEN*.44,a);
-      if(wkI%2)wakeDrop(S.x-c0*LEN*.5,S.y-s0*LEN*.5,Math.min(1.4,a*.6+act*.9));
-      if(Math.abs(S.thrAct)>.2)wakeDrop(S.x+c0*THR_X+s0*sgn(S.thrAct)*BEAM*.6,S.y+s0*THR_X-c0*sgn(S.thrAct)*BEAM*.6,.7);
+      if(wkI%2)wakeDrop(S.x-c0*LEN*.5,S.y-s0*LEN*.5,a*.8);
     }}
   // orbit camera around the yacht
   if(S.cineT!=null&&S.cineView&&!S.cineView.endFramed&&!reduceMotion){

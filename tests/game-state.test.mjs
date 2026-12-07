@@ -49,11 +49,12 @@ function game() {
     build3D() {}, buildSlipMarker() {}, resetVisuals() {}, resetTrail() {},
     releaseControls() {}, releaseMooringInputs() {}, setMooringSection() {}, updateMooringUI() {}, resetFrameClock() {}, condLabels() {},
     advanceMissionEnvironment() {}, advanceDeckWork() {}, setWaves() {}, updateNavigation() {},
-    finish() {}, startNight() {}, shelter: () => 1
+    finish() {}, startNight() {}, shelter: () => 1, HULL_WL: () => 3
   });
   vm.runInContext(`
     const KN=1.94384,D2R=Math.PI/180,TAU=Math.PI*2;
     const sgn=Math.sign,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>(a+b)/2;
+    ${between('const ssm=', 'const formPoint')}
     ${between('/* ---------- ship ---------- */', '/* ---------- state ---------- */')}
     const WV=buildWaves(env),waterSettings={ocean:null};
     function setWaves(){buildWaves(env,WV);}

@@ -159,26 +159,56 @@ test('both sea shaders share the tested analytic model and uniform wave paramete
   assert.deepEqual(h.errors.map(String), []);
 });
 
-test('stern water stays at the calm waterline and releases a crest around the rounded transom', t => {
+test('forward way presses a crest under the rounded transom and a stopped stern can overtop', t => {
   const h = createGameHarness(); t.after(() => h.close());
   for (const ship of ['super', 'ls']) {
     h.run(`setShip('${ship}');start();hold=true;env.wk=env.sh=0;KW.on=false;
       RX=S.x;RY=S.y;RP=S.psi;setWaves();sync3D(0);`);
     const heights = h.read(`(() => {
-      const {x,z,w,y}=U.uShip.value,L=LEN/2,B=BEAM/2,sc=clamp(SL,.35,1.6);
-      const sample=(along,across)=>sternSea(x+z*along-w*across,y+w*along+z*across);
-      const atRest=[sample(-L,0),sample(-L,.76*B),sample(-L-sc,0)];
-      U.uHullPl.value.x=-sc;
-      return {sc,atRest,face:sample(-L,0),port:sample(-L,-.76*B),starboard:sample(-L,.76*B),
-        recovery:sample(-L-2*sc,0),clear:sample(-L,1.4*B)};
+      const {x,y,z,w}=U.uShip.value,L=LEN/2,B=BEAM/2,sc=clamp(SL,.35,1.6);
+      const sample=(along,across,height=sternSea)=>height(x+z*along-w*across,y+w*along+z*across);
+      const calm=[sample(-L,0),sample(-L,.76*B),sample(-L-sc,0)];
+      Object.assign(KW,{on:true,d:[z,w],pos:x*z+y*w-L,A:3.6*sc});
+      const stopped=sample(-L,0),largeCrest=sample(-L,0,waveH);
+      KW.A=1.2*sc;
+      const crest=sample(-L,0,waveH);
+      S.u=1.75;sync3D(0);
+      const slow=sample(-L,0);
+      S.u=6;sync3D(0);
+      const face=sample(-L,0),port=sample(-L,-.84*B),starboard=sample(-L,.84*B);
+      const clear=sample(-L,B+3*sc),clearCrest=sample(-L,B+3*sc,waveH);
+      return {sc,calm,stopped,largeCrest,crest,slow,face,port,starboard,clear,clearCrest};
     })()`);
-    heights.atRest.forEach(height => close(height, 0));
-    assert.ok(heights.face < -.15 * heights.sc && heights.face > -.33 * heights.sc);
+    heights.calm.forEach(height => close(height, 0));
+    assert.ok(heights.stopped > 3.4 * heights.sc);
+    close(heights.stopped, heights.largeCrest);
+    assert.ok(heights.slow < heights.crest && heights.slow > heights.face);
+    assert.ok(heights.face >= 0 && heights.face < .13 * heights.sc);
     assert.ok(heights.port > heights.face);
     close(heights.port, heights.starboard);
-    close(heights.recovery, 0);
-    close(heights.clear, 0);
+    close(heights.clear, heights.clearCrest, .002);
   }
+});
+
+test('a crest diverted at speed feeds a small mound close behind the stern', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.run(`setShip('super');start();hold=true;env.wk=env.sh=0;
+    S.u=6;RX=S.x;RY=S.y;RP=S.psi;setWaves();sync3D(0);`);
+  const lift = h.read(`(() => {
+    const {x,y,z,w}=U.uShip.value,L=LEN/2;
+    Object.assign(KW,{on:true,d:[z,w],pos:x*z+y*w-L,A:1.25});
+    for(let i=0;i<60;i++)sync3D(1/60);
+    const take=(distance)=>sternSea(x-z*(L+distance),y-w*(L+distance));
+    const strength=U.uStern.value.y,near=take(4.88),far=take(23);
+    U.uStern.value.y=0;
+    const local=near-take(4.88),distant=far-take(23);
+    S.u=0;sync3D(0);
+    return {strength,local,distant,stopped:U.uStern.value.toArray()};
+  })()`);
+  assert.ok(lift.strength > .12 && lift.strength <= .56);
+  close(lift.local, lift.strength);
+  close(lift.distant, 0, 1e-6);
+  assert.deepEqual(lift.stopped, [0, 0]);
 });
 
 test('both quarter sheets sit on the moving sea and fade before they extend behind the transom', t => {

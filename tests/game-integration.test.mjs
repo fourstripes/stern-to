@@ -84,11 +84,12 @@ test('rebuilding vessels and harbours disposes owned resources and keeps shared 
 
 test('restart clears transient wake, foam, smoke, ropes and vessel motion', t => {
   const h = game(t);
+  h.run('pick(3,true);');
   h.click('go');
-  h.run('S.lever[0]=S.lever[1]=1;');
+  h.run('S.u=.65;S.lever[0]=S.lever[1]=1;');
   h.advance(1500);
   assert.ok(h.run('puffs.length') > 0, 'power produces pooled exhaust or spray');
-  assert.ok(h.run('U.uWake.value.some(wake=>wake.w>0)'), 'power produces a wake');
+  assert.ok(h.run('U.uWake.value.some(wake=>wake.w>0)'), 'forward movement leaves surface ripples');
   h.run('chainLinks.count=5;ropes[0].visible=true;ownDyn.vy=4;');
   const clearCalls = h.renderer.clearCalls;
   h.run('reset();');
