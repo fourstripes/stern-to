@@ -107,39 +107,73 @@ function lineClick(i){
   releaseMooringInputs('haul');
   if(ln.state!=='stowed'){sel=sel===i?-1:i;updateMooringUI();return;} /* tap a working line to single it out, tap again for all */
   const [best,bd,near]=pickBol(ln);
-  if(!best){toast(near<60?'Too far to throw · '+Math.round(near)+' m to a bollard':'No bollard in reach',1500);return;}
-  ln.bol=best;ln.dist=bd;ln.reach=bd;ln.good=true;ln.state='throw';ln.t=0;ln.ten=ln.tl=ln.strain=0;lineSide(ln);sendHand(best);toast(ln.name+' line away',1100);
+  if(!best){toast(near<60?'Too far to throw · '+Math.round(near)+' m to a bollard':'No clear bollard in reach',1500);return;}
+  ln.bol=best;ln.dist=bd;ln.reach=bd;ln.good=true;ln.state='throw';ln.t=0;ln.ten=ln.tl=ln.strain=0;sendHand(best);toast(ln.name+' line away',1100);
+}
+function bollardSide(q,cs,sn,fallback){
+  const lat=-(q.x-S.x)*sn+(q.y-S.y)*cs;
+  return Math.abs(lat)<BEAM*.25?fallback:Math.sign(lat);
 }
 /* which side of the hull a line leaves from is fixed when it is thrown, so it never jumps across the transom */
-function lineSide(ln){const lat=-(ln.bol.x-S.x)*Math.sin(S.psi)+(ln.bol.y-S.y)*Math.cos(S.psi);ln.side=ln.cross?Math.sign(ln.b)||1:Math.abs(lat)<BEAM*.25?Math.sign(ln.b)||1:Math.sign(lat);}
+function lineSide(ln){
+  const side=Math.sign(ln.b)||1;
+  ln.side=ln.cross?side:bollardSide(ln.bol,Math.cos(S.psi),Math.sin(S.psi),side);
+}
+function berthFingers(cs,sn){
+  const amidships=[S.x,S.y],reach=BEAM/2+8*GEO;
+  const docks={};
+  for(const side of [-1,1]){
+    const end=[S.x-sn*side*reach,S.y+cs*side*reach];
+    let nearest=Infinity;
+    for(const o of obstacles){
+      if(o.kind!=='pier')continue;
+      const across=(-(o.cx-S.x)*sn+(o.cy-S.y)*cs)*side;
+      if(across<=0||across>=nearest||segmentClear(amidships,end,[o.p]))continue;
+      docks[side]=o;
+      nearest=across;
+    }
+  }
+  return docks[-1]&&docks[1]?docks:null;
+}
 function pickBol(ln){
   const cs=Math.cos(S.psi),sn=Math.sin(S.psi),spring=Math.abs(ln.kind)===2;
-  if(spring){ // springs go out on whichever side the dock is
-    let nb=null,nd=1e9;for(const q of bollards){const d=Math.hypot(q.x-(S.x+ln.a*cs),q.y-(S.y+ln.a*sn));if(d<nd){nd=d;nb=q;}}
-    if(nb){ln.b=((-(nb.x-S.x)*sn+(nb.y-S.y)*cs)>0?1:-1)*4.5*SB;ln.fx=S.x+ln.a*cs-ln.b*sn;ln.fy=S.y+ln.a*sn+ln.b*cs;}
-  }
-  // every line takes its own bollard, and leads the right way: bow lines ahead, stern lines astern, springs along the hull
+  const preferred=Math.sign(LINE_DEF[ln.i][2])||1,beamOffset=spring?4.5*SB:Math.abs(ln.b),fingers=berthFingers(cs,sn);
+  const lead=side=>[S.x+ln.a*cs-beamOffset*side*sn,S.y+ln.a*sn+beamOffset*side*cs];
+  const setLead=side=>{ln.side=side;ln.b=beamOffset*side;[ln.fx,ln.fy]=lead(side);};
+  // The bollard sits on its own dock, which may be a post shared by both faces of a finger.
+  const clear=(from,q)=>segmentClear(from,[q.x,q.y],obstacles.filter(o=>o!==q.dock).map(o=>o.p));
   const used=new Set(lines.filter(l=>l!==ln&&l.state!=='stowed'&&l.bol).map(l=>l.bol));
   ln.cross=false;
   if(ln.kind===-1){ /* stern-to (the nearest bollard is astern of the transom): the quarter lines cross, each to a bollard just
                        outboard of the opposite quarter, so they hold her square; failing that, one goes straight back */
     const tx=S.x-cs*LEN/2,ty=S.y-sn*LEN/2;let nq=null,nd=1e9;for(const q of bollards){const d=Math.hypot(q.x-tx,q.y-ty);if(d<nd){nd=d;nq=q;}}
     const abeam=bollards.some(q=>Math.hypot(q.x-S.x,q.y-S.y)<LEN*.4); /* alongside a quay, not stern-to */
-    if(!abeam&&nq&&nd<26&&(nq.x-tx)*cs+(nq.y-ty)*sn<1&&Math.abs(-(nq.x-tx)*sn+(nq.y-ty)*cs)<BEAM*1.2){
-      const want=-Math.sign(ln.b)*BEAM*.55;let cb=null,cs2=1e9,near0=1e9;
-      for(const q of bollards){const d=Math.hypot(q.x-ln.fx,q.y-ln.fy);if(d<near0)near0=d;if(used.has(q)||d>24)continue;
+    if(!fingers&&!abeam&&nq&&nd<26&&(nq.x-tx)*cs+(nq.y-ty)*sn<1&&Math.abs(-(nq.x-tx)*sn+(nq.y-ty)*cs)<BEAM*1.2){
+      const from=lead(preferred),want=-preferred*BEAM*.55;let cb=null,cs2=1e9,cd=1e9;
+      for(const q of bollards){const d=Math.hypot(q.x-from[0],q.y-from[1]);if(q.dock!==nq.dock||used.has(q)||d>24)continue;
         const al=(q.x-tx)*cs+(q.y-ty)*sn,la=-(q.x-tx)*sn+(q.y-ty)*cs;if(al>1||al<-14)continue;
-        const sc=Math.abs(la-want)+Math.abs(al)*.3;if(sc<cs2){cs2=sc;cb=q;}}
-      if(cb){const la=-(cb.x-tx)*sn+(cb.y-ty)*cs;ln.cross=Math.sign(la)===-Math.sign(ln.b);return [cb,Math.hypot(cb.x-ln.fx,cb.y-ln.fy),near0];}}
+        const sc=Math.abs(la-want)+Math.abs(al)*.3;if(sc<cs2&&clear(from,q)){cs2=sc;cb=q;cd=d;}}
+      if(cb){const la=-(cb.x-tx)*sn+(cb.y-ty)*cs;ln.cross=Math.sign(la)===-preferred;setLead(preferred);return [cb,cd,cd];}}
   }
-  let best=null,bs=1e9,bd=1e9,near=1e9;
+  let best=null,bs=1e9,bd=1e9,near=Infinity,bestSide=preferred;
   for(const q of bollards){
-    const d=Math.hypot(q.x-ln.fx,q.y-ln.fy);if(d<near)near=d;if(used.has(q)||d>(spring?30:24))continue;
-    const al=(q.x-ln.fx)*cs+(q.y-ln.fy)*sn;let sc=d;
+    if(used.has(q))continue;
+    let side=bollardSide(q,cs,sn,preferred);
+    if(fingers&&q.dock?.kind==='pier'){
+      // In a pen, keep bow and stern lines on their side and allow springs to use either adjoining finger.
+      if(q.dock===fingers[-1])side=-1;else if(q.dock===fingers[1])side=1;else continue;
+      if(!spring&&side!==preferred)continue;
+    }
+    const from=lead(side),dx=q.x-from[0],dy=q.y-from[1],d=Math.hypot(dx,dy);
+    if(d>=60||!clear(from,q))continue;
+    near=Math.min(near,d);
+    if(d>(spring?30:24))continue;
+    const al=dx*cs+dy*sn;let sc=d;
     if(ln.kind===1&&al<-2)sc+=(-2-al)*1.5;else if(ln.kind===-1&&al>2)sc+=(al-2)*1.5;
     else if(ln.kind===2)sc+=al>-7?(al+7)*3:0;else if(ln.kind===-2)sc+=al<7?(7-al)*3:0;
-    if(sc<bs){bs=sc;bd=d;best=q;}
+    if(sc<bs){bs=sc;bd=d;best=q;bestSide=side;}
   }
+  if(best)setLead(bestSide);
   return [best,bd,near];
 }
 /* mission skip: she starts still moored at the stop before, fenders out on the quay side and every line that reaches made fast */
@@ -148,7 +182,7 @@ function mooredStart(){
   for(const q of bollards){const al=(q.x-S.x)*cs+(q.y-S.y)*sn,la=-(q.x-S.x)*sn+(q.y-S.y)*cs;if(Math.abs(al)<LEN*.55&&Math.abs(la)<BEAM*.5+8)hit[la<0?0:1]++;}
   S.fend=(hit[0]?1:0)|(hit[1]?2:0);S.fendN[0]=hit[0]?4:0;S.fendN[1]=hit[1]?4:0; /* a pen gets fenders both sides */
   for(const ln of lines){ln.fx=S.x+ln.a*cs-ln.b*sn;ln.fy=S.y+ln.a*sn+ln.b*cs;const [best,bd]=pickBol(ln);
-    if(best){ln.bol=best;ln.dist=ln.reach=bd;ln.good=true;ln.state='fast';ln.prog=1;lineSide(ln);
+    if(best){ln.bol=best;ln.dist=ln.reach=bd;ln.good=true;ln.state='fast';ln.prog=1;
       const fx=S.x+ln.a*cs-ln.b*sn,fy=S.y+ln.a*sn+ln.b*cs;ln.L0=Math.hypot(best.x-fx,best.y-fy)+.4;}}
 }
 // Every anchor command uses the selected sides; accepted crew work keeps its own side snapshot.
@@ -227,7 +261,7 @@ function buildLevel(i){
       for(let d=sp/2;d<L;d+=sp){
         const x=a[0]+ex/L*d+nx*ins,y=a[1]+ey/L*d+ny*ins;
         const ox=x-nx*(ins+1.5),oy=y-ny*(ins+1.5); // no bollards on an edge that backs onto more land
-        if(allSlips.some(q=>Math.hypot(x-q.x,y-q.y)<230)&&!obstacles.some(o2=>o2!==o&&o2.kind!=='boat'&&inside([ox,oy],o2.p))&&!bollards.some(q=>Math.hypot(q.x-x,q.y-y)<.6))bollards.push({x,y,h:o.kind==='pier'?.4:.55});
+        if(allSlips.some(q=>Math.hypot(x-q.x,y-q.y)<230)&&!obstacles.some(o2=>o2!==o&&o2.kind!=='boat'&&inside([ox,oy],o2.p))&&!bollards.some(q=>Math.hypot(q.x-x,q.y-y)<.6))bollards.push({x,y,h:o.kind==='pier'?.4:.55,dock:o});
       }
     }
   }
