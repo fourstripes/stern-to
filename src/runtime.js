@@ -11,7 +11,7 @@ export function planSimulationSteps(accumulator, elapsed) {
   return { count, remainder: Math.max(0, total - count * FIXED_STEP) };
 }
 
-export function renderPixelRatio(width, height, deviceRatio = 1, quality = 1, maxPixels = 4_200_000) {
+export function renderPixelRatio(width, height, deviceRatio = 1, quality = 1, maxPixels = 3_200_000) { // about a Retina laptop window at 1.5x: sharp, and well inside a laptop GPU's budget for the sea shader
   const area = Math.max(1, width) * Math.max(1, height);
   const ratio = Number.isFinite(deviceRatio) && deviceRatio > 0 ? deviceRatio : 1;
   return Math.min(Math.min(ratio, 2) * quality, Math.sqrt(maxPixels / area));
@@ -35,7 +35,7 @@ export class AdaptiveQuality {
   sample(elapsed) {
     if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed > 0.25) return false;
     this.average += (elapsed - this.average) * (1 - Math.exp(-elapsed / 0.75));
-    this.slowTime = this.average > 1 / 43 ? this.slowTime + elapsed : 0;
+    this.slowTime = this.average > 1 / 48 ? this.slowTime + elapsed : 0;
     this.fastTime = this.average < 1 / 56 ? this.fastTime + elapsed : 0;
     if (this.slowTime >= 1.5) {
       this.slowTime = 0;

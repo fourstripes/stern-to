@@ -131,12 +131,13 @@ export function evaluateWater(waves, settings, x, z, time, out = {}) {
 
 // A Gerstner surface moves horizontally: sampling its height at world X/Z
 // therefore requires inversion, not just evaluating sine waves at that point.
-export function sampleWater(waves, settings, x, z, time, out = {}) {
+// `tolerance` is how closely (metres) the moved surface point must land on x/z; looks need far less than the tests do.
+export function sampleWater(waves, settings, x, z, time, out = {}, tolerance = 1e-7) {
   let qx = x, qz = z;
   for (let i = 0; i < 5; i++) {
     evaluateWater(waves, settings, qx, qz, time, out);
     const ex = out.x - x, ez = out.z - z;
-    if (Math.abs(ex) + Math.abs(ez) < 1e-7) return out;
+    if (Math.abs(ex) + Math.abs(ez) < tolerance) return out;
     qx -= (out.jzz * ex - out.jxz * ez) / out.determinant;
     qz -= (out.jxx * ez - out.jzx * ex) / out.determinant;
   }
