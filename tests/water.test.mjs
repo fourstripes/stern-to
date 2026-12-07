@@ -59,6 +59,44 @@ test('world-space slopes and vertical velocity match independent height differen
   }
 });
 
+test('refracted ocean displacement, normal and velocity agree with independent differences', () => {
+  const waves = buildWaves(environment), time = 7.3, e = 1e-3;
+  const ocean = { x: 90, z: -70, r0: 1180, r1: 1480 };
+  const sea = { ...settings, ocean };
+  for (const [radius, angle] of [[1260, .4], [1350, 1.8], [1570, .9], [1611, -1.58], [1780, -2.3], [1900, 2.6], [2100, 1.1]]) {
+    const x = ocean.x + radius * Math.cos(angle), z = ocean.z + radius * Math.sin(angle);
+    const p = evaluateWater(waves, sea, x, z, time);
+    const xp = evaluateWater(waves, sea, x + e, z, time), xm = evaluateWater(waves, sea, x - e, z, time);
+    const zp = evaluateWater(waves, sea, x, z + e, time), zm = evaluateWater(waves, sea, x, z - e, time);
+    close((xp.x - xm.x) / (2 * e), p.jxx, 3e-7);
+    close((xp.z - xm.z) / (2 * e), p.jzx, 3e-7);
+    close((zp.x - zm.x) / (2 * e), p.jxz, 3e-7);
+    close((zp.z - zm.z) / (2 * e), p.jzz, 3e-7);
+    const worldX = p.x, worldZ = p.z;
+    const heightAt = (x, z, t) => sampleWater(waves, sea, x, z, t, {}, 1e-10).height;
+    close((heightAt(worldX + e, worldZ, time) - heightAt(worldX - e, worldZ, time)) / (2 * e), p.slopeX, 3e-7);
+    close((heightAt(worldX, worldZ + e, time) - heightAt(worldX, worldZ - e, time)) / (2 * e), p.slopeZ, 3e-7);
+    close((heightAt(worldX, worldZ, time + e) - heightAt(worldX, worldZ, time - e)) / (2 * e), p.velocityY, 1e-6);
+  }
+});
+
+test('the reef transition stays invertible around the whole ocean in normal and short storm seas', () => {
+  const sea = { ...settings, ocean: { x: 0, z: 0, r0: 1180, r1: 1480 } };
+  for (const waves of [buildWaves(environment), buildWaves({ ...environment, wk: 26, sh: 7, oAmp: 5, oLam: 110 })]) {
+    for (const t of [0, 2.4, 5, 8]) for (let a = -Math.PI; a < Math.PI; a += .12) {
+      for (let r = 1190; r < 1930; r += 20) {
+        const x = r * Math.cos(a), z = r * Math.sin(a);
+        const p = evaluateWater(waves, sea, x, z, t);
+        assert.ok(p.determinant > .2, `ocean surface folds near ${x}, ${z} at ${t}s`);
+        const sample = sampleWater(waves, sea, p.x, p.z, t);
+        close(sample.x, p.x, 1e-7);
+        close(sample.z, p.z, 1e-7);
+        close(sample.height, p.height, 2e-7);
+      }
+    }
+  }
+});
+
 test('the large set remains unsheltered consistently in CPU height and derivatives', () => {
   const waves = buildWaves({ ...environment, wk: 0, sh: 0 });
   const king = { on: true, d: [1, 0], pos: 0, A: 3.6, c: 11 };
@@ -115,6 +153,7 @@ test('both sea shaders share the tested analytic model and uniform wave paramete
   h.run('syncWavePhase();WV.forEach((w,i)=>{uPh[i]=w.ph;});');
   assert.deepEqual(h.read('U.uPh.value'), h.read('WV.map(w=>w.ph)'));
   close(h.run('U.uChop.value'), h.run('WV.chop'));
+  close(h.run('U.uOceanChop.value'), h.run('WV.oceanChop'));
   assert.equal(h.run('sea.geometry.attributes.normal'), undefined);
   assert.equal(h.run('sea.geometry.attributes.uv'), undefined);
   assert.deepEqual(h.errors.map(String), []);

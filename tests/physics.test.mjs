@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { SHIPS as ships } from '../src/levels.js';
 import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from '../src/physics.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
-// Read the actual ship configurations rather than maintaining test-only hulls.
-const catalogue = createGameHarness();
-const ships = catalogue.read('SHIPS');
-catalogue.close();
 const energy = (model, v) => .5 * (model.mx * v.u ** 2 + model.my * v.v ** 2 + model.iz * v.r ** 2);
 const neutral = { rpm: [0, 0], thrAct: 0, rud: 0 };
 
@@ -46,6 +43,20 @@ for (const [id, ship] of Object.entries(ships)) {
     assert.deepEqual(faded, noThruster);
   });
 
+  test(`${id}: each ahead propeller feeds its own rudder and astern walk follows gear`, () => {
+    const rest = { ...neutral, u: 0, v: 0, r: 0 };
+    const helmMoment = rpm => vesselForces(model, { ...rest, rpm, rud: 35 }).N
+      - vesselForces(model, { ...rest, rpm }).N;
+    assert.ok(helmMoment([0, 1]) > helmMoment([1, 0]), 'Rudder drag adds yaw on the starboard screw');
+    const sailing = { ...rest, u: 8 };
+    const coasting = vesselForces(model, sailing);
+    const windmilling = vesselForces(model, { ...sailing, rpm: [.15, 0] });
+    assert.ok(windmilling.X < coasting.X, 'Slow ahead propeller drags at cruising speed');
+    assert.equal(windmilling.Y, coasting.Y, 'Ahead gear cannot produce reverse prop walk');
+    assert.ok(vesselForces(model, { ...rest, rpm: [-1, 0] }).Y > 0);
+    assert.ok(vesselForces(model, { ...rest, rpm: [0, -1] }).Y < 0);
+  });
+
   test(`${id}: oblique fixed contacts dissipate energy with directional added mass`, () => {
     for (let i = 0; i < 40; i++) {
       const angle = i * 1.17, nx = Math.cos(angle), ny = Math.sin(angle);
@@ -61,6 +72,25 @@ for (const [id, ship] of Object.entries(ships)) {
     assert.ok(energy(model, fender) < energy(model, bare));
     const traffic = resolveContact(model, { u: 0, v: 0, r: 0 }, { ...central, otherV: 2 });
     assert.ok(traffic.impact === 2 && traffic.v > 0);
+  });
+
+  test(`${id}: friction preserves normal separation at an eccentric contact`, () => {
+    const nx = .96, ny = -.28, a = -ship.L / 2, b = -ship.B / 2;
+    const normalSpeed = ({ u, v, r }) => (u - r * b) * nx + (v + r * a) * ny;
+    const tangentSpeed = ({ u, v, r }) => -(u - r * b) * ny + (v + r * a) * nx;
+    const friction = .25;
+    const approaches = [{ across: .3, sticks: true }, { across: -2 }, { across: 2 }];
+    for (const restitution of [0, .05, .15]) for (const { across, sticks } of approaches) {
+      const incoming = { u: -nx - across * ny, v: -ny + across * nx, r: 0 };
+      const result = resolveContact(model, incoming, { a, b, nx, ny, restitution, friction });
+      assert.ok(Math.abs(normalSpeed(result) + restitution * normalSpeed(incoming)) < 1e-12);
+      assert.ok(energy(model, result) <= energy(model, incoming) + 1e-6);
+      if (sticks) assert.ok(Math.abs(tangentSpeed(result)) < 1e-12);
+      else {
+        assert.ok(Math.abs(Math.abs(result.tangentImpulse) - friction * result.normalImpulse) < 1e-8);
+        assert.ok(tangentSpeed(result) * result.tangentImpulse < 0);
+      }
+    }
   });
 }
 

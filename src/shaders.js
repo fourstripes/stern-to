@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261207-bowspray';
+import { WATER_GLSL } from './water.js?v=20261207-refinement';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -93,7 +93,7 @@ float landY(vec2 p){float r=length(p),a=atan(p.y,p.x);if(r<1100.||r>2700.)return
   float reefD(vec2 p){float r=length(p),a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265;
     float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),rin=uReefZ.y+40.*sin(a*23.)+25.*sin(a*57.+1.),dc=1e5;
     for(int i=0;i<6;i++){vec2 A=uReefCh[i],e=uReefCh[i+1]-A;float t=clamp(dot(p-A,e)/dot(e,e),0.,1.);dc=min(dc,length(p-A-e*t));}
-    float hw=uReefZ.z+34.*exp(-pow((p.y-1330.)/85.,2.)); /* the pass opens out round the mid-channel reef (MID_Y, MID_W in game.js) */
+    float hw=uReefZ.z+34.*exp(-SQ((p.y-1330.)/85.)); /* the pass opens out round the mid-channel reef (MID_Y, MID_W in game.js) */
     float d=min(min(r-rin,dc-hw-w),min((.72-abs(da))*r,1440.-r));
     for(int i=0;i<8;i++){vec4 q=uReefP[i];if(q.z>0.)d=max(d,q.z-length(p-q.xy)+w*.5);}
     return d;}
@@ -105,7 +105,7 @@ float landY(vec2 p){float r=length(p),a=atan(p.y,p.x);if(r<1100.||r>2700.)return
     float r=length(p);if(r<1320.||r>1520.)return vec3(0.);
     float a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265,dc=1e5;
     for(int i=0;i<6;i++){vec2 A=uReefCh[i],e=uReefCh[i+1]-A;float t=clamp(dot(p-A,e)/dot(e,e),0.,1.);dc=min(dc,length(p-A-e*t));}
-    float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),hw=uReefZ.z+34.*exp(-pow((p.y-1330.)/85.,2.));
+    float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),hw=uReefZ.z+34.*exp(-SQ((p.y-1330.)/85.));
     float m=smoothstep(70.,190.,dc-hw-w)*smoothstep(0.,60.,(.72-abs(da))*r); /* well out along the reef: by the mouth the bottom shelves gradually, so the swell only steepens there */
     if(dc-hw-w<15.)return vec3(0.);
     float k=uW[6].z,A0=uW[6].w;if(A0<=0.)return vec3(0.);
@@ -139,7 +139,10 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
       kingFoam=smoothstep(.55,.95,e)*smoothstep(-2.,6.,X)*(.4+.6*noise(p*.35+uT*.5))*smoothstep(1.5,3.,uKing.w);}
     float sh=waterShelter(vQ).x;
     float h0=hullH(p);g+=vec2(hullH(p+vec2(.5,0.))-h0,hullH(p+vec2(0.,.5))-h0)*2.;hh+=h0;
-    vec3 brk=reefBreak(vQ);if(brk.x+brk.y>0.){g+=vec2(reefBreak(vQ+vec2(.4,0.)).x-brk.x,reefBreak(vQ+vec2(0.,.4)).x-brk.x)*2.5;hh+=brk.x;} /* the breaking face is lit as a slope */
+    vec3 brk=reefBreak(vQ);if(brk.x>0.){
+      vec2 dg=vec2(reefBreak(vQ+vec2(.4,0.)).x-brk.x,reefBreak(vQ+vec2(0.,.4)).x-brk.x)*2.5;
+      /* Convert the breaker's slope from wave coordinates to world coordinates. */
+      g+=vec2(tz.z*dg.x-tx.z*dg.y,tx.x*dg.y-tz.x*dg.x)/max(baseNormal.y,.0001);hh+=brk.x;}
     vec2 sd=p-uShip.xy;float slx=dot(sd,uShip.zw),sly=dot(sd,vec2(-uShip.w,uShip.z));
     float boil=abs(uProp.x)*exp(-SQ((slx-(uProp.x>0.?-uHull.x-5.:-uHull.x+7.))/7.)-SQ(sly/(uHull.y*1.1)));
     g+=boil*.3*vec2(sin(p.x*3.1+uT*7.)+sin(p.y*5.3-uT*9.),cos(p.y*2.7-uT*6.3)+cos(p.x*4.7+uT*8.));
@@ -161,7 +164,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
     /* a middle cascade of wind chop between the swell and the ripples (about 13 to 6 m), so the sea is not smooth up close */
     if(uLow<.5&&foot<5.){float lm=13.,am2=.075*uDet;vec2 pm=p+6.*vec2(noise(p*.017+uT*.015),noise(p*.017+7.3-uT*.015));
       for(int i=0;i<3;i++){float fi=float(i);vec2 d=rot(uWind,(fi-1.)*.62+.25*sin(fi*3.1));float k=6.2832/lm,x=k*dot(d,pm)-sqrt(9.81*k)*uT+fi*2.3,w=exp(sin(x)-1.);
-        g+=am2*(.35+.65*sh)*k*w*cos(x)*d*smoothstep(5.,1.5,foot);lm*=.72;am2*=.8;}}
+        g+=am2*(.35+.65*sh)*k*w*cos(x)*d*(1.-smoothstep(1.5,5.,foot));lm*=.72;am2*=.8;}}
     if(lam>2.*foot){float stir=exp(-max(length(p-uShip.xy)-uHull.x,0.)/22.);vec2 pos=p+(4.+7.*stir)*vec2(noise(p*.06+uT*.04),noise(p*.06+5.3-uT*.04))+stir*3.*vec2(noise(p*.31-uT*.2),noise(p*.29+4.2+uT*.18));float am=.45+1.1*noise(p*.11-uT*.05);
     for(int i=0;i<9;i++){if(lam<=2.*foot||float(i)>=uRippleCount)break;float fi=float(i);vec2 d=rot(uWind,sin(fi*2.4+.6)*(.5+.06*fi));
       float k=6.2832/lam,x=k*dot(d,pos)-k*1.25*sqrt(lam)*uT+fi*1.7,w=exp(sin(x)-1.),dx=w*cos(x);
@@ -177,17 +180,18 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
     float hollow=run*smoothstep(-.5,1.5,aft)*(1.-smoothstep(2.+.8*sU*sSc,5.+1.6*sU*sSc,aft))*(1.-smoothstep(sB*.55,sB*.95,abs(sly)));
     g*=1.-.65*hollow;
     /* churned water inside the wake is lumpy: short steep bumps that catch the light, slowly working */
-    {vec2 fuE=(vQ-uFoamC.xy)/uFoamC.z+.5;float wdn=(fuE.x>0.&&fuE.x<1.&&fuE.y>0.&&fuE.y<1.)?dot(texture2D(tFoam,fuE).rg,vec2(1.,.9)):0.; /* foam and churned water both move the surface */
+    {vec2 fuE=(vQ-uFoamC.xy)/uFoamC.z+.5;vec3 field=(fuE.x>0.&&fuE.x<1.&&fuE.y>0.&&fuE.y<1.)?texture2D(tFoam,fuE).rgb:vec3(0.);
+     float wdn=dot(field.rg,vec2(1.,.9)); /* foam and churned water both move the surface */
      /* the glassy channels the stern pressed flat stay smooth until they fill in */
-     float glass=(fuE.x>0.&&fuE.x<1.&&fuE.y>0.&&fuE.y<1.)?clamp(texture2D(tFoam,fuE).b*4.,0.,1.):0.;g*=1.-.75*glass;wdn*=1.-glass;
+      float glass=clamp(field.b*4.,0.,1.);g*=1.-.75*glass;wdn*=1.-glass;
      if(wdn>.01){float wk=min(wdn*2.4,1.)*(1.-.7*hollow),e=.3;vec2 lq=rot(vQ,.8)*.5+vec2(uT*.05,-uT*.04),lr=rot(vQ,2.2)*1.3-vec2(uT*.08,uT*.06);
        float l0=noise(lq),r0=noise(lr);
        g+=wk*.6*(.7*vec2(noise(lq+vec2(e,0.))-l0,noise(lq+vec2(0.,e))-l0)+.42*vec2(noise(lr+vec2(e,0.))-r0,noise(lr+vec2(0.,e))-r0))/e;}}
     vec3 n=normalize(vec3(-g.x,1.,-g.y));
-    float fres=.02+.98*pow(1.-max(dot(n,V),0.),5.);
+    float nv=clamp(dot(n,V),0.,1.),fres=.02+.98*pow(1.-nv,5.);
     vec3 R=reflect(-V,n);R.y=abs(R.y)+.02;R=normalize(R);
     vec3 deep=vec3(.005,.026,.04);
-    float nv=max(dot(n,V),0.),crestT=clamp(hh*.55+.45,0.,1.);
+    float crestT=clamp(hh*.55+.45,0.,1.);
     vec3 Ls=normalize(uSun);float sunUp=(1.-uNight)*smoothstep(-.05,.3,Ls.y);
     /* looking down into the water shows a little more colour than at a glancing angle */
     vec3 body=deep+vec3(.004,.022,.026)*nv*nv;
@@ -204,7 +208,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
     if(uUW>0.)c+=vec3(.04,.6,.68)*uUW*exp(-max(hd0,0.)/3.9)*step(-.4,hd0)*(.6+.55*noise(p*.32+vec2(uT*.25,-uT*.2))*noise(p*.9-uT*.3))*(.6+.4*n.y);
     {float band=(1.-smoothstep(0.,.45,hd0))*step(-.12,hd0);
      c=mix(c,vec3(.6,.7,.73),band*((.04+.07*noise(p*4.+vec2(uT*1.1,-uT*.8)))*(.4+.6*min(1.,length(uHull.zw)*.5))+(uW[0].w*.9+uSlop*.4)*incid*(.2+.8*max(0.,sin(swPh)))*(.5+.5*noise(p*3.-uT*.5))*.3));}
-    if(uIsle.z>0.){float di=length(p-uIsle.xy)-uIsle.z;c=mix(c,c*.5+vec3(.03,.19,.19)*(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.)),smoothstep(34.,2.,di)*.65);} /* turquoise shallows round the island */
+    if(uIsle.z>0.){float di=length(p-uIsle.xy)-uIsle.z;c=mix(c,c*.5+vec3(.03,.19,.19)*(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.)),(1.-smoothstep(2.,34.,di))*.65);} /* turquoise shallows round the island */
     /* the reef: turquoise shallows shelving up to it, brown coral heads on it, and surf breaking along its edge with every
        passing swell, heavier on the ocean side */
     if(uReefZ.w>0.&&length(p-uReefC.xy)<uReefC.z){float rd=reefD(p);
@@ -308,7 +312,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+`uniform vec2 uWin
     if(crest>.002){float flecks=smoothstep(.48,.78,noise(p*1.25+vec2(uT*.2,-uT*.1)));c=mix(c,foamC(n),crest*flecks*.5);}
     /* whitecaps: where the waves fold over (the surface squeezes together) the crest breaks white, more in a stronger wind;
        the foam is streaked along the wind and tears into patches */
-    {float J=tx.x*tz.z-tx.z*tz.x,fold=smoothstep(1.-.17*uChop,1.-.4*uChop,J)*smoothstep(1.,1.55,uDet)*(1.-smoothstep(.6,2.4,foot));
+    {float J=tx.x*tz.z-tx.z*tz.x,fold=smoothstep(.17,.4,(1.-J)/max(uChop,.0001))*smoothstep(1.,1.55,uDet)*(1.-smoothstep(.6,2.4,foot));
      if(fold>.002){vec2 wd=uWind,wp=vec2(dot(p,wd),dot(p,vec2(-wd.y,wd.x)));
        float streak=noise(vec2(wp.x*.18,wp.y*.9)+vec2(-uT*.25,0.))*.6+noise(p*.9+uT*.1)*.4,tear=smoothstep(.42,.74,streak+fold*.28);
        c=mix(c,foamC(n),clamp(fold*tear*1.15,0.,.92));}}

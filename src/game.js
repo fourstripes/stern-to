@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261207-bowspray';
+import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261207-refinement';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-bowspray';
+import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-bowspray';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261207-bowspray';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261207-refinement';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -232,7 +232,7 @@ function buildLevel(i){
 }
 
 /* ---------- state ---------- */
-let S,state='menu',T=0,parts=[],toastT=0;
+let S,state='menu',T=0,parts=[],toastT=0,reefSurfTime=0;
 /* wash particles: 0 aerated water (soft, long lived), 1 foam clumps, 2 contact rings */
 const MAXP=innerWidth<600?2600:4500;
 const spawn=(k,x,y,vx,vy,size,life,g,w)=>{if(parts.length<MAXP){const o={k,x,y,vx,vy,size,life,max:life,g,w:w||0,s:Math.random()*6.28,v:(Math.random()*4)|0,sw:0};parts.push(o);return o;}return null;};
@@ -240,7 +240,7 @@ const sprite=draw=>{const n=64,s=document.createElement('canvas');s.width=s.heig
 function reset(){
   releaseControls();resetFrameClock();
   toast.q=[];clearTimeout(toast.h);toast.h=null;toastT=0;$('toast').classList.add('off');
-  $('fade').classList.remove('on');banner='';T=0;KW.on=false;
+  $('fade').classList.remove('on');banner='';T=reefSurfTime=0;KW.on=false;
   nightEnv0=null;Object.assign(env,selectedWeather);
   if(U.uNight.value)applyNight(0);
   physGood=null;physWarned=false;
@@ -267,7 +267,10 @@ function homeHands(){
     if(hands.length<2&&!hands.some(h=>Math.hypot(h.x-b.x,h.y-b.y)<6))hands.push({x:b.x,y:b.y,tx:b.x,ty:b.y,h:b.h});
 }
 function setStop(i){slip=stops[i].slip;S.inPos=false;S.hold=0;buildSlipMarker();homeHands();}
-const playerContact=()=>{const c=Math.cos(S.psi),s=Math.sin(S.psi);return{id:'player',x:S.x,y:S.y,heading:S.psi,length:LEN,beam:BEAM,vx:S.u*c-S.v*s,vy:S.u*s+S.v*c};};
+const playerContact=()=>{
+  const c=Math.cos(S.psi),s=Math.sin(S.psi),[tx,ty]=tideAt(S.x,S.y,tideP);
+  return{id:'player',x:S.x,y:S.y,heading:S.psi,length:LEN,beam:BEAM,vx:S.u*c-S.v*s+tx,vy:S.u*s+S.v*c+ty};
+};
 const trafficContact=o=>({id:o.tr.id,x:o.x,y:o.y,heading:o.psi,length:o.l,beam:o.b,speed:o.tr.st==='go'?o.tr.v:0});
 const inHarbour=(x,y)=>(LV.harbourZones||[]).some(([x0,y0,x1,y1])=>x>=x0*GEO&&x<=x1*GEO&&y>=y0*GEO&&y<=y1*GEO);
 function updateNavigation(dt=0){
@@ -335,13 +338,15 @@ function shoreWreck(){
     if(LAND.some(L=>L.on(a,r))){S.damage=100;S.u=S.v=S.r=0;S.shake=1;S.kick=2;S.hits++;toast('Wrecked on the shore',3200);return;}}
 }
 function contactAt(o,nx,ny,depth,px,py){
-    S.x+=nx*depth;S.y+=ny*depth;
     const cs=Math.cos(S.psi),sn=Math.sin(S.psi);
     const rx=px-S.x,ry=py-S.y,a=rx*cs+ry*sn,b=-rx*sn+ry*cs;
+    const [tx,ty]=tideAt(S.x,S.y,tideP);
+    S.x+=nx*depth;S.y+=ny*depth;
     const otherSpeed=o.tr&&o.tr.st==='go'?o.tr.v:0;
     const reef=o.kind==='reef',side=b>0?1:0,prot=!reef&&fendOK(side)>=3,relativeHeading=(o.psi||0)-S.psi;
     const contact=resolveContact(physics,S,{a,b,nx:nx*cs+ny*sn,ny:-nx*sn+ny*cs,
-      otherU:Math.cos(relativeHeading)*otherSpeed,otherV:Math.sin(relativeHeading)*otherSpeed,restitution:prot?.05:.15});
+      otherU:Math.cos(relativeHeading)*otherSpeed-tx*cs-ty*sn,
+      otherV:Math.sin(relativeHeading)*otherSpeed+tx*sn-ty*cs,restitution:prot?.05:.15});
     if(contact.impact>0){
       S.u=contact.u;S.v=contact.v;S.r=contact.r;
       const hit=contact.impact;
@@ -394,7 +399,8 @@ function anchorageStatus(){
     ||S.anchors.find(a=>inZone(a)&&held(a)&&a.L0>=target)
     ||S.anchors.find(a=>inZone(a)&&held(a))||S.anchors.find(inZone)||preferredAnchor();
   const current=anchor?anchor.L0:0,inside=!!(anchor&&inZone(anchor)),chainHeld=!!(anchor&&held(anchor));
-  const settled=!!(anchor&&!anchor.drag&&Math.hypot(S.u,S.v)<.2&&Math.abs(S.r)<.6*D2R);
+  const {vx,vy}=playerContact();
+  const settled=!!(anchor&&!anchor.drag&&Math.hypot(vx,vy)<.2&&Math.abs(S.r)<.6*D2R);
   const complete=active&&S.done,progress=complete?1:active?clamp((S.svc||0)/stop.dur,0,1):0;
   const status=complete?'Anchorage complete':!anchor?'Drop an anchor in the marked circle':!inside?'Place the anchor in the marked circle'
     :current<target?'Pay out '+target+' m of chain':!chainHeld?'Lock the chain':!settled?'Let the boat settle'
@@ -416,8 +422,11 @@ function step(dt){
   const cs=Math.cos(S.psi),sn=Math.sin(S.psi),u=S.u,v=S.v,r=S.r;
   const S2=SL*SL;
   let {X,Y,N}=vesselForces(physics,S);
+  // Hydrodynamics and foam use velocity through the water; wind and shore gear use velocity over ground.
+  const [tx,ty]=tideAt(S.x,S.y,tideP),waterVx=u*cs-v*sn,waterVy=u*sn+v*cs;
+  const vx=waterVx+tx,vy=waterVy+ty,groundSpeed=Math.hypot(vx,vy);
   // wind on the topsides, centre of effort forward of midships
-  const wd=windTo(),ws=windSpd(),vx=u*cs-v*sn,vy=u*sn+v*cs;
+  const wd=windTo(),ws=windSpd();
   const ax=wd[0]*ws-vx,ay=wd[1]*ws-vy,wu=ax*cs+ay*sn,wv=-ax*sn+ay*cs;
   const yw=242*S2*wv*Math.abs(wv);
   X+=41*SB*SB*wu*Math.abs(wu);Y+=yw;N+=3.5*SL*yw;
@@ -472,7 +481,7 @@ function step(dt){
         const Fx=tn*dx/d,Fy=tn*dy/d,bx=Fx*cs+Fy*sn,by=-Fx*sn+Fy*cs;X+=bx;Y+=by;N+=ln.a*by-ln.b*bx;
       }
       // held near its limit a line goes red, then parts with a bang
-      const forcing=Math.abs(S.rpm[0])+Math.abs(S.rpm[1])>.3||Math.abs(S.thrAct)>.6||Math.hypot(u,v)>.7;
+      const forcing=Math.abs(S.rpm[0])+Math.abs(S.rpm[1])>.3||Math.abs(S.thrAct)>.6||groundSpeed>.7;
       ln.strain=ln.ten>60e3*LK&&forcing?(ln.strain||0)+dt:Math.max(0,(ln.strain||0)-dt*1.5);
       if(ln.strain>2.2){
         ln.state='stowed';ln.strain=0;if(sel===ln.i){releaseMooringInputs('haul');sel=-1;}
@@ -498,21 +507,15 @@ function step(dt){
       A.held=true;const k=Math.sqrt(Math.max(.25,SL)),dep=7*k,need=Math.hypot(d,dep)+1;
       /* the hand keeps a few metres of slack out and lets it run with her as she falls back or backs in, until you press Lock */
       if(!manual){const base=A.L0>=need+3?0:dt*.6*k;A.L0=Math.min(140,A.L0+(A.L0<dep?dt*2.2*k:Math.max(base,Math.min(Math.max(0,need-A.L0),dt*2.6*k))));}
-      if(A.med&&S.inPos&&Math.hypot(u,v)<.35&&!S.medLockSaid){S.medLockSaid=true;toast('In the berth · tap Lock to hold her off the quay, then stern lines',3000);}
-      if(A.L0>=dep&&!A.bottomSaid&&Math.hypot(u,v)<.3&&A.L0<SCOPE_OF()){A.bottomSaid=true;toast('Anchor on the bottom · back away, the chain runs out with her',2400);}
+      if(A.med&&S.inPos&&groundSpeed<.35&&!S.medLockSaid){S.medLockSaid=true;toast('In the berth · tap Lock to hold her off the quay, then stern lines',3000);}
+      if(A.L0>=dep&&!A.bottomSaid&&groundSpeed<.3&&A.L0<SCOPE_OF()){A.bottomSaid=true;toast('Anchor on the bottom · back away, the chain runs out with her',2400);}
       if(A.L0>=140){A.paying=false;toast('All the chain is out · locked',1600);}}
     const SCOPE=Math.ceil(18*Math.max(.7,SL)),inAnchorage=!!(stops&&stops[S.stage].anchor&&Math.hypot(A.x-slip.x,A.y-slip.y)<=slip.len/2);
     const readyToSet=!retrieving&&A.held&&!A.paying&&A.L0>=SCOPE;
     if(A.paying&&!A.med&&A.L0>=SCOPE&&!A.scopeSaid){A.scopeSaid=true;toast('Enough chain out · tap Lock to hold it',2200);}
-    A.settle=inAnchorage&&readyToSet&&Math.hypot(u,v)<.2&&Math.abs(r)<.6*D2R?(A.settle||0)+dt:0;
+    A.settle=inAnchorage&&readyToSet&&groundSpeed<.2&&Math.abs(r)<.6*D2R?(A.settle||0)+dt:0;
     if(!A.set&&readyToSet&&(inAnchorage?A.settle>=.75:d>=Math.min(A.L0-1.2,SCOPE*.8))){A.set=true;toast('Anchor holding · '+Math.floor(A.L0)+' m out',1800);}
     if(!retrieving&&A.held&&!A.paying&&!A.set&&A.L0<SCOPE&&S.t-(A.warnT||-9)>8){A.warnT=S.t;toast('Short on chain · tap Pay out for more',2200);}
-    {const al=(A.x-S.x)*cs+(A.y-S.y)*sn,la=-(A.x-S.x)*sn+(A.y-S.y)*cs;if(al<ha[0]-3&&al>-LEN/2&&Math.abs(la)<BEAM*.55){
-      /* chain leading under the hull: harmless while working slowly (swinging the stern into a row on the anchor is normal);
-         it only marks the paint when she drives on it, and it can only finish her at real speed on a tight chain */
-      const sp=Math.hypot(u,v),sev=clamp((sp-1.5)/3,0,1.5);
-      if(sev>0){const cap=sp>4&&(A.load||0)>.5?100:55;if(S.damage<cap)S.damage=Math.min(cap,S.damage+dt*sev*sev*(.6+2.4*clamp(A.load||0,0,1)));}
-      if(S.t-(A.scrT||-9)>6&&sp>.4){A.scrT=S.t;toast(sev>0?'Chain under the hull · ease off or it will mark her':'Chain leading under the hull',1800);}}}
     if(!A.held){A.run=(A.run||0)+dt;if(A.run>.9&&A.run<4.4)A.L0+=4*(1-(A.run-.9)/3.5)*Math.max(.5,SL)*dt;A.L0=Math.max(A.L0,d+1);} /* free chain rumbles out to the sea bed */
     else{let ext=d-A.L0;if(ext<=0&&!A.paying&&!retrieving){A.dragV=(A.dragV||0)*Math.exp(-dt/1.2);A.drag=wasDrag&&A.dragV>.06;}if(ext>0){
       const cap=A.set?3:.5;let mv=Math.max(0,ext-cap);if(mv>0){A.x-=dx/d*mv;A.y-=dy/d*mv;ext=cap;} // overloaded or not yet set: she drags
@@ -525,6 +528,16 @@ function step(dt){
       A.load=clamp(tn/(60e3*LK),0,1.5); /* 1 = chain bar tight */
       if(!A.paying&&!retrieving)A.drag=A.dragV>(wasDrag?.06:.12);
       const Fx=tn*dx/d,Fy=tn*dy/d,bx=Fx*cs+Fy*sn,by=-Fx*sn+Fy*cs;X+=bx;Y+=by;N+=ha[0]*by-ha[1]*bx;}}
+    const al=(A.x-S.x)*cs+(A.y-S.y)*sn,la=-(A.x-S.x)*sn+(A.y-S.y)*cs;
+    if(al<ha[0]-3&&al>-LEN/2&&Math.abs(la)<BEAM*.55){
+      // Check the load after applying tension. Slow manoeuvres on the chain are safe.
+      const severity=clamp((groundSpeed-1.5)/3,0,1.5);
+      if(severity>0){
+        const cap=groundSpeed>4&&A.load>.5?100:55;
+        if(S.damage<cap)S.damage=Math.min(cap,S.damage+dt*severity**2*(.6+2.4*clamp(A.load,0,1)));
+      }
+      if(S.t-(A.scrT||-9)>6&&groundSpeed>.4){A.scrT=S.t;toast(severity>0?'Chain under the hull · ease off or it will mark her':'Chain leading under the hull',1800);}
+    }
   }
   if(weighed.length){
     S.anchors=S.anchors.filter(a=>!weighed.includes(a));
@@ -533,15 +546,15 @@ function step(dt){
   }
   const acceleration=bodyAcceleration(physics,S,{X,Y,N});
   S.u+=acceleration.u*dt;S.v+=acceleration.v*dt;S.r+=acceleration.r*dt;
-  S.x+=(S.u*cs-S.v*sn)*dt;S.y+=(S.u*sn+S.v*cs)*dt;S.psi+=S.r*dt;
-  tideAt(S.x,S.y,tideP);S.x+=tideP[0]*dt;S.y+=tideP[1]*dt; /* the tide carries her with the water */
-  if(Math.hypot(tideP[0],tideP[1])>.15&&!S.tideSaid){S.tideSaid=true;toast((tideV>0?'Tide setting out':'Tide flooding in')+' through the pass · '+(Math.abs(tideV)*KN).toFixed(1)+' kn',2600);}
+  const groundVx=S.u*cs-S.v*sn+tx,groundVy=S.u*sn+S.v*cs+ty;
+  S.x+=groundVx*dt;S.y+=groundVy*dt;S.psi+=S.r*dt;
+  if(Math.hypot(tx,ty)>.15&&!S.tideSaid){S.tideSaid=true;toast((tideV>0?'Tide setting out':'Tide flooding in')+' through the pass · '+(Math.abs(tideV)*KN).toFixed(1)+' kn',2600);}
   reefRunCheck();
   collide();shoreWreck();
   updateNavigation(dt);
 
   // wash, wake and spray (deliberately larger than life)
-  const PS=Math.max(.5,Math.pow(SL,.8)),emit=(k,a,b,du,dv,size,life,g,w)=>spawn(k,S.x+a*SL*cs-b*SB*sn,S.y+a*SL*sn+b*SB*cs,vx*.3+du*cs-dv*sn+rnd(-.3,.3),vy*.3+du*sn+dv*cs+rnd(-.3,.3),size*PS,life,g,w);
+  const PS=Math.max(.5,Math.pow(SL,.8)),emit=(k,a,b,du,dv,size,life,g,w)=>spawn(k,S.x+a*SL*cs-b*SB*sn,S.y+a*SL*sn+b*SB*cs,waterVx*.3+du*cs-dv*sn+rnd(-.3,.3),waterVy*.3+du*sn+dv*cs+rnd(-.3,.3),size*PS,life,g,w);
   const cnt=q=>{const n=Math.floor(q);return n+(Math.random()<q-n?1:0);};
   for(let i=0;i<2;i++){
     const n=S.rpm[i],a=Math.abs(n);if(a<.02)continue;
@@ -619,7 +632,8 @@ function step(dt){
   const ch=Math.cos(slip.h),sh=Math.sin(slip.h);let ok=true;
   for(const p of poly(S.x,S.y,S.psi,LEN,BEAM)){const dx=p[0]-slip.x,dy=p[1]-slip.y;if(Math.abs(dx*ch+dy*sh)>slip.len/2||Math.abs(-dx*sh+dy*ch)>slip.wid/2){ok=false;break;}}
   let he=Math.abs(Math.atan2(Math.sin(S.psi-slip.h),Math.cos(S.psi-slip.h)));if(slip.either)he=Math.min(he,Math.PI-he);
-  const lined=ok&&he<7*D2R,still=Math.hypot(S.u,S.v)<.2&&Math.abs(S.r)<.6*D2R;
+  const settledSpeed=Math.hypot(S.u*cs-S.v*sn+tx,S.u*sn+S.v*cs+ty);
+  const lined=ok&&he<7*D2R,still=settledSpeed<.2&&Math.abs(S.r)<.6*D2R;
   const nFast=lines.filter(l=>l.state==='fast').length;
   const anchStop=stops&&stops[S.stage].anchor,anch=anchStop?anchorageStatus():null,anchOK=!!(anch&&anch.inside&&anch.held&&anch.current>=anch.target&&anch.settled);
   S.inPos=anchStop?anchOK:lined;
@@ -628,7 +642,7 @@ function step(dt){
     if(inZ&&!S.anchors.length&&!S.anchorCmd&&!S.medZoneSaid){S.medZoneSaid=true;toast('In the drop zone · pick Both and Drop, then back in',3000);}
     if(S.anchors.length&&!S.medBackSaid&&S.anchors.every(a=>!a.paying||a.L0>8)){S.medBackSaid=true;toast('Anchors away · back her in, the chain runs out with you',2800);}
     if(lined&&nFast>=2&&!S.anchors.length&&!S.medNoneSaid){S.medNoneSaid=true;toast('Lines ashore but no anchor out · the bow is free to swing',2800);}}}
-  if(S.secureReady&&!reefRun){const okNow=nFast>=2&&Math.hypot(S.u,S.v)<.8&&(lined||Math.hypot(S.x-slip.x,S.y-slip.y)<Math.max(4,LEN*.12));
+  if(S.secureReady&&!reefRun){const okNow=nFast>=2&&settledSpeed<.8&&(lined||Math.hypot(S.x-slip.x,S.y-slip.y)<Math.max(4,LEN*.12));
     S.secureLost=okNow?0:(S.secureLost||0)+dt;if(nFast<2||S.secureLost>2.5){S.secureReady=false;S.secureLost=0;}} /* a surge on the lines is fine; only properly out, or a line gone, ends it */
   if(!anchStop&&lined&&still&&nFast>=2&&!S.done){S.hold=Math.min(3.5,S.hold+dt);if(S.hold>=3){if(!stops){if(!S.secureReady&&S.mode!=='depart'){S.secureReady=true;S.secureT=S.t;if(!S.secureSaid){S.secureSaid=true;toast('Made fast · trim the lines and anchors, then tap All secure',3400);}}}else if(S.svc==null){S.svc=0;toast(stops[S.stage].doing+' · hold her there',2600);}}}
   else{if(lined&&S.t-toastT>6){toast(still?'In the box · get two lines ashore':'In the box · take the way off',1800);toastT=S.t;}S.hold=Math.max(0,S.hold-dt*2);}
@@ -754,7 +768,7 @@ const waterCoarse=matchMedia('(pointer: coarse)').matches||innerWidth<600;
 let waterTier=waterQuality(waterCoarse,false);
 const WV=buildWaves(env);
 const uW=WV.map(()=>new T3.Vector4()),uPh=WV.map(()=>0);
-let waveWFrom,waveSFrom,waveKn,waveLength,waveHeight;
+let waveWFrom,waveSFrom,waveKn,waveLength,waveHeight,waveOceanFrom,waveOceanLength,waveOceanHeight;
 /* Each wave carries its own running phase, advanced by its own frequency as time passes. Working the phase out as
    frequency x total time made the swell race (or run backwards) whenever a building or easing sea changed its
    wavelength late in a long run, because every small change was multiplied by the whole elapsed time. */
@@ -766,15 +780,19 @@ function syncWavePhase(){
 }
 function setWaves(){
   syncWavePhase();
-  if(waveWFrom===env.wFrom&&waveSFrom===env.sFrom&&waveKn===env.wk&&waveLength===env.lam&&waveHeight===env.sh)return;
+  if(waveWFrom===env.wFrom&&waveSFrom===env.sFrom&&waveKn===env.wk&&waveLength===env.lam&&waveHeight===env.sh&&
+    waveOceanFrom===env.oFrom&&waveOceanLength===env.oLam&&waveOceanHeight===env.oAmp)return;
   waveWFrom=env.wFrom;waveSFrom=env.sFrom;waveKn=env.wk;waveLength=env.lam;waveHeight=env.sh;
-  const old=WV.map(w=>[w.k*w.dx,w.k*w.dz]),px=S?S.x:0,pz=S?S.y:0;
+  waveOceanFrom=env.oFrom;waveOceanLength=env.oLam;waveOceanHeight=env.oAmp;
+  const px=S?.x??0,pz=S?.y??0;
+  const spatialPhase=w=>w.k*(w.ocean?oceanWrap(waterSettings,w.dx,w.dz,px,pz,_owr).s:w.dx*px+w.dz*pz);
+  const old=WV.map(spatialPhase);
   buildWaves(env,WV);
   /* a changed wavelength or direction keeps the sea where it is around the yacht: no jump at the point you are watching */
-  WV.forEach((w,i)=>{w.ph=Number.isFinite(w.ph)?(w.ph+(w.k*w.dx-old[i][0])*px+(w.k*w.dz-old[i][1])*pz)%TAU:(w.om*T)%TAU;});
+  WV.forEach((w,i)=>{w.ph=Number.isFinite(w.ph)?(w.ph+spatialPhase(w)-old[i])%TAU:(w.om*T)%TAU;});
   WV.forEach((w,i)=>{uW[i].set(w.dx,w.dz,w.k,w.amp);uPh[i]=w.ph;});
   const wa=(env.wFrom+180)*D2R,wf=clamp(env.wk/22,0,1.4);
-  U.uChop.value=WV.chop;U.uWind.value.set(Math.sin(wa),-Math.cos(wa));U.uDet.value=.5+wf*1.1;
+  U.uChop.value=WV.chop;U.uOceanChop.value=WV.oceanChop;U.uWind.value.set(Math.sin(wa),-Math.cos(wa));U.uDet.value=.5+wf*1.1;
 }
 // king wave: one long-crested ridge with a steep front face, travelling along KW.d
 const KW={on:false,d:[1,0],pos:0,A:0,c:11};
@@ -788,7 +806,7 @@ function waveSampleAt(x,z){
   return sampleWater(WV,waterSettings,x,z,T,waterProbe,1e-3); /* a millimetre is far finer than anything on screen, and saves an iteration or two on every sample */
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={uYaw:{value:0},uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uBurst:{value:new T3.Vector4(0,0,9,9)},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},uRpm:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={uYaw:{value:0},uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uBurst:{value:new T3.Vector4(0,0,9,9)},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},uRpm:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
 const shelter=(x,z)=>{const t=clamp((Math.hypot(x-shC.x,z-shC.y)-45*GEO)/(165*GEO),0,1);return .22+.78*t*t*(3-2*t);};
@@ -1262,17 +1280,18 @@ function keepOffHull(q){
 /* surf on the reef either side of the pass: as each swell pitches over at the drop-off (the same line the sea shader
    breaks it on) it throws up a burst of spray that blows in over the reef. Never in the channel itself. */
 const SURF_STEP=9,_owr={};
-function reefSurf(dt){
+function reefSurf(){
+  const dt=T-reefSurfTime;reefSurfTime=T;
+  if(dt<=0)return; // Crest crossings follow the fixed simulation clock, even at high refresh rates.
   const ow=WV[6];if(!worldEdge||!ow||!(ow.amp>.3)||puffLive>220)return;
   const cx=camera.position.x,cz=camera.position.z;if(Math.abs(Math.hypot(cx,cz)-1440)>900)return;
   const ca=Math.atan2(cz,cx),j0=Math.round(ca*1440/SURF_STEP),nt=U.uNight.value,lit=1-.62*nt;let made=0;
   for(let j=j0-80;j<=j0+80&&made<14;j++){
     const a=j*SURF_STEP/1440+(Math.sin(j*12.9898)*43758.5453%1)*.004,da=((a-EXIT_A+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
     if(Math.abs(da)>.72)continue;
-    const wob=6*Math.sin(a*41)+4*Math.sin(a*97+1)+3*Math.sin(a*173+2),r=1443+wob,x=r*Math.cos(a),z=r*Math.sin(a);
+    const wob=6*Math.sin(a*41)+4*Math.sin(a*97+1)+3*Math.sin(a*173+2),r=1440+wob,x=r*Math.cos(a),z=r*Math.sin(a);
     if((x-cx)**2+(z-cz)**2>700*700)continue;
-    let dc=1e5;for(let i=0;i<6;i++){const A=REEF_CH[i],B=REEF_CH[i+1],ex=B[0]-A[0],ez=B[1]-A[1],t=clamp(((x-A[0])*ex+(z-A[1])*ez)/(ex*ex+ez*ez),0,1);dc=Math.min(dc,Math.hypot(x-A[0]-ex*t,z-A[1]-ez*t));}
-    const w=6*Math.sin(x*.05+z*.031)+4*Math.sin(x*.13-z*.09),hw=REEF_HW+34*Math.exp(-(((z-1330)/85)**2)),cl=clamp((dc-hw-w-70)/120,0,1),m=cl*cl*(3-2*cl)*clamp(((.72-Math.abs(da))*1440)/60,0,1);
+    const m=ssm(70,190,reefChD(x,z)-chHW(z)-reefWob(x,z))*ssm(0,60,(.72-Math.abs(da))*r);
     if(m<.25)continue;
     /* metres ahead of the crest now and a frame ago: spray goes up as the crest reaches the lip */
     const ph=ow.k*oceanWrap(waterSettings,ow.dx,ow.dz,x,z,_owr).s-ow.ph,fa=q=>(((q-Math.PI/2+Math.PI)%(2*Math.PI))+2*Math.PI)%(2*Math.PI)-Math.PI,f1=fa(ph)/ow.k,f0=fa(ph+ow.om*dt)/ow.k;
@@ -1285,7 +1304,7 @@ function reefSurf(dt){
 }
 function updateSmoke(dt){
   if(dt<=0)return;
-  reefSurf(dt);
+  reefSurf();
   ownInv.copy(own.matrixWorld).invert();
   // heavy weather: when the bow drops hard into a sea, a sheet of spray goes up and blows back over the foredeck
   /* heavy-weather spray is triggered by how deep the bow digs into a sea (see updateBowWave) */
@@ -1926,6 +1945,7 @@ const hullHW=xm=>{const x=xm/SL,P=[[25,0],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3]];
 // a point just outboard of the hull at a fairlead: lines and chain start here, so they never cut through the ship
 const fairPt=(xm,sd,lift)=>{const y=deckY-.46*SL+sheerAt(xm)+(lift||0),x=rakeX(xm/SL,y/SL)*SL;return v3a.set(x,y,sd*(HULL_SIDE(xm/SL)*SB+.14)).applyMatrix4(own.matrixWorld);};
 // Weather and mission clocks advance with the simulation, including during frame catch-up.
+const ANCHORAGE_REVEAL_TIME=4.5;
 /* The mission opens in daylight: in from sea through the reef pass to the fuel dock. Dusk falls while she takes fuel,
    the run to the shipyard is in the dark, and dawn breaks while the yard works on her. The final leg runs on into dusk
    and night as before. */
@@ -1950,13 +1970,13 @@ function advanceMissionEnvironment(dt){
   if(S.nightOn){S.uw=Math.min(1,(S.uw||0)+dt/3);S.partyK=Math.max(0,(S.partyK==null?1:S.partyK)-dt/3);}
   if(S.cineT!=null){
     if(!S.cineView){
-      S.cineView={pitch,zoomMul,rotv,topDown,chase,x:camOff.x,y:camOff.y};
+      S.cineView={pitch,zoomMul,rotv,topDown,chase,x:camOff.x,y:camOff.y,targetX:(slip.x-S.x)*.25,targetY:(slip.y-S.y)*.25};
       if(!reduceMotion){topDown=false;chase=false;}
       releaseControls();S.lever=[0,0];refreshModalState();
       toast('Anchorage secured · mission complete',4500);
     }
     S.cineT+=dt;
-    if(S.cineT>=(reduceMotion?0:4.5)&&!S.cineDone){S.cineDone=true;finish('mission');refreshModalState();}
+    if(S.cineT>=(reduceMotion?0:ANCHORAGE_REVEAL_TIME)&&!S.cineDone){S.cineDone=true;finish('mission');refreshModalState();}
   }
   if(S.nightOn&&S.night>=1)S.calmT=(S.calmT||0)+dt;
   const blend=1-Math.exp(-dt*.3);shC.x+=(slip.x-shC.x)*blend;shC.y+=(slip.y-shC.y)*blend;U.uSlip.value.set(shC.x,shC.y,GEO);
@@ -2022,7 +2042,7 @@ function updateHullImpacts(dt){
       drops(v3a.x+ox*.6,Math.max(hy,eta)+.2,v3a.z+oz*.6,S.u*c0+c0*fk+ox*out-oz*tg*1.6+sw[0]*ws,up,S.u*s0+s0*fk+oz*out+ox*tg*1.6+sw[1]*ws,n,.5*boost,(bow?.014+.006*hit:.018)*k,rnd(.8,1.3),eta-.8);}
     /* white water pressed out across the surface from where she struck: tight against the hull in a small sea, thrown
        out wide off the bow flare only when she drives through a real swell */
-    {const sea=clamp(env.sh/1.6,0,1),reach=.3+.7*sea;
+    {const sea=ssm(.2,1.6,p.imp),reach=.3+.7*sea;
     for(let j=0,m=cnt2(p.imp*(bow?22:8)*lo*dt);j<m;j++){const o=rnd(.8,2.4)*boost*Math.sqrt(SL)*reach*(.04+.96*slow*slow),near=(.25+.75*slow)*reach;if(!p.sd){const sd2=Math.random()<.5?-1:1;ox=.45*c0-.89*sd2*s0;oz=.45*s0+.89*sd2*c0;}spawn(1,v3a.x+ox*rnd(.2,.8)*near,v3a.z+oz*rnd(.2,.8)*near,S.u*c0*.5+ox*o+rnd(-.4,.4)*near,S.u*s0*.5+oz*o+rnd(-.4,.4)*near,rnd(.45,.85)*big*(.4+.6*slow)*(.6+.4*sea),rnd(2,3.5)*(.5+.5*slow),.22*near);}}
   }
 }
@@ -2033,11 +2053,12 @@ function updateBowWave(dt){
   const spd=S.u,sc=clamp(Math.sqrt(SL)*1.1,.45,1.35),k=state==='play'||state==='menu'?clamp((spd-.8)/3,0,1):0;
   own.updateMatrixWorld();
   v3a.set(STEM_X()-.8*SL,0,0).applyMatrix4(own.matrixWorld);
-  const dive=Math.max(0,waveH(v3a.x,v3a.z)-v3a.y-.08),rising=dive-(S.bowDive||0);S.bowDive=dive;
+  const relativeWaterline=waveH(v3a.x,v3a.z)-v3a.y;
+  const dive=Math.max(0,relativeWaterline-.08),rising=dive-(S.bowDive||0);S.bowDive=dive;
   /* the bow riding the swell: how deep she sits in the sea right now (negative as she lifts clear over a crest or into a
      trough) and how fast she is plunging, both eased so the white water swells as she drives in and drains as she lifts */
-  {const rel=waveH(v3a.x,v3a.z)-v3a.y,rq=Math.sqrt(SL),rv=dt>0&&S.bowRel!=null?(rel-S.bowRel)/dt:0;S.bowRel=rel;
-    const ti=clamp(1+rel*1.05/rq,.3,1.9),i0=S.bowImm??1;S.bowImm=i0+(ti-i0)*(1-Math.exp(-dt*(ti>i0?5:2.2)));
+  {const rq=Math.sqrt(SL),rv=dt>0&&S.bowRel!=null?(relativeWaterline-S.bowRel)/dt:0;S.bowRel=relativeWaterline;
+    const ti=clamp(1+relativeWaterline*1.05/rq,.3,1.9),i0=S.bowImm??1;S.bowImm=i0+(ti-i0)*(1-Math.exp(-dt*(ti>i0?5:2.2)));
     const tp=clamp(rv/(1.3*rq),0,1.5),p0=S.bowPl||0;S.bowPl=p0+(tp-p0)*(1-Math.exp(-dt*(tp>p0?9:2.6)));
     const tl=clamp(-rv/(1.3*rq),0,1.2),l0=S.bowLo||0;S.bowLo=l0+(tl-l0)*(1-Math.exp(-dt*(tl>l0?6:2.2)));}
   if(state==="play"&&!hold&&dive>.15*Math.sqrt(SL)&&rising>0&&spd>1.5&&T-(S.sprayT||0)>.45){ /* the bow buries: throw spray in proportion to the depth */
@@ -2106,12 +2127,6 @@ function updateBowWave(dt){
 function sync3D(dt){
   if(pirate){pirate.arm.rotation.z=-.4+Math.sin(T*6)*.9;pirate.arm.rotation.x=Math.sin(T*3)*.3;pirate.g.position.y=1.9+Math.abs(Math.sin(T*3))*.25;}
   // The camera and lights follow the fixed-step mission state.
-  if(S.cineT!=null&&S.cineView&&!reduceMotion){
-    const blend=1-Math.exp(-dt*.7);
-    pitch+=(.24-pitch)*blend;zoomMul+=(.65-zoomMul)*blend;
-    camOff.x+=((slip.x-S.x)*.25-camOff.x)*blend;camOff.y+=((slip.y-S.y)*.25-camOff.y)*blend;
-    rotv+=dt*(S.cineT<4.5?.1:.035);
-  }
   {const q=S.cineT==null?0:clamp((S.cineT-1.2)/2.2,0,1);anchMast.scale.y=Math.max(.001,q);anchMast.visible=q>0;anchLamp.visible=q>=1;}
   {const nv=U.uNight.value;navGlow.forEach(g=>{g.material.opacity=nv*.55;g.visible=nv>.02;});}
   U.uUW.value=Math.max(S.uw||0,ssm(.4,.75,U.uNight.value)); /* the yacht's underwater lights come on after dark */
@@ -2461,6 +2476,13 @@ function drawFrame(now){
       if(Math.abs(S.thrAct)>.2)wakeDrop(S.x+c0*THR_X+s0*sgn(S.thrAct)*BEAM*.6,S.y+s0*THR_X-c0*sgn(S.thrAct)*BEAM*.6,.7);
     }}
   // orbit camera around the yacht
+  if(S.cineT!=null&&S.cineView&&!S.cineView.endFramed&&!reduceMotion){
+    const elapsed=Math.min(S.cineT,ANCHORAGE_REVEAL_TIME),blend=1-Math.exp(-elapsed*.7),start=S.cineView;
+    pitch=start.pitch+(.24-start.pitch)*blend;zoomMul=start.zoomMul+(.65-start.zoomMul)*blend;
+    camOff.x=start.x+(start.targetX-start.x)*blend;camOff.y=start.y+(start.targetY-start.y)*blend;
+    rotv=start.rotv+elapsed*.1;
+    if(S.cineDone)start.endFramed=true;
+  }
   const cs=Math.cos(RP),sn=Math.sin(RP),ld=Math.min(1.2,camD/160),lx=RX+(S.u*cs-S.v*sn)*ld+camOff.x,ly=RY+(S.u*sn+S.v*cs)*ld+camOff.y;
   {const k=1-Math.exp(-rdt*3);cam.x+=(lx-cam.x)*k;cam.y+=(ly-cam.y)*k;}
   yawE=rotv+(chase?Math.atan2(-cs,-sn):0);
@@ -2488,8 +2510,8 @@ function drawFrame(now){
 const hudEl=document.querySelector('.hud'),ptr=$('ptr');
 
 /* ---------- controls ---------- */
-let sync=false;const held=Object.create(null),detent=[0,0];
-const inputSources=new Map(),capturedPointers=new Map(),inputResetters=[],bumpResetters=[],mooringBindings=[],bumpOwned=[false,false];
+let sync=false;const held=Object.create(null),engineDetents=new Set();
+const inputSources=new Map(),capturedPointers=new Map(),inputResetters=[],engineInputResetters=[],mooringBindings=[],bumpOwned=[false,false];
 let holdBinding=0;
 const canDrive=()=>state==='play'&&!hold&&!(S.cineT!=null&&!S.cineDone);
 function capturePointer(el,id){try{el.setPointerCapture(id);}catch(e){/* the pointer already ended */}capturedPointers.set(id,el);}
@@ -2521,7 +2543,7 @@ function bindHoldButton(button,command,before){
   const prefix='button:'+(holdBinding++)+':',active=new Set();
   const begin=source=>{if(!canDrive()||button.disabled||button.closest('[hidden],[inert]')||active.has(source)||before&&before()===false)return false;active.add(source);setHeldInput(source,command);button.classList.add('on');return true;};
   const end=source=>{if(!active.delete(source))return;setHeldInput(source,null);button.classList.toggle('on',active.size>0);};
-  const clear=()=>{for(const source of [...active])end(source);};inputResetters.push(clear);if(command.kind==='bump')bumpResetters.push(clear);
+  const clear=()=>{for(const source of [...active])end(source);};inputResetters.push(clear);if(command.kind==='bump')engineInputResetters.push(clear);
   if(command.kind==='haul')mooringBindings.push({kind:'haul',button,clear});
   button.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive())return;e.preventDefault();e.stopPropagation();if(begin(prefix+'pointer:'+e.pointerId))capturePointer(button,e.pointerId);});
   for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,e=>{end(prefix+'pointer:'+e.pointerId);forgetPointer(button,e.pointerId);});
@@ -2564,19 +2586,20 @@ function releaseMooringInputs(kind=null){
 function releaseControls(){
   for(const resetInput of inputResetters)resetInput();
   inputSources.clear();applyHeldInputs();
-  for(const key in held)delete held[key];detent.fill(0);
-  pts.clear();drag=null;g2=null;
+  for(const key in held)delete held[key];engineDetents.clear();
+  pts.clear();g2=null;
   for(const [id,el] of [...capturedPointers]){if(el.hasPointerCapture(id))el.releasePointerCapture(id);}capturedPointers.clear();
   if(S)S.thr=0;haul=0;anchorHold=null;hudKey='';
 }
-const putLever=(i,v)=>{if(sync)S.lever=[v,v];else S.lever[i]=v;};
+const putLever=(i,v)=>{if(bumpOwned[i])return;if(sync)S.lever=[v,v];else S.lever[i]=v;};
 const setLever=(i,v)=>{v=clamp(v,-1,1);putLever(i,Math.abs(v)<.03?0:Math.round(v*20)/20);};
 function toggleSync(){if(!canDrive())return;sync=!sync;if(sync&&S){const m=(S.lever[0]+S.lever[1])/2;S.lever=[m,m];}applyHeldInputs();toast(sync?'Engines synced · either lever moves both':'Engines independent',1300);}
 // keys are read every frame, so any number can be held together
 function heldKeys(dt){
-  const drive=(i,up,dn)=>{const d=(held[up]?1:0)-(held[dn]?1:0);if(!d){detent[i]=0;return;}if(detent[i])return;
+  const drive=(i,up,dn)=>{const d=(held[up]?1:0)-(held[dn]?1:0),key=d>0?up:dn;
+    if(!d||bumpOwned[i]||engineDetents.has(key))return;
     const v=S.lever[i],n=clamp(v+d*.55*dt,-1,1);
-    if(v!==0&&Math.sign(n)!==Math.sign(v)){putLever(i,0);detent[i]=1;}else putLever(i,n);}; // stops in neutral until the key is pressed again
+    if(v!==0&&Math.sign(n)!==Math.sign(v)){putLever(i,0);engineDetents.add(key);}else putLever(i,n);}; // stops in neutral until the key is pressed again
   drive(0,'w','s');if(!sync||!(held.w||held.s))drive(1,'ArrowUp','ArrowDown');
   const rd=(held.ArrowRight?1:0)-(held.ArrowLeft?1:0);if(rd)setRud(S.rud+rd*22*dt);
 }
@@ -2585,8 +2608,9 @@ lv.forEach((el,i)=>{
   // grab anywhere on the track and slide: the lever moves by how far you drag, it never jumps to where you touched
   let g0=null;const raw=v=>v===0?0:sgn(v)*(.13+.87*Math.abs(v)),notch=v=>Math.abs(v)<.13?0:sgn(v)*(Math.abs(v)-.13)/.87;
   const set=e=>{if(!g0)return;const r=tr.getBoundingClientRect();setLever(i,notch(clamp(g0.v-2*(e.clientY-g0.y)/r.height,-1,1)));};
-  inputResetters.push(()=>g0=null);
-  tr.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive())return;capturePointer(el,e.pointerId);g0={id:e.pointerId,y:e.clientY,v:raw(S.lever[i])};tr.focus({preventScroll:true});e.preventDefault();});
+  const cancelDrag=()=>{if(!g0)return;const {id}=g0;g0=null;forgetPointer(el,id);if(el.hasPointerCapture(id))el.releasePointerCapture(id);};
+  inputResetters.push(cancelDrag);engineInputResetters.push(cancelDrag);
+  tr.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive()||g0)return;capturePointer(el,e.pointerId);g0={id:e.pointerId,y:e.clientY,v:raw(S.lever[i])};tr.focus({preventScroll:true});e.preventDefault();});
   for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{if(g0&&g0.id===e.pointerId)g0=null;forgetPointer(el,e.pointerId);});
   // bump: hold for a nudge at dead slow in gear, let go and she drops back to neutral
   el.querySelectorAll('.bmp').forEach(b=>bindHoldButton(b,{kind:'bump',engine:i,direction:+b.dataset.d}));
@@ -2601,16 +2625,17 @@ lv.forEach((el,i)=>{
 });
 [['thL',-1],['thR',1]].forEach(([id,d])=>bindHoldButton($(id),{kind:'thruster',direction:d}));
 {const ri=$('rud'),box=ri.parentElement,setX=e=>{const r=ri.getBoundingClientRect();const t=clamp((e.clientX-r.left-17)/Math.max(1,r.width-34),0,1);let v=Math.round(t*70-35);if(Math.abs(v)<=1)v=0;setRud(v);};
- box.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive())return;capturePointer(box,e.pointerId);setX(e);ri.focus({preventScroll:true});e.preventDefault();});
- box.addEventListener('pointermove',e=>{if(canDrive()&&box.hasPointerCapture(e.pointerId))setX(e);});
- for(const event of ['pointerup','pointercancel','lostpointercapture'])box.addEventListener(event,e=>forgetPointer(box,e.pointerId));
+ let rudderPointer=null;inputResetters.push(()=>rudderPointer=null);
+ box.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive()||rudderPointer!==null)return;rudderPointer=e.pointerId;capturePointer(box,e.pointerId);setX(e);ri.focus({preventScroll:true});e.preventDefault();});
+ box.addEventListener('pointermove',e=>{if(canDrive()&&rudderPointer===e.pointerId&&box.hasPointerCapture(e.pointerId))setX(e);});
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])box.addEventListener(event,e=>{if(rudderPointer===e.pointerId)rudderPointer=null;forgetPointer(box,e.pointerId);});
  ri.addEventListener('input',()=>{if(canDrive())setRud(+ri.value);else ri.value=S.rud;});
  box.addEventListener('click',e=>e.preventDefault());}
 const setRud=v=>{S.rud=clamp(v,-35,35);$('rud').value=S.rud;};
 const allStop=()=>{
   if(state!=='play')return;
-  for(const key of ['w','s','ArrowUp','ArrowDown'])delete held[key];detent.fill(0);
-  for(const clearBump of bumpResetters)clearBump();
+  for(const key of ['w','s','ArrowUp','ArrowDown'])delete held[key];engineDetents.clear();
+  for(const clearEngineInput of engineInputResetters)clearEngineInput();
   bumpOwned.fill(false);S.lever=[0,0];
 }; // engines only; the rudder stays where it is (Midships centres it)
 $('stop').onclick=allStop;$('syncBtn').onclick=toggleSync;
@@ -2623,28 +2648,42 @@ const actionTargetReady=()=>mooringSection==='lines'&&lines.some(l=>l.state==='f
 $('lgBtn').onclick=()=>{if(actionTargetReady())letGo();};
 lnBtns.forEach((b,i)=>b.onclick=()=>lineClick(i));
 
-cv.addEventListener('wheel',e=>{zoomMul=clamp(zoomMul*(e.deltaY<0?1.1:1/1.1),.5,3);e.preventDefault();},{passive:false});
+const zoomBy=scale=>{zoomMul=clamp(zoomMul*scale,.4,4);};
+cv.addEventListener('wheel',e=>{
+  const unit=e.deltaMode===1?32:e.deltaMode===2?AH:1;
+  if(cv.inert||!e.deltaY)return;
+  zoomBy(Math.exp(-e.deltaY*unit*Math.log(1.1)/100));
+  invalidateFrame();
+  e.preventDefault();
+},{passive:false});
 // view: drag orbits, right-drag (or shift-drag) pans, two fingers twist and pinch, double-click resets
-const camOff={x:0,y:0},pts=new Map();let drag=null,g2=null;
-const gest=()=>{const[a,b]=[...pts.values()];return{a:Math.atan2(b.y-a.y,b.x-a.x),d:Math.hypot(b.x-a.x,b.y-a.y)||1};};
-cv.addEventListener('pointerdown',e=>{capturePointer(cv,e.pointerId);cv.focus({preventScroll:true});pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pts.size===2){g2=gest();drag=null;}else drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.button===2||e.shiftKey};});
+const camOff={x:0,y:0},pts=new Map();let g2=null;
+const gest=()=>{const[a,b]=pts.values();return{a:Math.atan2(b.y-a.y,b.x-a.x),d:Math.hypot(b.x-a.x,b.y-a.y)};};
+cv.addEventListener('pointerdown',e=>{
+  if(cv.inert||pts.size===2||(e.button!==0&&e.button!==2))return;
+  capturePointer(cv,e.pointerId);cv.focus({preventScroll:true});
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});
+  if(pts.size===2)g2=gest();
+});
 cv.addEventListener('pointermove',e=>{
-  if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pts.size===2&&g2){const n=gest(),da=n.a-g2.a;rotv-=Math.atan2(Math.sin(da),Math.cos(da));zoomMul=clamp(zoomMul*n.d/g2.d,.4,4);g2=n;return;}
-  if(!drag||drag.id!==e.pointerId)return;
-  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
-  if(drag.t){const s=camD*.7/AH,c0=Math.cos(yawE),s0=Math.sin(yawE),f=dy*s/Math.max(.35,Math.sin(pitchE)),r=-dx*s;
+  const p=pts.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  invalidateFrame();
+  if(pts.size===2){
+    const n=gest();
+    if(g2.d>=8&&n.d>=8){const da=n.a-g2.a;rotv-=Math.atan2(Math.sin(da),Math.cos(da));zoomBy(n.d/g2.d);}
+    g2=n;return;
+  }
+  if(p.pan){const s=camD*.7/AH,c0=Math.cos(yawE),s0=Math.sin(yawE),f=dy*s/Math.max(.35,Math.sin(pitchE)),r=-dx*s;
     const nx=clamp(camOff.x+c0*r-s0*f,-300,300),ny=clamp(camOff.y-s0*r-c0*f,-300,300);cam.x+=nx-camOff.x;cam.y+=ny-camOff.y;camOff.x=nx;camOff.y=ny;}
   else{rotv-=dx*.006;pitch=clamp((topDown?1.5:pitch)+dy*.005,.1,1.5);topDown=false;}
 });
 ['pointerup','pointercancel','lostpointercapture'].forEach(n=>cv.addEventListener(n,e=>{
-  pts.delete(e.pointerId);forgetPointer(cv,e.pointerId);g2=null;drag=null;
-  if(pts.size===1){const [id,p]=pts.entries().next().value;drag={id,x:p.x,y:p.y,t:false};}
-  else if(pts.size===2)g2=gest();
+  if(!pts.delete(e.pointerId))return;
+  forgetPointer(cv,e.pointerId);g2=null;
 }));
 cv.addEventListener('contextmenu',e=>e.preventDefault());
-cv.addEventListener('dblclick',()=>{camOff.x=camOff.y=0;zoomMul=1;rotv=0;pitch=.27;topDown=false;chase=false;});
+cv.addEventListener('dblclick',()=>{if(cv.inert)return;camOff.x=camOff.y=0;zoomMul=1;rotv=0;pitch=.27;topDown=false;chase=false;invalidateFrame();});
 
 function setMooringSection(section){
   const panels={anchors:'anchorBody',lines:'lnBody',fenders:'fenderBody'};
@@ -2677,7 +2716,8 @@ addEventListener('keydown',e=>{
     if(k==='Enter'&&modal===$('menu')&&!e.target.closest('button,input,select,textarea,a,[contenteditable]')){paused?resume():start();e.preventDefault();}
     return;
   }
-  if(e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
+  if(e.target.closest('input:not([type="range"]),textarea,select,[contenteditable="true"]'))return;
+  if(e.target.closest('input[type="range"]')&&(/^Arrow/.test(k)||['Home','End','PageUp','PageDown'].includes(k)))return;
   if((k===' '||k==='Enter')&&e.target.closest('button,a'))return;
   if(state==='play'){
     if(k==='Escape'){if(!e.repeat){if(mooringSection)setMooringSection(null);else openMenu();}e.preventDefault();return;}
@@ -2698,13 +2738,13 @@ addEventListener('keydown',e=>{
     else if(k==='a'||k==='d'){if(!e.repeat||inputSources.has('shortcut:'+k))setHeldInput('shortcut:'+k,{kind:'thruster',direction:k==='a'?-1:1});}
     else if(k==='r'){if(!e.repeat)start();}
     else if(k==='[')rotv-=.1;else if(k===']')rotv+=.1;else if(k==='t'){if(!e.repeat)topDown=!topDown;}else if(k==='v'){if(!e.repeat)chase=!chase;}
-    else if(k==='='||k==='+')zoomMul=clamp(zoomMul*1.15,.5,3);else if(k==='-')zoomMul=clamp(zoomMul/1.15,.5,3);
+    else if(k==='='||k==='+')zoomBy(1.15);else if(k==='-')zoomBy(1/1.15);
     else used=false;
     if(used)e.preventDefault();
   }
 });
 addEventListener('keyup',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;
-  delete held[k];
+  delete held[k];engineDetents.delete(k);
   if(k==='a'||k==='d'||k==='h'||k==='j')setHeldInput('shortcut:'+k,null);
 });
 addEventListener('blur',releaseControls);

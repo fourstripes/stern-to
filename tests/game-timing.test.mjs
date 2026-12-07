@@ -49,3 +49,21 @@ test('camera matrices are current before overlays project points for a changed v
   assert.equal(checked, true);
   assert.deepEqual(h.errors.map(String), []);
 });
+
+test('the anchorage reveal follows simulation time and holds its final view', t => {
+  const views = [];
+  for (const frameMs of [1000 / 30, 1000 / 120]) {
+    const h = createGameHarness(); t.after(() => h.close());
+    h.click('go');
+    h.run('S.done=true;S.cineT=0;rotv=.7;pitch=.8;zoomMul=1.4;');
+    h.advance(5000, frameMs);
+    const view = h.read('({yaw:yawE,pitch,zoom:zoomMul,done:S.cineDone})');
+    assert.equal(view.done, true);
+    assert.ok(Math.abs(view.yaw - 1.15) < 1e-10);
+    h.advance(600, frameMs);
+    assert.deepEqual(h.read('({yaw:yawE,pitch,zoom:zoomMul,done:S.cineDone})'), view);
+    assert.deepEqual(h.errors.map(String), []);
+    views.push(view);
+  }
+  assert.deepEqual(views[0], views[1]);
+});

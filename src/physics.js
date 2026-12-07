@@ -32,39 +32,41 @@ export function createVesselPhysics(ship) {
 
 export function vesselForces(model, state) {
   const { u, v, r } = state;
-  // ahead, the wake runs away from the screw and thrust falls with speed; astern while still making headway the screw
-  // bites harder into the oncoming water, so it brakes a little more (and the same, mirrored, going astern)
-  const thrust = rpm => (rpm >= 0 ? model.thrustAhead : -model.thrustAstern) * rpm * rpm - model.thrustFade * Math.abs(rpm) * u;
-  const port = thrust(state.rpm[0]), starboard = thrust(state.rpm[1]);
-  let X = port + starboard - (model.surgeLinear * u + model.surgeQuadratic * u * Math.abs(u));
+  // Each screw sees a different axial flow during a turn. Thrust falls as
+  // local flow builds in the direction of thrust, and rises when braking.
+  let X = -model.surgeLinear * u - model.surgeQuadratic * u * Math.abs(u);
   let Y = -model.swayLinear * v - model.swayQuadratic * v * Math.abs(v);
-  let N = (port - starboard) * model.propArm
-    - model.yawLinear * r - model.yawQuadratic * r * Math.abs(r)
+  let N = -model.yawLinear * r - model.yawQuadratic * r * Math.abs(r)
     - model.yawSurge * Math.abs(u) * r;
 
-  // Prop walk from outward-turning twin screws. A propeller going astern walks the
-  // stern sideways: the port (left-handed) screw to starboard, the starboard screw
-  // to port. Both astern cancel; one ahead and one astern adds to the twisting
-  // couple. It is strongest from rest or making sternway and fades with headway.
-  const walkFade = clamp(1 - Math.max(0, u) / 3, .2, 1);
-  const walk = .045 * walkFade * (Math.max(-port, 0) - Math.max(-starboard, 0));
-  Y += walk;
-  N += model.rudderArm * walk;
-
-  // Resolve the local flow normal to the rudder, including stern motion.
-  // Without prop wash, F dot velocity is always <= 0. The induced axial drag
-  // prevents a rudder from creating energy while it turns a coasting boat.
   const delta = state.rud * DEG;
   const sin = Math.sin(delta), cos = Math.cos(delta);
-  const flowSquared = u * Math.abs(u)
-    + .45 * (Math.max(port, 0) + Math.max(starboard, 0)) / model.rudderCoefficient;
-  const axialFlow = Math.sign(flowSquared) * Math.sqrt(Math.abs(flowSquared));
   const lateralFlow = v + model.rudderArm * r;
-  const normalForce = -model.rudderCoefficient * Math.abs(axialFlow)
-    * (axialFlow * sin + lateralFlow * cos);
-  X += normalForce * sin;
-  Y += normalForce * cos;
-  N += model.rudderArm * normalForce * cos;
+  const rudderCoefficient = model.rudderCoefficient * .5;
+  for (let i = 0; i < 2; i++) {
+    const side = i === 0 ? -1 : 1, offset = side * model.propArm;
+    const rpm = state.rpm[i], localSurge = u - offset * r;
+    const bollard = rpm >= 0 ? model.thrustAhead : -model.thrustAstern;
+    const thrust = bollard * rpm * rpm - model.thrustFade * Math.abs(rpm) * localSurge;
+
+    // Reverse gear walks outward-turning screws in opposite directions.
+    // A screw in ahead gear can also exert drag, with no astern prop walk.
+    const walk = rpm < 0 ? -side * .045 * Math.max(-thrust, 0)
+      * clamp(1 - Math.max(0, localSurge) / 3, .2, 1) : 0;
+
+    // Only the ahead jet reaches its rudder. Resolve the force normal to the
+    // blade, including its axial drag and the yaw moment from its offset.
+    const wash = rpm > 0 ? .45 * Math.max(thrust, 0) / rudderCoefficient : 0;
+    const flowSquared = localSurge * Math.abs(localSurge) + wash;
+    const axialFlow = Math.sign(flowSquared) * Math.sqrt(Math.abs(flowSquared));
+    const normalForce = -rudderCoefficient * Math.abs(axialFlow)
+      * (axialFlow * sin + lateralFlow * cos);
+    const axialForce = thrust + normalForce * sin;
+    const lateralForce = walk + normalForce * cos;
+    X += axialForce;
+    Y += lateralForce;
+    N += model.rudderArm * lateralForce - offset * axialForce;
+  }
 
   const bowThrust = state.thrAct * model.thrusterForce * clamp(1 - Math.abs(u) / 4, 0, 1);
   Y += bowThrust;
@@ -85,23 +87,34 @@ export function bodyAcceleration(model, velocity, forces) {
 
 export function resolveContact(model, velocity, contact) {
   const { a, b, nx, ny, otherU = 0, otherV = 0, restitution = .15, friction = .25 } = contact;
-  let { u, v, r } = velocity;
-  const normalSpeed = (u - r * b - otherU) * nx + (v + r * a - otherV) * ny;
+  const { u, v, r } = velocity;
+  const relativeU = u - r * b - otherU, relativeV = v + r * a - otherV;
+  const normalSpeed = relativeU * nx + relativeV * ny;
   if (normalSpeed >= 0) return { u, v, r, impact: 0, normalImpulse: 0, tangentImpulse: 0 };
-  const arm = a * ny - b * nx;
-  const effectiveMass = nx * nx / model.mx + ny * ny / model.my + arm * arm / model.iz;
-  const normalImpulse = -(1 + restitution) * normalSpeed / effectiveMass;
-  u += normalImpulse * nx / model.mx;
-  v += normalImpulse * ny / model.my;
-  r += normalImpulse * arm / model.iz;
 
-  // Friction acts on the velocity remaining after the normal impulse.
-  const tx = -ny, ty = nx, tangentArm = a * ty - b * tx;
-  const tangentSpeed = (u - r * b - otherU) * tx + (v + r * a - otherV) * ty;
-  const tangentMass = tx * tx / model.mx + ty * ty / model.my + tangentArm * tangentArm / model.iz;
-  const tangentImpulse = clamp(-tangentSpeed / tangentMass, -friction * normalImpulse, friction * normalImpulse);
-  u += tangentImpulse * tx / model.mx;
-  v += tangentImpulse * ty / model.my;
-  r += tangentImpulse * tangentArm / model.iz;
-  return { u, v, r, impact: -normalSpeed, normalImpulse, tangentImpulse };
+  const tx = -ny, ty = nx;
+  const normalArm = a * ny - b * nx, tangentArm = a * ty - b * tx;
+  const tangentSpeed = relativeU * tx + relativeV * ty;
+  // The contact inverse-mass matrix couples normal and tangential impulses.
+  // Solve both together to preserve the separating speed after applying friction.
+  const normalResponse = nx * nx / model.mx + ny * ny / model.my + normalArm ** 2 / model.iz;
+  const tangentResponse = tx * tx / model.mx + ty * ty / model.my + tangentArm ** 2 / model.iz;
+  const crossResponse = nx * tx / model.mx + ny * ty / model.my + normalArm * tangentArm / model.iz;
+  const normalChange = -(1 + restitution) * normalSpeed;
+  const determinant = normalResponse * tangentResponse - crossResponse ** 2;
+  let normalImpulse = (tangentResponse * normalChange + crossResponse * tangentSpeed) / determinant;
+  let tangentImpulse = -(normalResponse * tangentSpeed + crossResponse * normalChange) / determinant;
+  // Stick if the required impulse fits inside the friction cone. Otherwise
+  // slide along its limit and keep the same normal separation target.
+  if (Math.abs(tangentImpulse) > friction * normalImpulse) {
+    const ratio = Math.sign(tangentImpulse) * friction;
+    normalImpulse = normalChange / (normalResponse + crossResponse * ratio);
+    tangentImpulse = normalImpulse * ratio;
+  }
+  return {
+    u: u + (normalImpulse * nx + tangentImpulse * tx) / model.mx,
+    v: v + (normalImpulse * ny + tangentImpulse * ty) / model.my,
+    r: r + (normalImpulse * normalArm + tangentImpulse * tangentArm) / model.iz,
+    impact: -normalSpeed, normalImpulse, tangentImpulse
+  };
 }

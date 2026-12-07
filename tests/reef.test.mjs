@@ -66,3 +66,40 @@ test('the reef run: the tide runs along the pass, and driving through every ring
   assert.equal(r.done, true); assert.equal(r.banner, 'reef');
   assert.deepEqual(h.errors.map(String), []);
 });
+
+test('a yacht drifting in the pass has ground speed and can strike a fixed obstacle', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.click('go');
+  const result = h.read(`(() => {
+    tideV = .65;
+    Object.assign(S, {x: 0, y: 890, psi: Math.PI/2, u: 0, v: 0, r: 0, damage: 0});
+    const before = playerContact();
+    contactAt({kind: 'reef'}, 0, -1, .5, S.x, S.y);
+    return {before: before.vy, after: playerContact().vy, damage: S.damage, yaw: S.r};
+  })()`);
+  assert.ok(Math.abs(result.before - .65) < 1e-9);
+  assert.ok(Math.abs(result.after + .65 * .15) < 1e-9, 'fixed reef reverses part of the ground approach speed');
+  assert.ok(result.damage > 0);
+  assert.equal(result.yaw, 0, 'a centreline hit has no lever arm');
+});
+
+test('changing offshore weather preserves crest phase at the yacht', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const result = h.read(`(() => {
+    Object.assign(S, {x: 390, y: 1390});
+    T = 140;
+    setWaves();
+    const angle = () => {
+      const w = WV[6], coordinate = oceanWrap(waterSettings,w.dx,w.dz,S.x,S.y).s;
+      return w.k * coordinate - w.ph;
+    };
+    const before = angle();
+    Object.assign(env, {oFrom: 155, oLam: 190, oAmp: 2.8});
+    setWaves();
+    const delta = angle() - before;
+    return {phaseError: Math.atan2(Math.sin(delta),Math.cos(delta)), amp: WV[6].amp, uniform: uW[6].w};
+  })()`);
+  assert.ok(Math.abs(result.phaseError) < 1e-10);
+  assert.equal(result.amp, 2.8);
+  assert.equal(result.uniform, 2.8);
+});

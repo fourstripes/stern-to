@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createGameHarness } from './helpers/game-harness.mjs';
+
+function play(t) {
+  const h = createGameHarness();
+  t.after(() => h.close());
+  h.click('go');
+  return h;
+}
+
+test('releasing and pressing an engine key between simulation ticks clears the neutral detent', t => {
+  const h = play(t);
+  h.run('S.lever[0]=.005');
+  h.key('keydown', 's');
+  h.run('heldKeys(FIXED_STEP)');
+  assert.equal(h.read('S.lever[0]'), 0);
+  h.run('heldKeys(FIXED_STEP)');
+  assert.equal(h.read('S.lever[0]'), 0, 'holding the same key stops at neutral');
+
+  h.key('keyup', 's');
+  h.key('keydown', 's');
+  h.run('heldKeys(FIXED_STEP)');
+  assert.ok(h.read('S.lever[0]') < 0);
+});
+
+test('All stop cancels an active engine drag and keeps the thruster and rudder available', t => {
+  const h = play(t);
+  const portTrack = '#lvP .track';
+  h.key('keydown', 'a');
+  h.run('setRud(12)');
+  h.pointer(portTrack, 'pointerdown', { clientY: 200 });
+  h.pointer('lvP', 'pointermove', { clientY: 170 });
+  assert.ok(h.read('S.lever[0]') > 0);
+
+  h.click('stop');
+  assert.equal(h.element('lvP').hasPointerCapture(1), false);
+  h.pointer('lvP', 'pointermove', { clientY: 150 });
+  assert.deepEqual(h.read('[...S.lever,S.thr,S.rud]'), [0, 0, -1, 12]);
+
+  h.pointer(portTrack, 'pointerdown', { pointerId: 2, clientY: 200 });
+  h.pointer('lvP', 'pointermove', { pointerId: 2, clientY: 170 });
+  assert.ok(h.read('S.lever[0]') > 0);
+});
+
+test('a held bump keeps its dead-slow setting while both engines are synced', t => {
+  const h = play(t);
+  const bump = '#lvP [data-d="1"]';
+  h.click('syncBtn');
+  h.pointer(bump, 'pointerdown');
+  h.key('keydown', 'w');
+  h.run('heldKeys(FIXED_STEP)');
+  h.key('keydown', 'End', { target: '#lvS .track' });
+  assert.deepEqual(h.read('S.lever'), [.37, .37]);
+
+  h.pointer(bump, 'pointerup');
+  assert.deepEqual(h.read('S.lever'), [0, 0]);
+  h.run('heldKeys(FIXED_STEP)');
+  assert.ok(h.read('S.lever[0]') > 0);
+  assert.equal(h.read('S.lever[0]'), h.read('S.lever[1]'));
+});
+
+test('the focused rudder keeps native range keys and permits gameplay shortcuts', t => {
+  const h = play(t);
+  h.element('rud').focus();
+  assert.equal(h.key('keydown', 'ArrowUp').defaultPrevented, false);
+  assert.equal(h.read('!!held.ArrowUp'), false);
+  h.run('setRud(12)');
+  h.key('keydown', 'c');
+  assert.equal(h.read('S.rud'), 0);
+  h.key('keydown', 'p');
+  assert.equal(h.read('hold'), true);
+  h.key('keydown', 'Escape');
+  assert.equal(h.element('menu').hidden, false);
+});
+
+test('a second touch on the rudder cannot take over the active drag', t => {
+  const h = play(t);
+  const rudder = h.element('rud').parentElement;
+  h.pointer(rudder, 'pointerdown', { clientX: 540 });
+  const initial = h.read('S.rud');
+  assert.ok(initial < 0);
+  h.pointer(rudder, 'pointerdown', { pointerId: 2, clientX: 740 });
+  h.pointer(rudder, 'pointermove', { pointerId: 2, clientX: 760 });
+  assert.equal(h.read('S.rud'), initial);
+  h.pointer(rudder, 'pointercancel', { clientX: 540 });
+  h.pointer(rudder, 'pointerdown', { pointerId: 3, clientX: 740 });
+  assert.ok(h.read('S.rud') > 0);
+});
+
+test('wheel zoom follows vertical distance and ignores horizontal scrolling', t => {
+  const h = play(t);
+  const wheel = options => {
+    const event = new h.window.WheelEvent('wheel', { bubbles: true, cancelable: true, ...options });
+    h.element('gl').dispatchEvent(event);
+    return event;
+  };
+  assert.equal(wheel({ deltaX: 120 }).defaultPrevented, false);
+  assert.equal(h.read('zoomMul'), 1);
+
+  assert.equal(wheel({ deltaY: -100 }).defaultPrevented, true);
+  const zoom = h.read('zoomMul');
+  assert.ok(Math.abs(zoom - 1.1) < 1e-12);
+  h.run('zoomMul=1');
+  for (let i = 0; i < 10; i++) wheel({ deltaY: -10 });
+  assert.ok(Math.abs(h.read('zoomMul') - zoom) < 1e-12);
+});
+
+test('a third touch leaves pinch intact and the remaining pointer resumes its pan', t => {
+  const h = play(t);
+  const touch = (type, pointerId, clientX, options = {}) =>
+    h.pointer('gl', type, { pointerId, clientX, clientY: 200, ...options });
+  touch('pointerdown', 1, 100, { shiftKey: true });
+  touch('pointerdown', 2, 200);
+  touch('pointerdown', 3, 400);
+  touch('pointermove', 3, 500);
+  assert.deepEqual(h.read('[zoomMul,rotv]'), [1, 0]);
+  touch('pointermove', 2, 250);
+  assert.equal(h.read('zoomMul'), 1.5);
+  touch('pointerup', 3, 500);
+  touch('pointerup', 2, 250);
+  touch('pointermove', 1, 140);
+  assert.ok(h.read('camOff.x') < 0);
+  assert.equal(h.read('rotv'), 0);
+});
+
+test('dragging the paused camera draws a new view without advancing the yacht', t => {
+  const h = play(t);
+  h.click('pauseBtn');
+  h.frame(800);
+  assert.equal(h.pendingFrames, 0);
+  const before = h.read('[T, yawE]');
+  h.pointer('gl', 'pointerdown', {clientX: 120, clientY: 200});
+  h.pointer('gl', 'pointermove', {clientX: 160, clientY: 200});
+  assert.equal(h.pendingFrames, 1);
+  h.frame();
+  const after = h.read('[T, yawE]');
+  assert.equal(after[0], before[0]);
+  assert.notEqual(after[1], before[1]);
+});

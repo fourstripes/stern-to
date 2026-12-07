@@ -2,6 +2,25 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
+test('only a loaded chain running under a fast hull can add damage above the scrape cap', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.click('go');
+  const result = h.read(`(() => {
+    function trial(speed, length) {
+      reset(); state = 'play'; obstacles = []; worldEdge = false; env.wk = env.sh = 0;
+      Object.assign(S, {x: 0, y: 0, psi: 0, u: speed, v: 0, r: 0, damage: 55});
+      const anchor = {side: 0, x: 0, y: 0, L0: length, held: true, paying: false, set: true};
+      S.anchors = [anchor];
+      step(1/60);
+      return {damage: S.damage, load: anchor.load};
+    }
+    return {tight: trial(5, 18), loose: trial(5, 40), slow: trial(.4, 18)};
+  })()`);
+  assert.ok(result.tight.load > .5 && result.tight.damage > 55);
+  assert.deepEqual(result.loose, {damage: 55, load: 0});
+  assert.equal(result.slow.damage, 55);
+});
+
 // The row is a Med moor: the arrow leads to a drop zone ahead of the berth, the chain runs out with her as she backs in,
 // and two anchors holding ahead score best; the other harbours have no zone.
 test('the row guides to a drop zone, pays chain out while backing in and rewards two anchors', t => {
