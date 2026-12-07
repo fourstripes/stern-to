@@ -1778,25 +1778,47 @@ function buildSlipMarker(){
   slipG.position.set(slip.x,.9,slip.y);slipG.rotation.y=-slip.h;
 }
 const newDyn=()=>({y:0,vy:0,rx:0,vrx:0,rz:0,vrz:0,pu:0,acc:0});
+// Five Gauss–Legendre strips over the waterline, with two probes across each strip.
+// The hull's width sets each strip's area. Water height and its moments give the
+// equilibrium heave, pitch and roll of a plane fitted to the whole waterplane.
+const waterplane=(()=>{
+  const nodes=[-.906179846,-.538469310,0,.538469310,.906179846];
+  const weights=[.236926885,.478628670,.568888889,.478628670,.236926885];
+  const strips=nodes.map((node,i)=>{
+    const x=25*node,halfWidth=HULL_WL(x);
+    return {x,z:halfWidth/Math.sqrt(3),area:weights[i]*halfWidth};
+  });
+  const area=strips.reduce((sum,strip)=>sum+strip.area,0);
+  for(const strip of strips)strip.area/=area;
+  const centre=strips.reduce((sum,strip)=>sum+strip.area*strip.x,0);
+  const pitchMoment=strips.reduce((sum,strip)=>sum+strip.area*(strip.x-centre)**2,0);
+  const rollMoment=strips.reduce((sum,strip)=>sum+strip.area*strip.z**2,0);
+  return {strips,centre,pitchMoment,rollMoment};
+})();
 function pose(g,st,x,z,psi,l,b,roll,pitch,dt,gn){gn=gn||1;
-  const cs=Math.cos(psi),sn=Math.sin(psi),hl=l*.4,hb=b*.45,k=Math.min(1,22/l)*.6+.3;
-  const hf=waveH(x+cs*hl,z+sn*hl),ha=waveH(x-cs*hl,z-sn*hl),hp=waveH(x+sn*hb,z-cs*hb),hs=waveH(x-sn*hb,z+cs*hb);
-  /* heave and pitch follow the sea as the hull actually meets it: the samples spread over her length and beam already
-     average out the short seas, so a long ocean swell lifts her right up its crest and drops her into the trough */
-  const hk=Math.min(gn,1.5)*.86,pk=gn*.9; /* she is heavy: she rides through a little of each crest and trough instead of tracking every one */
-  const ty=(waveH(x,z)*.4+(hf+ha+hp+hs)*.15)*hk,trx=-Math.atan2(hs-hp,2*hb)*k*1.1*gn-roll,trz=Math.atan2(hf-ha,2*hl)*pk+pitch;
-  // each boat has its own roll, pitch and heave period, so it lags the wave and overshoots
-  /* periods of a real yacht: roll about 0.78 s per metre of beam (a 50 m yacht about 7 s, the 74 m about 10 s), pitch and
-     heave a few seconds; lightly damped in roll, so a big yacht leans slowly into a sea and keeps rolling after it */
-  const wr=TAU/Math.max(2.6,.92*b),wp=TAU/Math.max(1.2,.46*Math.sqrt(l)),wh=TAU/Math.max(1.2,.42*Math.sqrt(l));
-  stepDampedSpring(st,'rx','vrx',trx,wr,.28,dt); /* stabilisers keep a slow roll from building up in a beam sea */
-  /* heave and pitch spring towards the moving sea, damped against how fast the water itself is rising and tilting (not
-     against still water), so at speed into a big swell she climbs each crest and drops into each trough with it, with
-     only a little lag and overshoot, instead of falling behind until her bow buries and her middle hangs in the air */
-  const follow=(pk,vk,tk,tgt,w,z,vmax)=>{const vt=st[tk]==null||!(dt>0)?0:clamp((tgt-st[tk])/dt,-vmax,vmax);st[tk]=tgt;
-    const o={y:st[pk]-tgt,v:(st[vk]||0)-vt};stepDampedSpring(o,'y','v',0,w,z,dt);st[pk]=tgt+o.y;st[vk]=vt+o.v;};
-  follow('rz','vrz','tzP',trz,wp,.6,.6);
-  follow('y','vy','tyP',ty,wh,.6,8);
+  if(dt>0){
+    const cs=Math.cos(psi),sn=Math.sin(psi),lengthScale=l/50,beamScale=b/9.4;
+    let height=0,pitchMoment=0,rollMoment=0;
+    for(const strip of waterplane.strips){
+      const along=strip.x*lengthScale,across=strip.z*beamScale;
+      const px=x+cs*along,pz=z+sn*along;
+      const port=waveH(px+sn*across,pz-cs*across),starboard=waveH(px-sn*across,pz+cs*across);
+      const lift=strip.area*(port+starboard)*.5;
+      height+=lift;
+      pitchMoment+=(strip.x-waterplane.centre)*lift;
+      rollMoment+=strip.area*strip.z*(starboard-port)*.5;
+    }
+    const pitchSlope=pitchMoment/waterplane.pitchMoment;
+    const rollSlope=rollMoment/(waterplane.rollMoment*beamScale);
+    const heave=.86*(height-pitchSlope*waterplane.centre);
+    const rollGain=(Math.min(1,22/l)*.6+.3)*1.1*gn;
+    // The springs integrate actual hull velocity. Feeding the instantaneous
+    // surface velocity into that state made short chop drive the whole hull.
+    const wr=TAU/Math.max(2.6,.92*b),wp=TAU/Math.max(1.2,.46*Math.sqrt(l)),wh=TAU/Math.max(1.2,.42*Math.sqrt(l));
+    stepDampedSpring(st,'rx','vrx',-Math.atan(rollSlope)*rollGain-roll,wr,.28,dt);
+    stepDampedSpring(st,'rz','vrz',Math.atan(pitchSlope/lengthScale)*gn*.9+pitch,wp,.72,dt);
+    stepDampedSpring(st,'y','vy',heave,wh,.82,dt);
+  }
   g.position.set(x,st.y,z);g.rotation.set(st.rx,-psi,st.rz);
 }
 const ownDyn=newDyn();
