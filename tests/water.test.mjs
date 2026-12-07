@@ -240,6 +240,33 @@ test('diverted swell feeds a short train of geometric rises along the recorded t
   assert.deepEqual(wake.stopped, [0, 0]);
 });
 
+test('new stern waves spread farther at speed and lift more on the loaded quarter', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const wake = h.read(`(() => {
+    setShip('super');start();hold=true;env.wk=env.sh=0;KW.on=false;setWaves();
+    const x0=S.x,z0=S.y,B=BEAM/2,dt=.08;
+    const run=(speed,sway)=>{
+      resetTrail();Object.assign(S,{psi:0,u:speed,v:sway,r:0,stBank:0,stDn:0,stLump:0});
+      RY=S.y=z0;RP=0;
+      for(let i=0;i<75;i++){
+        RX=S.x=x0+i*speed*dt;T+=dt;sync3D(dt);
+      }
+      const origin=RX-LEN*.503;
+      const rise=(d,z=0)=>sternTrackH(origin-d,z0+z,B,1);
+      let peak=0,highest=-Infinity;
+      for(let d=3;d<10;d+=.15){
+        const y=rise(d);
+        if(y>highest){highest=y;peak=d;}
+      }
+      return {peak,side:rise(peak,B*.42)-rise(peak,-B*.42)};
+    };
+    return {cruise:run(6,0),fast:run(9.5,0),starboard:run(6,2.4),port:run(6,-2.4)};
+  })()`);
+  assert.ok(wake.fast.peak > wake.cruise.peak + .8, `peak distances: ${JSON.stringify(wake)}`);
+  assert.ok(wake.starboard.side > wake.cruise.side + .025, `starboard load: ${JSON.stringify(wake)}`);
+  assert.ok(wake.port.side < wake.cruise.side - .025, `port load: ${JSON.stringify(wake)}`);
+});
+
 test('both quarter sheets sit on the moving sea and fade before they extend behind the transom', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.run(`setShip('super');start();hold=true;env.wk=env.sh=0;KW.on=false;

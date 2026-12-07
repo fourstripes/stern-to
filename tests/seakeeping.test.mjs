@@ -62,3 +62,16 @@ test('wind chop alone barely lifts a yacht, while an offshore swell still carrie
     assert.ok(offshore.pitch > .06, `${ship} still pitches offshore`);
   }
 });
+
+test('the flared bow gains support deeper in a crest and loses it as the bilge emerges', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const {calm, bowDeep, midshipsDeep, bowEmerging, midshipsEmerging} = h.read(`(() => {
+    const bow = waterplane.strips.at(-1).displacement;
+    const midships = waterplane.strips[2].displacement;
+    return {calm: [-.2, 0, .2].map(bow), bowDeep: bow(2.5), midshipsDeep: midships(2.5),
+      bowEmerging: bow(-1.4), midshipsEmerging: midships(-1.4)};
+  })()`);
+  assert.ok(calm.every(value => value === 0));
+  assert.ok(bowDeep > midshipsDeep + .12, 'a deep crest reaches the wider flare');
+  assert.ok(bowEmerging > midshipsEmerging + .16, 'the narrower forward bilge loses less displacement than a full-width section');
+});

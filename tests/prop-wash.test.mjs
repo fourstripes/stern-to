@@ -106,7 +106,9 @@ test('a released plume broadens, feeds surface bubbles and fades as the same was
     S.thrAct=0;
     tick(179);
     const carried={y:q.y,depth:q.depth,radius:q.radius,strength:q.strength,white:q.surfaceStrength,
-      surfaceAge:q.surfaceAge,present:S.thrustWash.includes(q),shed:parts.filter(p=>p.jet).length};
+      surfaceAge:q.surfaceAge,present:S.thrustWash.includes(q),shed:parts.filter(p=>p.jet).length,
+      surfaceY:q.surfaceY,separation:Math.hypot(q.surfaceX-q.x,q.surfaceY-q.y),
+      speed:Math.hypot(q.vx,q.vy),surfaceSpeed:Math.hypot(q.surfaceVX,q.surfaceVY)};
     tick(280);
     return {start,carried,cleared:S.thrustWash.length===0};
   })()`);
@@ -116,5 +118,7 @@ test('a released plume broadens, feeds surface bubbles and fades as the same was
   assert.ok(plume.carried.y < plume.start.y - 4);
   assert.ok(plume.carried.radius > plume.start.radius * 1.8);
   assert.ok(plume.carried.depth > 0 && plume.carried.strength > .2 && plume.carried.white > .12);
+  assert.ok(plume.carried.surfaceY < plume.start.y && plume.carried.separation > .6);
+  assert.ok(plume.carried.surfaceSpeed < plume.carried.speed);
   assert.ok(plume.carried.shed > 0 && plume.cleared);
 });

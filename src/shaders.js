@@ -31,6 +31,7 @@ export const HULL_GLSL=`
 uniform vec4 uShip,uHull;uniform float uQuarter;uniform vec2 uStern;uniform vec4 uHullPl;
 const int STERN_TRACK_N=24;
 uniform vec4 uSternTrack[STERN_TRACK_N],uSternTrackBox;uniform float uSternTrackN;
+uniform float uSternTrackBank[STERN_TRACK_N];
 /* A rounded transom tapers from 93% of the beam to 70% at the flat face. The
    two radii scale with the hull dimensions, including on the narrower boats. */
 vec3 sternOutline(vec2 p,float L,float B){
@@ -56,8 +57,8 @@ vec3 wakeMound(vec2 q,vec2 peak,vec2 radius){
    The returned slopes light the same shapes without revealing mesh facets. */
 vec3 sternTrackH(vec2 p,float B,float sc){
   if(uSternTrackN<2.||any(lessThan(p,uSternTrackBox.xy))||any(greaterThan(p,uSternTrackBox.zw)))return vec3(0.);
-  float closest=1e5,along=0.,span=0.,strength=0.,overrun=0.;
-  vec2 pathAxis=vec2(0.),spanGrad=vec2(0.),alongGrad=vec2(0.),ampGrad=vec2(0.);
+  float closest=1e5,along=0.,span=0.,strength=0.,overrun=0.,bank=0.;
+  vec2 pathAxis=vec2(0.),spanGrad=vec2(0.),alongGrad=vec2(0.),ampGrad=vec2(0.),bankGrad=vec2(0.);
   for(int i=1;i<STERN_TRACK_N;i++){
     if(float(i)>=uSternTrackN)break;
     vec4 a=uSternTrack[i-1],b=uSternTrack[i];vec2 e=b.xy-a.xy,d=p-a.xy;
@@ -67,21 +68,29 @@ vec3 sternTrackH(vec2 p,float B,float sc){
       closest=sq;along=mix(a.z,b.z,t)/sc;strength=mix(a.w,b.w,t);
       float invLen=inversesqrt(rr);pathAxis=e*invLen;
       spanGrad=vec2(-pathAxis.y,pathAxis.x)/B;span=dot(d,spanGrad);
-      float inside=step(0.,raw)*step(raw,1.);
-      alongGrad=inside*pathAxis*(b.z-a.z)*invLen/sc;
-      ampGrad=inside*pathAxis*(b.w-a.w)*invLen;
+      vec2 segmentGrad=step(0.,raw)*step(raw,1.)*pathAxis*invLen;
+      alongGrad=segmentGrad*(b.z-a.z)/sc;
+      ampGrad=segmentGrad*(b.w-a.w);
+      float bankA=uSternTrackBank[i-1],bankB=uSternTrackBank[i];
+      bank=mix(bankA,bankB,t);
+      bankGrad=segmentGrad*(bankB-bankA);
       overrun=(raw-t)*sqrt(rr);
     }
   }
-  if(along<2.8||along>26.1||abs(span)>1.45||strength<=0.)return vec3(0.);
-  vec2 q=vec2(along-.62*span*span,span);
-  vec3 shape=wakeMound(q,vec2(6.2,.04),vec2(3.35,.78));
-  shape+=.65*wakeMound(q,vec2(13.4,-.15),vec2(3.75,1.02));
-  shape+=.35*wakeMound(q,vec2(21.5,.15),vec2(4.1,1.23));
-  shape-=.13*wakeMound(q,vec2(9.7,-.04),vec2(2.1,.72));
-  shape-=.08*wakeMound(q,vec2(17.4,.12),vec2(2.4,.88));
+  if(along<2.65||along>28.1||abs(span)>1.45||strength<=0.)return vec3(0.);
+  vec2 q=vec2(along-.83*span*span+1.1*bank*span,span);
+  vec3 shape=wakeMound(q,vec2(6.15,.035),vec2(3.25,.76));
+  shape+=.17*wakeMound(q,vec2(5.,-.38),vec2(2.15,.34));
+  shape+=.17*wakeMound(q,vec2(5.65,.39),vec2(2.10,.33));
+  shape+=.66*wakeMound(q,vec2(13.35,-.12),vec2(4.,1.));
+  shape+=.38*wakeMound(q,vec2(21.5,.14),vec2(4.35,1.22));
+  shape-=.205*wakeMound(q,vec2(9.72,-.04),vec2(2.22,.77));
+  shape-=.107*wakeMound(q,vec2(17.62,.085),vec2(2.65,.89));
   float cap=max(0.,1.-SQ(overrun/(2.8*sc))),fade=cap*cap;
-  vec2 shapeGrad=shape.y*(alongGrad-1.24*span*spanGrad)+shape.z*spanGrad;
+  float weight=1.+bank*span;
+  vec2 shapeGrad=shape.y*(alongGrad+(-1.66*span+1.1*bank)*spanGrad+1.1*span*bankGrad)+shape.z*spanGrad;
+  shapeGrad=weight*shapeGrad+shape.x*(bank*spanGrad+span*bankGrad);
+  shape.x*=weight;
   vec2 tailGrad=-4.*cap*overrun/SQ(2.8*sc)*pathAxis;
   return vec3(strength*fade*shape.x,fade*(strength*shapeGrad+ampGrad*shape.x)+strength*shape.x*tailGrad);
 }
@@ -116,9 +125,10 @@ float sternCap(vec2 p,float y){
 /* The smooth surface immediately astern releases into the tracked swells. */
 vec4 sternSurface(vec2 p,float y){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y,sc=clamp(L/25.,.35,1.6);
-  float aft=-L-dot(d,uShip.zw),span=abs(dot(d,vec2(-uShip.w,uShip.z)));
-  float calm=uStern.x*smoothstep(.035,.72,aft/sc)*(1.-smoothstep(2.05,4.25,aft/sc))*(1.-smoothstep(.43,.96,span/B));
-  float reference=uHullPl.x-L*uHullPl.y;
+  float distance=(-L-dot(d,uShip.zw))/sc,lateral=dot(d,vec2(-uShip.w,uShip.z)),span=abs(lateral)/B;
+  float calm=uStern.x*smoothstep(.015,.5,distance)*(1.-smoothstep(2.15,4.6,distance+.9*span*span))*(1.-smoothstep(.51,.99,span));
+  float dip=.09*sc*smoothstep(1.7,2.7,distance)*(1.-smoothstep(2.7,4.4,distance))*(1.-smoothstep(.18,.65,span));
+  float reference=uHullPl.x-L*uHullPl.y+.30*uHullPl.z*lateral-dip;
   float level=clamp(reference-y,-.80*sc,.80*sc)*calm*.93;
   vec3 wakes=sternTrackH(p,B,sc)*(1.-calm);
   return vec4(level+wakes.x,calm,wakes.yz);
@@ -479,20 +489,22 @@ export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL;varying 
   void main(){
     float a=vUv.x*uL,y=vUv.y,foam;
     if(vWake>.5){
-      float flank=2.*y-1.,opening=smoothstep(1.,15.,vTravel);
-      float eddy=n(vec2(a*.14+2.3*y,y*4.7));
-      float lateral=flank+(.20+.32*opening)*(eddy-.5);
-      float pockets=n(vec2(a*.29+1.9*lateral,lateral*(2.1+1.8*opening)+3.2));
-      float threads=n(vec2(a*.68+.95*pockets,lateral*(5.4+4.2*opening)+.8*pockets));
-      float broken=.47*pockets+.35*eddy+.18*threads;
-      float edge=1.-smoothstep(.57,.97,abs(lateral)+.27*(pockets-.5));
+      float flank=2.*y-1.,opening=smoothstep(.9,13.,vTravel);
+      float eddy=n(vec2(a*.23+2.4*y,y*4.7));
+      float lateral=flank+(.12+.46*opening)*(eddy-.5);
+      float pockets=n(vec2(a*.43+2.2*lateral,lateral*(2.6+2.4*opening)+3.2));
+      float threads=n(vec2(a*.95+1.2*pockets,lateral*(6.3+5.2*opening)+.9*pockets));
+      float broken=.52*pockets+.29*eddy+.19*threads;
+      float edge=1.-smoothstep(.42+.20*opening,.97,abs(lateral)+.31*(pockets-.5));
       edge*=1.-smoothstep(.82,1.,abs(flank));
-      float clusters=smoothstep(.33+.06*opening,.68,broken);
-      float lace=smoothstep(.55,.80,threads)*smoothstep(.26,.58,broken)*(1.-.53*clusters);
-      // A little continuous aeration at the origin gives way to separated, feathered patches.
-      float root=(1.-smoothstep(.65,3.7,vTravel))*exp(-3.8*lateral*lateral);
-      foam=edge*(.22*root+clusters*(.56+.43*pockets)+lace*.22);
-      foam*=mix(.67,.94,smoothstep(.1,4.4,vTravel))*(1.-.24*vAge);
+      float clusters=smoothstep(.39+.08*opening,.72,broken);
+      float lace=smoothstep(.53,.82,threads)*smoothstep(.32,.62,broken)*(1.-.63*clusters);
+      // Keep the run directly behind the transom translucent. Small patches
+      // start to open out and catch light where the first shoulder rises.
+      float root=(1.-smoothstep(.35,2.8,vTravel))*exp(-5.4*lateral*lateral);
+      float released=smoothstep(2.35,5.9,vTravel+.5*flank*flank);
+      foam=edge*(.13*root+released*(clusters*(.50+.51*pockets)+lace*.23));
+      foam*=1.-.28*vAge;
     }else{
       float s=n(vec2(a*.045,y*9.))*.6+n(vec2(a*.12,y*23.))*.4;
       foam=texture2D(map,vUv).a*(.3+1.4*s);
@@ -501,14 +513,20 @@ export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL;varying 
     gl_FragColor=vec4(density,0.,density*vWake,1.);
   }`;
 
-export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis;attribute vec3 aFlow;
+export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis,aSurface;attribute vec3 aFlow;
   uniform vec4 uArea;
   varying vec2 vLocal,vBubble;
+  varying vec3 vSurface;
   varying vec3 vFlow;
   void main(){
     vec2 along=aAxis.xy,across=vec2(-along.y,along.x);
-    vec2 p=aParcel.xy+along*(position.x*aAxis.z)+across*(position.y*aAxis.w);
-    vLocal=position.xy;
+    vec2 delta=aSurface.xy-aParcel.xy;
+    vec2 air=vec2(dot(delta,along),dot(delta,across));
+    vec2 lo=min(-aAxis.zw,air-aSurface.z),hi=max(aAxis.zw,air+aSurface.z);
+    vec2 local=mix(lo,hi,position.xy*.5+.5);
+    vec2 p=aParcel.xy+along*local.x+across*local.y;
+    vLocal=local/aAxis.zw;
+    vSurface=vec3((local-air)/max(.05,aSurface.z),aSurface.w);
     vFlow=aFlow;
     vBubble=aParcel.zw;
     gl_Position=vec4((p-uArea.xy)*(2.*uArea.z),0.,1.);
@@ -516,21 +534,35 @@ export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis;attribute vec3 aFlow
 
 export const THRUST_WASH_FRAG=SKY_GLSL+`
   varying vec2 vLocal,vBubble;
+  varying vec3 vSurface;
   varying vec3 vFlow;
   void main(){
     vec2 q=vLocal;
-    float phase=vFlow.x,spin=vFlow.y;
-    float warp=noise(q*2.2+vec2(1.7,phase*.44));
-    q.y-=.26*sin(q.x*3.5-phase)*(.75+.25*spin);
-    q.x+=.12*sin(q.y*4.2+phase*.57);
-    float r=length(q),arc=atan(q.y,q.x+.0001);
-    float roll=.5+.5*sin(2.3*arc-6.4*r-phase*(.55+.25*spin));
-    float grain=noise(q*vec2(2.3,4.4)+vec2(-phase*.38,6.7));
-    float eddies=smoothstep(.20,.76,.37*warp+.40*grain+.23*roll);
-    float edge=(1.-smoothstep(.22,1.,r+.32*(warp-.5)))*(1.-smoothstep(.75,1.,length(vLocal)));
-    float depth=vBubble.x,nearWeight=1.-smoothstep(.40,1.90,depth);
-    float submerged=smoothstep(-.15,.02,depth);
-    float density=vBubble.y*edge*(.29+.88*eddies)*submerged*exp(-.13*max(depth,0.));
-    float surface=vFlow.z*(1.-smoothstep(.19,.75,r+.16*(grain-.5)))*(.28+.72*eddies);
+    float phase=vFlow.x,spin=vFlow.y,spread=vFlow.z;
+    float warp=noise(q*2.65+vec2(1.7,phase*.51));
+    q.y-=(.11+.19*spread)*sin(q.x*3.9-phase);
+    q.x+=.16*spread*sin(q.y*5.1+phase*.68);
+    float core=1.-smoothstep(.14,.89,length(vec2(q.x,1.65*q.y)));
+    float rollOffset=.31+.13*sin(phase);
+    vec2 upper=vec2((q.x-.13)*1.18,(q.y-rollOffset)*1.38);
+    vec2 lower=vec2((q.x-.04)*1.18,(q.y+rollOffset)*1.38);
+    float r=min(length(upper),length(lower)),rim=r+.19*(warp-.45);
+    float lip=smoothstep(.14,.45,rim)*(1.-smoothstep(.53,.81,rim));
+    float cap=(.36+.64*lip)*(1.-smoothstep(.47,.93,rim));
+    float turn=atan(q.y,q.x+.0001);
+    float coil=.5+.5*sin(2.1*turn-8.8*r-phase*(.78+.22*spin));
+    float grain=noise(q*vec2(3.0,5.1)+vec2(-phase*.48,6.7));
+    float eddies=smoothstep(.16,.82,.40*warp+.37*grain+.23*coil);
+    float shape=mix(core,cap*.92+.20*core,smoothstep(.0,.53,spread));
+    float edge=(1.-smoothstep(.70,1.,length(vLocal)))*shape;
+    float depth=vBubble.x,nearWeight=1.-smoothstep(.34,1.86,depth);
+    float density=vBubble.y*edge*(.17+1.03*eddies)*exp(-.13*depth);
+    float surface=0.;
+    if(vSurface.z>.002){
+      vec2 air=vSurface.xy;
+      float bubbles=noise(air*3.6+vec2(phase*.26,2.9));
+      float edge=1.-smoothstep(.14,.98,length(air)+.24*(bubbles-.48));
+      surface=vSurface.z*edge*(.15+.85*smoothstep(.29,.77,bubbles));
+    }
     gl_FragColor=vec4(density*vec2(nearWeight,1.-nearWeight),surface,1.);
   }`;
