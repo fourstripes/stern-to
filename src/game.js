@@ -1010,8 +1010,17 @@ const ssm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*
 const formPoint=(x,y,z)=>{const f=ssm(-1,14.5,x),b=ssm(-1,-17.5,x),h=Math.max(0,y-3);
   return [x-FORM.rake*h*f+FORM.rake*.35*h*b,y+FORM.lvl*SHEER(x),z*(1-FORM.taper*Math.pow(f,1.6)-FORM.taperAft*b*b)];};
 const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140).slice(0,-1)); /* the last spaced point repeats the first */
-/* the hull outline as many short segments, so its walls follow the sheer and taper smoothly instead of cutting straight across */
-const hullD=(sx,sy,nose)=>new T3.Shape(hullShape(sx,sy,nose).getSpacedPoints(280).slice(0,-1));
+// Give the two curves at the stem their own samples. Even spacing around
+// the whole hull leaves too few faces to shade the small radius smoothly.
+function hullD(sx,sy,nose=NOSE){
+  const plan=hullShape(sx,sy,nose),divisions=280,points=plan.getSpacedPoints(divisions).slice(0,-1);
+  if(nose<=0)return new T3.Shape(points);
+  const lengths=plan.getCurveLengths(),last=plan.curves.length-1,step=lengths[last]/divisions;
+  const sides=points.filter((_,i)=>i*step>lengths[0]&&i*step<lengths[last-1]);
+  const fromTip=plan.curves[0].getSpacedPoints(14);
+  const toTip=plan.curves[last].getSpacedPoints(14).slice(0,-1);
+  return new T3.Shape([...fromTip,...sides,...toTip]);
+}
 /* the teak deck's plan: the hull outline drawn in by an even margin, so it runs aft to within half a metre of the transom */
 const DECK_FWD=.95,DECK_AFT=.978,DECK_Y=.87,deckPts=hullShape(1,1).getSpacedPoints(400).slice(0,-1).map(p=>new T3.Vector2(p.x*(p.x>0?DECK_FWD:DECK_AFT),p.y*DECK_Y));
 const widthFn=pts=>{const q=pts.filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<q.length-1;i++){const a=q[i],b=q[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};};
@@ -1031,8 +1040,9 @@ function smoothNormals(g,cosT=.5){
     if(!sx&&!sy&&!sz){sx=ax;sy=ay;sz=az;}const l=Math.hypot(sx,sy,sz)||1;out[i*3]=sx/l;out[i*3+1]=sy/l;out[i*3+2]=sz/l;}
   g.setAttribute('normal',new T3.Float32BufferAttribute(out,3));
 }
+const BOOT_STRIPE_LENGTH_SCALE=1.003;
 const YG=[
- [slabG(hullD(1,1),3.3,-1.6,44),'hull'],[slabG(hullD(1.003,1.012),.32,-.3,2),'trim'],[slabG(new T3.Shape(deckPts),3.38,3.2),'deckEdge'],
+ [slabG(hullD(1,1),3.3,-1.6,44),'hull'],[slabG(hullD(BOOT_STRIPE_LENGTH_SCALE,1.012),.32,-.3,2),'trim'],[slabG(new T3.Shape(deckPts),3.38,3.2),'deckEdge'],
  [slabG(rrD(-15.5,-3.4,29,6.8,2.3),5.9,3.0),'s1'],[slabG(rrD(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2),'glass'],[slabG(rrD(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
  [slabG(rrD(-11.5,-2.75,20,5.5,2.1),8.5,6.05),'s2'],[slabG(rrD(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9),'glass'],[slabG(rrD(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
  [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[slabG(rrD(-7,-2.4,12.5,4.8,2),10.6,10.45),'s2'],
@@ -1046,7 +1056,7 @@ const HULL_SIDE=(()=>{const pts=hullShape(1,1).getPoints(120).filter(p=>p.y>=0);
   /* the plan is fixed, so read it from a fine table (1 cm steps) instead of walking the whole outline on every call: spray
      and droplets ask for it thousands of times a frame */
   const X0=-27,X1=BOW_TIP+1,ST=.01,n=Math.ceil((X1-X0)/ST)+1,tab=new Float32Array(n);for(let i=0;i<n;i++)tab[i]=exact(X0+i*ST);
-  return x=>{const f=(x-X0)/ST;if(!(f>=0&&f<n-1))return exact(x);const i=f|0,t=f-i;return tab[i]+(tab[i+1]-tab[i])*t;};})();
+  return x=>{if(x>=BOW_TIP)return 0;const f=(x-X0)/ST;if(!(f>=0&&f<n-1))return exact(x);const i=f|0,t=f-i;return tab[i]+(tab[i+1]-tab[i])*t;};})();
 /* superstructure levels and the gear on top follow the same taper, rake and deck sweep, so they stay aligned */
 YG.forEach(([g,key],i)=>{if(i<3||key==='pool')return;const pa=g.attributes.position;
   for(let k=0;k<pa.count;k++){const [x,y,z]=formPoint(pa.getX(k),pa.getY(k),pa.getZ(k));pa.setXYZ(k,x,y,z);}pa.needsUpdate=true;g.computeVertexNormals();});
@@ -1064,13 +1074,31 @@ function bilgeWidth(x,draftFraction){
 const vBottomBow=g=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);
   if(y<0)pa.setZ(k,pa.getZ(k)*bilgeWidth(pa.getX(k),-y/HULL_DRAFT));}pa.needsUpdate=true;};
 vBottomBow(YG[0][0]);vBottomBow(YG[1][0]);
-/* The explorer stem keeps its rounded top, but from the deck down it fines into a sharp entry, knife-like at the waterline:
-   within a few metres of the stem the hull is drawn in towards a straight, fine wedge, blended smoothly into the round. */
-const STEM_FINE=.6,stemFine=(x,tip=BOW_TIP)=>{const d=tip-x;if(d<=0||d>=5)return 1;const w=HULL_SIDE(BOW_TIP-d);if(w<=1e-4)return 1;
-  const a=STEM_FINE*d;return clamp((w+a-Math.hypot(w-a,.18))*.5/w,.02,1);};
-const stemK=y=>ssm(3.1,.6,y); /* round at the deck, sharp from about half a metre above the waterline down */
-const fineStem=(g,tip)=>{const pa=g.attributes.position;for(let k=0;k<pa.count;k++){const x=pa.getX(k);if(x>tip-5)pa.setZ(k,pa.getZ(k)*(1-(1-stemFine(x,tip))*stemK(pa.getY(k))));}pa.needsUpdate=true;};
-fineStem(YG[0][0],BOW_TIP);fineStem(YG[1][0],BOW_TIP*1.003);
+// Blend a rounded waterline entry into the existing flare. Close to the
+// tip, half-width grows as sqrt(2 * radius * setback), giving a shared
+// tangent across the centreline. Farther aft it follows the fine entry.
+const STEM_TAPER=.60,STEM_RADIUS=.28;
+function stemFine(x,tipRadius=STEM_RADIUS){
+  const d=BOW_TIP-x;
+  if(d<=0||d>=5)return 1;
+  const width=HULL_SIDE(x);
+  if(width<=1e-4)return 1;
+  const radius=tipRadius*(1-ssm(.8,2.8,d));
+  const entry=Math.sqrt(d*(2*radius+d*STEM_TAPER*STEM_TAPER));
+  const blend=.18*ssm(.03,.8,d);
+  const halfWidth=(width+entry-Math.hypot(width-entry,blend))*.5;
+  return 1-(1-clamp(halfWidth/width,0,1))*(1-ssm(3.3,5,d));
+}
+const stemK=y=>ssm(3.1,.6,y);
+function shapeStem(g,lengthScale=1){
+  const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i)/lengthScale;
+    if(x>BOW_TIP-5)p.setZ(i,p.getZ(i)*(1-(1-stemFine(x))*stemK(p.getY(i))));
+  }
+  p.needsUpdate=true;
+}
+shapeStem(YG[0][0]);shapeStem(YG[1][0],BOOT_STRIPE_LENGTH_SCALE);
 /* the forefoot: the keel runs on deep right forward (a touch deeper under the bow, as on an explorer hull), then the stem
    carries on down past the waterline and turns in one big, round radius into the keel: a full, deep forefoot, not a floor
    that sweeps up early and stops */
@@ -1078,7 +1106,7 @@ const FORE_RX=7.5,foreK=x=>{const d=BOW_TIP-x,deep=1+.6*ssm(BOW_TIP-28,BOW_TIP-9
   const u=1-Math.max(0,d)/FORE_RX;return Math.max(.06,deep*Math.pow(1-Math.pow(u,2.4),1/2.4));};
 {const pa=YG[0][0].attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<-.3)pa.setY(k,-.3+(y+.3)*1.1*foreK(pa.getX(k)));}pa.needsUpdate=true;} /* black bottom 10% deeper; below the boot stripe only, so the black bottom paint still meets the stripe */
 const HULL_WL=x=>HULL_SIDE(x)*stemFine(x);
-const hullHalfAt=(x,yu)=>HULL_SIDE(x)*(1-(1-stemFine(x))*stemK(yu)); /* half-width in hull units at height yu (hull units): fine at the waterline, flaring to the round deck */ /* half-width at the waterline, with the fine entry */
+const hullHalfAt=(x,yu,tipRadius)=>HULL_SIDE(x)*(1-(1-stemFine(x,tipRadius))*stemK(yu)); /* half-width in hull units, from the fine entry to the flared deck */
 /* The hull top and the teak deck are rebuilt as fine fore-and-aft strips that follow the sheer exactly. Large extruded caps
    only bend at their corners, and with a strong sheer the hull cap poked up through the deck. */
 const dropTopCap=(g,top,low=false)=>{const pa=g.attributes.position,keep=[];for(let t=0;t<pa.count;t+=3){let up=0;for(let k=0;k<3;k++)if(low?pa.getY(t+k)<top+1e-4:pa.getY(t+k)>top-1e-4)up++;if(up<3)keep.push(t);}
@@ -2188,7 +2216,7 @@ function sectionDisplacement(x,halfWidth){
   const width=y=>{
     const unscaledY=y<-.3?-.3+(y+.3)/keelScale:y;
     const bilge=unscaledY<0?bilgeWidth(x,-unscaledY/HULL_DRAFT):1;
-    return bilge*hullHalfAt(x,y)/halfWidth;
+    return bilge*hullHalfAt(x,y,0)/halfWidth;
   };
   let prev=width(bottom);
   for(let i=1;i<area.length;i++){
@@ -2212,11 +2240,13 @@ function sectionDisplacement(x,halfWidth){
 // Five Gauss–Legendre strips over the waterline, with two probes across each strip.
 // The hull's width sets each strip's area. Water height and its moments give the
 // equilibrium heave, pitch and roll of a plane fitted to the whole waterplane.
+// The stem's plating radius is local. Use the underlying section for the
+// forward strip so that small fillet isn't counted over the strip's full span.
 const waterplane=(()=>{
   const nodes=[-.906179846,-.538469310,0,.538469310,.906179846];
   const weights=[.236926885,.478628670,.568888889,.478628670,.236926885];
   const strips=nodes.map((node,i)=>{
-    const x=25*node,halfWidth=HULL_WL(x);
+    const x=25*node,halfWidth=hullHalfAt(x,0,0);
     return {x,z:halfWidth/Math.sqrt(3),area:weights[i]*halfWidth,displacement:sectionDisplacement(x,halfWidth)};
   });
   const area=strips.reduce((sum,strip)=>sum+strip.area,0);

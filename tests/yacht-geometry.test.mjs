@@ -37,16 +37,36 @@ test('superstructure wall normals follow their faces', t => {
   assert.deepEqual(bad, []);
 });
 
-// The explorer stem stays round at the deck but fines into a sharp entry at the waterline.
-test('the stem is round at the deck and sharp at the waterline', t => {
+test('the fine waterline entry has a rounded stem through the hull and boot stripe', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  const r = h.read(`(()=>{const g=YG_DRAW.find(([,k])=>k==='hull')[0],pa=g.attributes.position;let wl=0,top=0;
-    for(let i=0;i<pa.count;i++){const x=pa.getX(i),y=pa.getY(i),z=Math.abs(pa.getZ(i));if(x>BOW_TIP-.6&&x<BOW_TIP-.4){if(Math.abs(y)<.2)wl=Math.max(wl,z);if(y>3.3)top=Math.max(top,z);}}
-    return {wl,top,fine:HULL_WL(BOW_TIP-.5),round:HULL_SIDE(BOW_TIP-.5),far:HULL_WL(BOW_TIP-6)/HULL_SIDE(BOW_TIP-6)};})()`);
-  assert.ok(r.top > .5, 'the deck keeps its rounded nose');
-  assert.ok(r.wl < r.top * .7, `the waterline entry is fine (${r.wl.toFixed(2)} vs ${r.top.toFixed(2)} m)`);
-  assert.ok(r.fine < r.round * .7);
-  assert.equal(r.far, 1, 'the hull aft of the stem is unchanged');
+  const { radii, waterline, deck, aft, stem } = h.read(`(() => {
+    const stem = [['hull', 1], ['trim', BOOT_STRIPE_LENGTH_SCALE]].map(([part, scale]) => {
+      const [geometry] = YG_DRAW.find(([, key]) => key === part);
+      const {position, normal} = geometry.attributes;
+      const normals = [];
+      for (let i = 0; i < position.count; i++) {
+        const y = position.getY(i);
+        if (Math.abs(position.getX(i) - BOW_TIP * scale) < .001 && Math.abs(position.getZ(i)) < .001
+          && y > -.26 && y < .27) normals.push([normal.getX(i), normal.getZ(i)]);
+      }
+      return {part, normals};
+    });
+    return {
+      radii: [.04, .08].map(d => HULL_WL(BOW_TIP - d) ** 2 / (2 * d)),
+      waterline: HULL_WL(BOW_TIP - .5),
+      deck: hullHalfAt(BOW_TIP - .5, 3.3),
+      aft: HULL_WL(BOW_TIP - 6) / HULL_SIDE(BOW_TIP - 6),
+      stem
+    };
+  })()`);
+  assert.ok(radii.every(radius => radius > .20 && radius < .40), 'the waterline tip has a finite radius');
+  assert.ok(waterline < deck && waterline > deck * .55, 'the waterline remains finer than the deck');
+  assert.equal(aft, 1, 'the taper ends behind the stem');
+  for (const {part, normals} of stem) {
+    assert.ok(normals.length >= 4, `${part} has vertices on both sides of the centreline`);
+    assert.ok(normals.every(([forward, across]) => forward > .9 && Math.abs(across) < .15),
+      `${part} normals join through the centreline`);
+  }
   assert.deepEqual(h.errors, []);
 });
 
