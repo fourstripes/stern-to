@@ -73,9 +73,11 @@ test('after yard repairs a single Let go releases all lines unless one is newly 
     letGo();S.x=slip.x;S.y=slip.y;S.psi=slip.h;mooredStart();
   `);
   h.click('linesT');
+  const releaseButton = h.element('lgBtn');
   h.key('keydown', '1');
   assert.equal(h.read('sel'), 0);
-  assert.equal(h.element('lgBtn').textContent, 'Let go');
+  assert.equal(releaseButton.getAttribute('aria-label'), 'Let go selected line');
+  assert.equal(releaseButton.title, 'Let go selected line');
   const fast = h.read("lines.filter(line=>line.state==='fast').length");
   assert.ok(fast >= 2);
 
@@ -83,15 +85,18 @@ test('after yard repairs a single Let go releases all lines unless one is newly 
   assert.equal(h.read('S.stage'), 2);
   assert.equal(h.read('sel'), -1);
   assert.equal(h.read("lines.filter(line=>line.state==='fast').length"), fast, 'repairs do not cast off any lines');
-  assert.equal(h.element('lgBtn').textContent, 'Let go all');
+  assert.equal(releaseButton.getAttribute('aria-label'), 'Let go all lines');
   assert.match(h.read('missionDepartureHint()'), /back straight out/);
 
   h.key('keydown', '1');
   h.key('keyup', '1');
-  assert.equal(h.element('lgBtn').textContent, 'Let go line');
+  assert.equal(releaseButton.getAttribute('aria-label'), 'Let go selected line');
   h.key('keydown', '1');
   h.key('keyup', '1');
-  assert.equal(h.element('lgBtn').textContent, 'Let go all');
+  assert.equal(releaseButton.getAttribute('aria-label'), 'Let go all lines');
+  assert.equal(releaseButton.title, 'Let go all lines');
+  assert.ok(releaseButton.querySelector('svg'));
+  assert.equal(releaseButton.textContent.trim(), '');
   h.click('lgBtn');
   assert.equal(h.read("lines.some(line=>line.state!=='stowed')"), false);
   h.run('S.psi=0');

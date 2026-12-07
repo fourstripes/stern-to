@@ -34,7 +34,7 @@ test('opening and folding sections preserves deployed gear and shows its state w
   for(const section of ['anchors','lines','fenders'])assert.equal(h.element(section+'T').classList.contains('has-equipment'),true);
   h.click('anchorsT');assert.equal(h.read('S.anchSel'),1);assert.equal(h.read('sel'),-1);assert.equal(h.element('actBox').parentElement,h.element('lnBody'));assert.equal(h.element('actBox').hidden,true);
   h.click('linesT');assert.equal(h.element('actBox').parentElement,h.element('lnBody'));assert.equal(h.element('actBox').hidden,false);
-  assert.equal(h.element('lgBtn').textContent,'Let go');assert.equal(h.element('actBox').querySelector('.meter').hidden,false);
+  assert.equal(h.element('lgBtn').getAttribute('aria-label'),'Let go all lines');assert.equal(h.element('actBox').querySelector('.meter').hidden,false);
   h.click('fendersT');assert.equal(h.element('actBox').hidden,true);
   h.click('fendersT');assert.equal(h.read('mooringSection'),null);assert.deepEqual(equipment(h),gear);
   assert.deepEqual([...h.document.querySelectorAll('.mooring-label')].map(el=>el.textContent),['Anchors','Lines','Fenders']);

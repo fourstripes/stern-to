@@ -3044,11 +3044,13 @@ function updateMooringUI(){
     const text=pending.length?'Preparing anchor'+(pending.length>1?'s':''):paying?'Paying out':retrieving?'Bringing in':dragging?'Dragging':!anchors.length?'Stowed':holding?(anchors.some(a=>(a.load||0)>.8)?'Holding · chain tight':'Holding'):anchors.some(a=>a.L0<sc)?'Locked · pay out more':'Locked';
     if(tx.textContent!==text)tx.textContent=text;tx.className='lt'+(holding?' ok':dragging?' bad':'');
   }
-  const one=sel>=0&&lines[sel].state==='fast'?lines[sel]:null,hd=mooringSection==='lines'&&fast.length>0,ab=$('actBox');
+  const selectedLine=sel>=0&&lines[sel].state!=='stowed'?lines[sel]:null;
+  const one=selectedLine?.state==='fast'?selectedLine:null,hd=mooringSection==='lines'&&fast.length>0,ab=$('actBox');
   if(!hd&&!ab.hidden)releaseMooringInputs('haul');if(ab.hidden!==!hd)ab.hidden=!hd;
   if(hd){const tn=one?one.ten:Math.max(...lines.map(l=>l.state==='fast'?l.ten:0)),tx=one?one.name:'All lines';
-    const release=yardDeparture()?(one?'Let go line':'Let go all'):'Let go';
-    ACT_METER.hidden=false;if($('lgBtn').textContent!==release)$('lgBtn').textContent=release;
+    const release=selectedLine?'Let go selected line':'Let go all lines',releaseButton=$('lgBtn');
+    if(releaseButton.getAttribute('aria-label')!==release){releaseButton.setAttribute('aria-label',release);releaseButton.title=release;}
+    ACT_METER.hidden=false;
     $('actFill').style.width=Math.min(100,tn/(67e3*LK)*100)+'%';$('actFill').style.background=lines.some(l=>l.strain>.35)?'var(--port)':'var(--amber)';const nm=$('actName');if(nm.textContent!==tx)nm.textContent=tx;
     $('hvBtn').classList.toggle('on',haul>0);$('slBtn').classList.toggle('on',haul<0);}
 }
