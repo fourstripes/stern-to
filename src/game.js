@@ -4,7 +4,7 @@ import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, r
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-bowspray';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261207-bow-slam';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261207-yacht-lights';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1004,11 +1004,13 @@ const hullShape=(sx,sy,nose=NOSE)=>{const h=25*sx,w=4.7*sy,s=new T3.Shape(),P0=[
 const rrShape=(x,y,w,h,r)=>{const s=new T3.Shape();s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;};
 const polyShape=P=>{const s=new T3.Shape();P.forEach((v,i)=>i?s.lineTo(v[0],v[1]):s.moveTo(v[0],v[1]));return s;};
 // the yacht, built once at 50 x 9.4 m and scaled for the neighbours
-/* FORM: hull sheer at bow and stern, and how much each superstructure level tapers in plan and rakes back in profile */
-const FORM={bow:1.45,aft:.7,taper:.22,taperAft:.1,rake:.22,lvl:1};
+/* Hull sheer and the taper, rake and camber of the deckhouse. */
+const FORM={bow:1.57,aft:.7,taper:.22,taperAft:.1,rake:.22,brow:.17,camber:.07};
 const ssm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 const formPoint=(x,y,z)=>{const f=ssm(-1,14.5,x),b=ssm(-1,-17.5,x),h=Math.max(0,y-3);
-  return [x-FORM.rake*h*f+FORM.rake*.35*h*b,y+FORM.lvl*SHEER(x),z*(1-FORM.taper*Math.pow(f,1.6)-FORM.taperAft*b*b)];};
+  const crown=1-clamp(Math.abs(z)/3.9,0,1)**2,bowLean=h*(FORM.rake+.006*h);
+  return [x+(FORM.brow*crown-bowLean)*f+(FORM.rake*.35*h-.10*crown)*b,
+    y+SHEER(x)+FORM.camber*crown*(.72*f+.28*b),z*(1-FORM.taper*Math.pow(f,1.6)-FORM.taperAft*b*b)];};
 const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140).slice(0,-1)); /* the last spaced point repeats the first */
 // Give the two curves at the stem their own samples. Even spacing around
 // the whole hull leaves too few faces to shade the small radius smoothly.
@@ -1123,9 +1125,18 @@ function mergeGeometries(list){
   for(const g of parts){pos.set(g.attributes.position.array,o*3);if(!g.attributes.normal)g.computeVertexNormals();nor.set(g.attributes.normal.array,o*3);o+=g.attributes.position.count;}
   const m=new T3.BufferGeometry();m.setAttribute('position',new T3.Float32BufferAttribute(pos,3));m.setAttribute('normal',new T3.Float32BufferAttribute(nor,3));m.computeBoundingSphere();return m;
 }
-/* the transom leans forward a touch: aft of x -20 everything shifts forward with height, pivoting at the waterline */
-const RAKE=.14,rakeX=(x,y)=>x+RAKE*y*ssm(-20,-25,x);
-const rakeG=g=>{const pa=g.attributes.position;let moved=false;for(let k=0;k<pa.count;k++){const x=pa.getX(k);if(x<-20){pa.setX(k,rakeX(x,pa.getY(k)));moved=true;}}if(moved)pa.needsUpdate=true;g.userData.raked=moved;return g;};
+/* Ease the added stem and transom rake in above the waterline. */
+function rakeX(x,y){
+  const rise=y*ssm(0,.55,y);
+  return x+.13*rise*ssm(18,24,x)+(.14*y+.10*rise)*ssm(-20,-25,x);
+}
+function hullPlanX(x,y){
+  if(x>=-20&&x<=18)return x;
+  let plan=x;
+  for(let i=0;i<4;i++)plan+=x-rakeX(plan,y);
+  return plan;
+}
+const rakeG=g=>{const pa=g.attributes.position;let moved=false;for(let k=0;k<pa.count;k++){const x=pa.getX(k);if(x<-20||x>18){pa.setX(k,rakeX(x,pa.getY(k)));moved=true;}}if(moved)pa.needsUpdate=true;g.userData.raked=moved;return g;};
 YG.forEach(([g])=>{if(rakeG(g).userData.raked)g.computeVertexNormals();});
 YG.forEach(([g])=>smoothNormals(g));
 
@@ -1441,9 +1452,10 @@ function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa,bowPose=null)
     if(bowPose){
       // Resolve the flared plating at the water's height and transform it with the yacht's pitch and heel.
       const m=bowPose,localY=(rootHeight+hp*up-m[13]-m[1]*dx-m[9]*zb)/m[5];
+      const stemX=rakeX(dx/SL,localY/SL)*SL;
       const half=hullHalfAt(dx/SL,localY/SL)*SB+.045,dz=sd*(half+reach);
-      bwX[r]=m[12]+m[0]*dx+m[4]*localY+m[8]*dz;
-      bwZ[r]=m[14]+m[2]*dx+m[6]*localY+m[10]*dz;
+      bwX[r]=m[12]+m[0]*stemX+m[4]*localY+m[8]*dz;
+      bwZ[r]=m[14]+m[2]*stemX+m[6]*localY+m[10]*dz;
       bwAcross[r]=half+reach;
     }else{
       const dz=zb+sd*reach;
@@ -1504,7 +1516,7 @@ function buildOwn(){
   crew[1].position.set(-22.5*SL,deckY,-2.8*SB);crew[2].position.set(-22.5*SL,deckY,2.8*SB);
   {const fp=formPoint(13,6.3,3.9);lampP.position.set(fp[0]*SL,fp[1]*hs,-fp[2]*SB);lampS.position.set(fp[0]*SL,fp[1]*hs,fp[2]*SB);}
   anchorM.scale.setScalar(.62);anchorM2.scale.setScalar(.62);anchorM2.visible=true;
-  const hx=hawseSocketX*SL,hy=hawseSocketY*hs,hz=hawseSocketZ*SB;
+  const hx=rakeX(hawseSocketX,hawseSocketY)*SL,hy=hawseSocketY*hs,hz=hawseSocketZ*SB;
   anchorHawse[0].position.set(hx,hy,-hz);anchorHawse[1].position.set(hx,hy,hz);
   lampP.scale.setScalar(1);lampS.scale.setScalar(1);lampM.scale.setScalar(1);lampA.scale.setScalar(1);
   {const fm=formPoint(2.6,11.75,0),fa=formPoint(-17.15,5.95,0);lampM.position.set(fm[0]*SL,fm[1]*hs,0);lampA.position.set(fa[0]*SL,fa[1]*hs,0);} /* stern light on the aft edge of the first deck level */anchMast.position.set(-8*SL,10.65*hs,0);anchMast.scale.x=anchMast.scale.z=1;
@@ -1588,8 +1600,9 @@ function updateDrops(dt){
     dS[o+4]-=9.8*dt;dS[o+3]+=(wvx-dS[o+3])*dr*dt;dS[o+5]+=(wvz-dS[o+5])*dr*dt;
     dS[o]+=dS[o+3]*dt;dS[o+1]+=dS[o+4]*dt;dS[o+2]+=dS[o+5]*dt;
     {const rx=dS[o]-own.position.x,rz=dS[o+2]-own.position.z;
-      if(rx*rx+rz*rz<hullR2){const lz=-rx*hs+rz*hc;if(Math.abs(lz)<hullBeamR){const lx=rx*hc+rz*hs,xl=lx/SL; /* the plating is solid: spray never passes through or out of her */
-        if(xl>-25.6&&xl<BOW_TIP&&dS[o+1]<deckY+sheerAt(lx)+.5){const half=(xl>-25?hullHalfAt(clamp(xl,-25,25),Math.max(0,dS[o+1]-own.position.y)/(deckY/3.38)):HULL_SIDE(-25))*SB+.05;
+      if(rx*rx+rz*rz<hullR2){const lz=-rx*hs+rz*hc;if(Math.abs(lz)<hullBeamR){
+        const lx=rx*hc+rz*hs,yu=Math.max(0,dS[o+1]-own.position.y)/SL,xl=hullPlanX(lx/SL,yu);
+        if(xl>-25.6&&xl<BOW_TIP&&dS[o+1]<deckY+sheerAt(xl*SL)+.5){const half=(xl>-25?hullHalfAt(xl,yu):HULL_SIDE(-25))*SB+.05;
           if(Math.abs(lz)<half){const sd=lz<0?-1:1,nz=sd*half;dS[o]=own.position.x+lx*hc-nz*hs;dS[o+2]=own.position.z+lx*hs+nz*hc;
             const vn=-dS[o+3]*hs*sd+dS[o+5]*hc*sd;if(vn<0){dS[o+3]-=vn*-hs*sd*1.3;dS[o+5]-=vn*hc*sd*1.3;}}}}}}
     const f=dS[o+6]/dS[o+7],j=i*4;P[j]=dS[o];P[j+1]=dS[o+1];P[j+2]=dS[o+2];P[j+3]=dS[o+8];
@@ -1608,9 +1621,10 @@ const cnt2=q=>{const n=Math.floor(q);return n+(Math.random()<q-n?1:0);};let puff
    moved out to just clear of her side, by the sprite's own size, and turned outward so it streams away aft and out. */
 const ownInv=new T3.Matrix4(),hullV=new T3.Vector3();
 function keepOffHull(q){
-  hullV.set(q.x,q.y,q.z).applyMatrix4(ownInv);const xl=hullV.x/SL;
-  if(xl<-25.8||xl>BOW_TIP+.4||hullV.y>deckY+sheerAt(hullV.x)+.8)return;
-  const f=q.life/q.max,size=q.streak?q.s*2:q.s*(1+(1-f)*(q.mist?2.4:1.4)),yu=Math.max(0,hullV.y)/(deckY/3.38),half=(xl>-25?hullHalfAt(clamp(xl,-25,25),yu):HULL_SIDE(-25))*SB,need=half+size*.45+.2;
+  hullV.set(q.x,q.y,q.z).applyMatrix4(ownInv);
+  const yu=Math.max(0,hullV.y)/SL,xl=hullPlanX(hullV.x/SL,yu);
+  if(xl<-25.8||xl>BOW_TIP+.4||hullV.y>deckY+sheerAt(xl*SL)+.8)return;
+  const f=q.life/q.max,size=q.streak?q.s*2:q.s*(1+(1-f)*(q.mist?2.4:1.4)),half=(xl>-25?hullHalfAt(xl,yu):HULL_SIDE(-25))*SB,need=half+size*.45+.2;
   if(Math.abs(hullV.z)>=need)return;
   const sd=Math.sign(hullV.z)||1;hullV.z=sd*need;hullV.applyMatrix4(own.matrixWorld);q.x=hullV.x;q.z=hullV.z;
   const c0=Math.cos(S.psi),s0=Math.sin(S.psi),nx=-s0*sd,nz=c0*sd,vn=q.vx*nx+q.vz*nz;if(vn<1){q.vx+=(1-vn)*nx;q.vz+=(1-vn)*nz;}
@@ -2514,8 +2528,8 @@ function sampleBowContact(){
     let energy=0,x=0,y=0,z=0,nx=0,nz=0;
     for(let i=0;i<BOW_STRIPS.length;i++){
       const {x:along,weight,y0,y1,z0,z1,taper}=BOW_STRIPS[i],p=side.strips[i];
-      bowLower.set(along*SL,y0*SL,side.side*z0*SB).applyMatrix4(own.matrixWorld);
-      bowUpper.set(along*SL,y1*SL,side.side*z1*SB).applyMatrix4(own.matrixWorld);
+      bowLower.set(rakeX(along,y0)*SL,y0*SL,side.side*z0*SB).applyMatrix4(own.matrixWorld);
+      bowUpper.set(rakeX(along,y1)*SL,y1*SL,side.side*z1*SB).applyMatrix4(own.matrixWorld);
       const water=waveSampleAt(bowLower.x,bowLower.z);
       const gap=water.height-bowLower.y;
       const rise=bowUpper.y-bowLower.y-water.slopeX*(bowUpper.x-bowLower.x)-water.slopeZ*(bowUpper.z-bowLower.z);
@@ -2712,7 +2726,7 @@ function updateBowWave(dt){
       }
       for(let j=cnt2((S.bowLo||0)*11*sc*ssm(1.4,2.8,spd)*dt);j--;){
         const xm=STEM_X()-rnd(.3,6)*SL,ym=rnd(.4,1.6)*SL;
-        v3a.set(xm,ym,sd*(hullHalfAt(xm/SL,ym/SL)*SB+.13)).applyMatrix4(own.matrixWorld);
+        v3a.set(rakeX(xm/SL,ym/SL)*SL,ym,sd*(hullHalfAt(xm/SL,ym/SL)*SB+.13)).applyMatrix4(own.matrixWorld);
         const out=rnd(.2,.65),fw=S.u*.85;
         drops(v3a.x,v3a.y,v3a.z,c0*fw+ox*out,rnd(-.4,.05),s0*fw+oz*out,2,.15,.011*sc,rnd(.4,.8),waveH(v3a.x,v3a.z)-.4);
       }
@@ -2735,6 +2749,28 @@ function updateBowWave(dt){
       if(spd>2&&state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),ox2=-s0*sd,oz2=c0*sd;
         for(let j=0,mm=cnt2((spd-2)*6*sc*dt);j<mm;j++){const i=Math.floor(BW_N*(.30+.37*Math.random())),o=(i*BW_R+5)*3;
           drops(arr[o],arr[o+1]+.05,arr[o+2],S.u*c0*.6+ox2*rnd(.2,.9),rnd(.2,.8),S.u*s0*.6+oz2*rnd(.2,.9),3,.25,.012*sc,rnd(.3,.6),arr[o+1]-.6);}}}}
+}
+// Flush fittings in the bilge and across the transom. The angles follow the
+// local plating so the bow and stern lamps fan out with the shape of the yacht.
+const underwaterFixtures=[
+  ...[-20.6,-10.7,-.7,9.2,17.4].flatMap(x=>{
+    const y=-.92,section=(along)=>hullHalfAt(along,y)*
+      bilgeWidth(along,(.3+(-y-.3)/(1.1*foreK(along)))/HULL_DRAFT);
+    const beam=section(x),ahead=(section(x-.2)-section(x+.2))/.4;
+    return [-1,1].map(side=>({x:rakeX(x,y),y,z:side*(beam+.06),ahead,side}));
+  }),
+  ...[-1,1].map(side=>({x:rakeX(-25,-.96)-.06,y:-.96,z:side*1.62,ahead:-1,side:side*.22}))
+];
+U.uUnderwaterLight={value:underwaterFixtures.map(()=>new T3.Vector4())};
+U.uUnderwaterFacing={value:underwaterFixtures.map(()=>new T3.Vector3())};
+function syncUnderwaterLights(){
+  if(U.uUW.value<=0)return;
+  underwaterFixtures.forEach(({x,y,z,ahead,side},i)=>{
+    v3a.set(x*SL,y*SL,z*SB).applyMatrix4(own.matrixWorld);
+    const wet=ssm(.025,.43,waveH(v3a.x,v3a.z)-v3a.y);
+    U.uUnderwaterLight.value[i].set(v3a.x,v3a.y,v3a.z,wet);
+    U.uUnderwaterFacing.value[i].set(ahead*SB/SL,-.14,side).normalize().applyQuaternion(own.quaternion);
+  });
 }
 function sync3D(dt){
   if(pirate){pirate.arm.rotation.z=-.4+Math.sin(T*6)*.9;pirate.arm.rotation.x=Math.sin(T*3)*.3;pirate.g.position.y=1.9+Math.abs(Math.sin(T*3))*.25;}
@@ -2780,6 +2816,7 @@ function sync3D(dt){
     S.stLump=(S.stLump||0)+(lift-(S.stLump||0))*(1-Math.exp(-dt/.58));
     U.uStern.value.set(way,Math.min(S.stLump,.56*sc*way));
   }
+  syncUnderwaterLights();
   updateTrail(dt);updateHullImpacts(dt);updateBowWave(dt);
   if(ownModel&&ownModel.userData.radar)ownModel.userData.radar.rotation.y+=dt*2.6;
   updateGulls(dt);updateGlows();

@@ -196,6 +196,46 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
   vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
   uniform sampler2D tThrustWash;
   uniform vec4 uThrustWashArea,uThrustWashBounds;
+  const int UNDERWATER_LIGHTS=12;
+  uniform vec4 uUnderwaterLight[UNDERWATER_LIGHTS];
+  uniform vec3 uUnderwaterFacing[UNDERWATER_LIGHTS];
+  // Approximate waterborne scattering along the refracted view ray at lamp
+  // depth. Wide beams expand from each fitting and lose light in transit.
+  vec3 underwaterGlow(vec3 at,vec3 ray,float sc,float detail){
+    float rayStep=1./max(.38,-ray.y);
+    vec2 light=vec2(0.);
+    for(int i=0;i<UNDERWATER_LIGHTS;i++){
+      vec4 lamp=uUnderwaterLight[i];
+      vec2 distanceXZ=at.xz-lamp.xz;
+      if(lamp.w<=0.||dot(distanceXZ,distanceXZ)>SQ(13.*sc))continue;
+      float path=clamp(at.y-lamp.y+.12*sc,.12*sc,2.55*sc)*rayStep;
+      vec3 offset=at+ray*path-lamp.xyz;
+      float beam=dot(offset,uUnderwaterFacing[i]);
+      if(beam<=-.22*sc||beam>=9.*sc)continue;
+      float d2=dot(offset,offset);
+      float width=.56*sc+.68*max(beam,0.);
+      float cross2=max(0.,d2-beam*beam);
+      float lobe=max(0.,1.-cross2/SQ(width));
+      // A little light scatters beyond the main beam in turbid water.
+      float scatter=max(0.,1.-cross2/SQ(1.85*width));
+      float travel=sqrt(d2+1e-4)+path;
+      float power=mix(lobe*lobe,scatter*scatter,.12)*smoothstep(-.22*sc,.85*sc,beam)*
+        (1.-smoothstep(6.5*sc,9.*sc,beam))*lamp.w/(1.+d2/SQ(2.55*sc));
+      light+=power*vec2(1.,travel);
+    }
+    if(light.x<.001)return vec3(0.);
+    float shore=1.;
+    for(int i=0;i<16;i++){
+      if(float(i)>=uLandN)break;
+      vec4 r=uLand[i];
+      vec2 edge=max(r.xy-at.xz,at.xz-r.zw);
+      shore*=smoothstep(-.46,.06,max(edge.x,edge.y));
+    }
+    float opticalPath=light.y/light.x;
+    float ripple=mix(1.,.81+.38*noise(vQ*1.15-.68*ray.xz),detail);
+    return vec3(.087,.76,.79)*exp(-vec3(.30,.145,.088)*opticalPath)*
+      (light.x/(1.+.28*light.x))*ripple*shore;
+  }
   void main(){
     vec2 p=vP.xz;float dist=length(cameraPosition-vP);
     vec3 surface,tx,tz;waterSurface(vQ,surface,tx,tz);vec3 baseNormal=cross(tz,tx);
@@ -311,8 +351,17 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
     if(uRefl>0.){vec4 rp=uReflMat*vec4(vP.x,0.,vP.z,1.);vec2 ruv=rp.xy/rp.w+n.xz*(.022+.03*min(uDet,1.4))/(1.+dist*.004);
       vec4 rc=texture2D(tRefl,clamp(ruv,.001,.999));c=mix(c,rc.rgb*.92,rc.a*uRefl*clamp(fres*1.5+.07,0.,.85)*exp(-dist/420.));} /* local: boats and quays, fading with distance */
     c*=1.-shade;
-    // underwater lights: a turquoise glow round the hull, rippling with the surface
-    if(uUW>0.)c+=vec3(.04,.6,.68)*uUW*exp(-max(hd0,0.)/3.9)*step(-.4,hd0)*(.6+.55*noise(p*.32+vec2(uT*.25,-uT*.2))*noise(p*.9-uT*.3))*(.6+.4*n.y);
+    if(uUW>0.&&abs(slx)<sL+14.*sSc&&abs(sly)<sB+14.*sSc){
+      // Blend the rounded transom into the side outline. The light must
+      // remain continuous where the shorter wave-distance test changes shape.
+      float clearance=mix(sternOutline(vec2(slx,sly),sL,sB).x,max(dSide,dEnd),smoothstep(-.84*sL,-.62*sL,slx));
+      float visible=smoothstep(-.24,.29,clearance)*(1.-smoothstep(9.*sSc,11.*sSc,clearance));
+      if(visible>.001){
+        vec3 ray=refract(-V,normalize(mix(normalize(baseNormal),n,.30)),.75);
+        float detail=(1.-smoothstep(.18,.95,foot))*(1.-.45*uLow);
+        c+=underwaterGlow(vec3(p.x,hh,p.y),ray,sSc,detail)*(uUW*visible*(1.-.74*fres));
+      }
+    }
     {float band=(1.-smoothstep(0.,.45,hd0))*step(-.12,hd0);
      c=mix(c,vec3(.6,.7,.73),band*((.04+.07*noise(p*4.+vec2(uT*1.1,-uT*.8)))*(.4+.6*min(1.,length(uHull.zw)*.5))+(uW[0].w*.9+uSlop*.4)*incid*(.2+.8*max(0.,sin(swPh)))*(.5+.5*noise(p*3.-uT*.5))*.3));}
     if(uIsle.z>0.){float di=length(p-uIsle.xy)-uIsle.z;c=mix(c,c*.5+vec3(.03,.19,.19)*(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.)),(1.-smoothstep(2.,34.,di))*.65);} /* turquoise shallows round the island */

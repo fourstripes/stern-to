@@ -384,6 +384,40 @@ test('the local sea grid resolves wake mounds on both graphics tiers without ope
   assert.ok(mesh[0].step < mesh[1].step);
 });
 
+test('underwater lamps follow the yacht and stop lighting from an exposed fitting', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.run("setShip('super');start();env.wk=0;env.sh=0;setWaves();");
+  const result = h.read(`(() => {
+    const capture = () => U.uUnderwaterLight.value.map(v=>v.toArray());
+    applyNight(0);S.uw=0;sync3D(0);
+    const day=U.uUW.value;
+    S.uw=.4;sync3D(0);
+    const override=U.uUW.value;
+    S.uw=0;applyNight(1);sync3D(0);
+    const night=U.uUW.value;
+    own.position.set(55,0,650);own.rotation.set(0,0,0);own.updateMatrixWorld(true);
+    syncUnderwaterLights();
+    const resting=capture();
+    const normal=U.uUnderwaterFacing.value[0].toArray();
+    own.position.set(-20,0,670);own.rotation.set(.08,-.7,.045);own.updateMatrixWorld(true);
+    syncUnderwaterLights();
+    const moving=capture();
+    const direction=U.uUnderwaterFacing.value[0].length();
+    own.position.y=5;own.updateMatrixWorld(true);
+    syncUnderwaterLights();
+    return {day,override,night,resting,moving,normal,direction,exposed:capture().map(v=>v[3])};
+  })()`);
+  assert.deepEqual([result.day, result.override, result.night], [0, .4, 1]);
+  assert.equal(result.resting.length, 12);
+  assert.ok(result.resting.every(v => v[3] === 1));
+  assert.ok(new Set(result.resting.map(v => v[0])).size >= 6, 'fixtures use separate stations along the hull and transom');
+  assert.ok(result.normal[2] < -.85, 'a side lamp points away from the plating');
+  close(result.direction, 1);
+  assert.ok(result.moving.some((v, i) => Math.abs(v[1] - result.resting[i][1]) > .15), 'heel and trim change the lamp depths');
+  assert.ok(result.exposed.every(power => power === 0));
+  assert.deepEqual(h.errors.map(String), []);
+});
+
 test('wind-blown spray survives reduced detail and makes foam when it reaches the moving water', t => {
   const h = createGameHarness({ coarse: true }); t.after(() => h.close());
   h.run("setShip('super');start();env.wk=20;env.wFrom=270;env.sh=0;setWaves();parts=[];hold=true;");

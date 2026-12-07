@@ -10,7 +10,7 @@ test('no hull, rim or band surface rises into the teak deck', t => {
       ...ls.children.filter(m=>m.geometry&&!YG_DRAW.some(([g])=>g===m.geometry)&&m.geometry.type!=='BoxGeometry').map(m=>[m.geometry,'band'])];
     for(const [g,k] of parts){const pa=g.attributes.position,ix=g.index,n=ix?ix.count:pa.count,v=i=>ix?ix.getX(i):i;
       for(let t=0;t<n;t+=3){const a=v(t),b=v(t+1),c=v(t+2);
-        for(const [u,w,s] of B){const xr=u*pa.getX(a)+w*pa.getX(b)+s*pa.getX(c),y=u*pa.getY(a)+w*pa.getY(b)+s*pa.getY(c),z=u*pa.getZ(a)+w*pa.getZ(b)+s*pa.getZ(c);let x=xr;for(let it=0;it<4;it++)x=xr-(rakeX(x,y)-x); /* undo the stern rake to compare with the plan outline */
+        for(const [u,w,s] of B){const xr=u*pa.getX(a)+w*pa.getX(b)+s*pa.getX(c),y=u*pa.getY(a)+w*pa.getY(b)+s*pa.getY(c),z=u*pa.getZ(a)+w*pa.getZ(b)+s*pa.getZ(c),x=hullPlanX(xr,y);
           const dy=y-3.38-SHEER(x);if(Math.abs(z)<Math.min(Wi(x),Wi(x-.1),Wi(x+.1))-.08&&dy>-.12&&dy<.5){out.push(k+' x '+x.toFixed(1)+' z '+z.toFixed(2)+' dy '+dy.toFixed(2));break;}}
         if(out.length>5)return out;}}
     return out;})()`);
@@ -46,7 +46,7 @@ test('the fine waterline entry has a rounded stem through the hull and boot stri
       const normals = [];
       for (let i = 0; i < position.count; i++) {
         const y = position.getY(i);
-        if (Math.abs(position.getX(i) - BOW_TIP * scale) < .001 && Math.abs(position.getZ(i)) < .001
+        if (Math.abs(position.getX(i) - rakeX(BOW_TIP * scale, y)) < .001 && Math.abs(position.getZ(i)) < .001
           && y > -.26 && y < .27) normals.push([normal.getX(i), normal.getZ(i)]);
       }
       return {part, normals};
@@ -68,6 +68,26 @@ test('the fine waterline entry has a rounded stem through the hull and boot stri
       `${part} normals join through the centreline`);
   }
   assert.deepEqual(h.errors, []);
+});
+
+test('upper bow and transom rake forward above their original waterline positions', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const { bowShift, sternShift, waterline, stemTip } = h.read(`(() => {
+    const [geometry] = YG_DRAW.find(([, part]) => part === 'hull');
+    const p = geometry.attributes.position;
+    let bow = -Infinity, stern = Infinity;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) > 2.55) {
+        bow = Math.max(bow, p.getX(i));
+        stern = Math.min(stern, p.getX(i));
+      }
+    }
+    return {bowShift: bow - BOW_TIP, sternShift: stern + 25,
+      waterline: [rakeX(BOW_TIP, 0), rakeX(-25, 0)], stemTip: BOW_TIP};
+  })()`);
+  assert.ok(bowShift > .5 && bowShift < .7);
+  assert.ok(sternShift > .55 && sternShift < .7);
+  assert.deepEqual(waterline, [stemTip, -25]);
 });
 
 test('bow and stern fittings follow the hull and the megayacht sheer band', t => {
