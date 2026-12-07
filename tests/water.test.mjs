@@ -190,25 +190,50 @@ test('forward way presses a crest under the rounded transom and a stopped stern 
   }
 });
 
-test('a crest diverted at speed feeds a small mound close behind the stern', t => {
+test('the wake surface levels immediately astern and releases into the surrounding swell', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.run(`setShip('super');start();hold=true;env.wk=env.sh=0;
-    S.u=6;RX=S.x;RY=S.y;RP=S.psi;setWaves();sync3D(0);`);
-  const lift = h.read(`(() => {
-    const {x,y,z,w}=U.uShip.value,L=LEN/2;
-    Object.assign(KW,{on:true,d:[z,w],pos:x*z+y*w-L,A:1.25});
-    for(let i=0;i<60;i++)sync3D(1/60);
-    const take=(distance)=>sternSea(x-z*(L+distance),y-w*(L+distance));
-    const strength=U.uStern.value.y,near=take(4.88),far=take(23);
-    U.uStern.value.y=0;
-    const local=near-take(4.88),distant=far-take(23);
-    S.u=0;sync3D(0);
-    return {strength,local,distant,stopped:U.uStern.value.toArray()};
+    RX=S.x;RY=S.y;RP=S.psi;S.u=6;setWaves();sync3D(0);`);
+  const surface = h.read(`(() => {
+    const {x,y,z,w}=U.uShip.value,L=LEN/2,B=BEAM/2;
+    Object.assign(KW,{on:true,d:[z,w],pos:x*z+y*w-L,A:1.15});sync3D(0);
+    const sample=(aft,span,read=sternSea)=>read(x-z*(L+aft)-w*span,y-w*(L+aft)+z*span);
+    return {flat:sample(1.65,0),ambient:sample(1.65,0,waveH),
+      outside:sample(4.3,1.4*B),outsideAmbient:sample(4.3,1.4*B,waveH)};
   })()`);
-  assert.ok(lift.strength > .12 && lift.strength <= .56);
-  close(lift.local, lift.strength);
-  close(lift.distant, 0, 1e-6);
-  assert.deepEqual(lift.stopped, [0, 0]);
+  assert.ok(surface.ambient > 1);
+  assert.ok(surface.flat >= 0 && surface.flat < .14);
+  close(surface.outside, surface.outsideAmbient, .002);
+});
+
+test('diverted swell feeds a short train of geometric rises along the recorded transom path', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const wake = h.read(`(() => {
+    setShip('super');start();hold=true;env.wk=env.sh=0;
+    const x0=S.x,y0=S.y,L=LEN/2,B=BEAM/2,dt=1/60;
+    S.psi=RP=0;S.u=6;setWaves();
+    Object.assign(KW,{on:true,d:[1,0],A:1.25});
+    for(let i=0;i<220;i++){
+      RX=S.x=x0+i*S.u*dt;RY=S.y=y0;T+=dt;KW.pos=RX-L;sync3D(dt);
+    }
+    const sternX=RX-LEN*.503;
+    const read=(d)=>sternTrackH(sternX-d,y0,B,1);
+    const rises=[read(4.9),read(10.3),read(15.7)],first=rises[0];
+    const trough=read(7.6),gap=read(1.7),clear=read(22),diverted=U.uStern.value.y;
+    S.u=0;S.psi=RP=.7;sync3D(0);
+    const retained=read(4.9),sc=LEN*.503+4.9;
+    const rotated=sternTrackH(RX-sc*Math.cos(RP),RY-sc*Math.sin(RP),B,1);
+    return {rises,trough,gap,clear,diverted,first,retained,rotated,stopped:U.uStern.value.toArray()};
+  })()`);
+  assert.ok(wake.diverted > .12 && wake.diverted <= .56);
+  assert.ok(wake.rises[0] > .22 && wake.rises[0] < .56);
+  assert.ok(wake.rises[0] > wake.rises[1] && wake.rises[1] > wake.rises[2] && wake.rises[2] > .01);
+  assert.ok(wake.trough < 0);
+  close(wake.gap, 0);
+  close(wake.clear, 0);
+  close(wake.retained, wake.first, .005);
+  close(wake.rotated, 0);
+  assert.deepEqual(wake.stopped, [0, 0]);
 });
 
 test('both quarter sheets sit on the moving sea and fade before they extend behind the transom', t => {
