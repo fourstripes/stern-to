@@ -30,6 +30,11 @@ export function createVesselPhysics(ship) {
   });
 }
 
+export function propellerThrust(model, rpm, axialFlow) {
+  const bollard = rpm >= 0 ? model.thrustAhead : -model.thrustAstern;
+  return bollard * rpm * rpm - model.thrustFade * Math.abs(rpm) * axialFlow;
+}
+
 export function vesselForces(model, state) {
   const { u, v, r } = state;
   // Each screw sees a different axial flow during a turn. Thrust falls as
@@ -46,13 +51,17 @@ export function vesselForces(model, state) {
   for (let i = 0; i < 2; i++) {
     const side = i === 0 ? -1 : 1, offset = side * model.propArm;
     const rpm = state.rpm[i], localSurge = u - offset * r;
-    const bollard = rpm >= 0 ? model.thrustAhead : -model.thrustAstern;
-    const thrust = bollard * rpm * rpm - model.thrustFade * Math.abs(rpm) * localSurge;
+    const thrust = propellerThrust(model, rpm, localSurge);
 
     // Reverse gear walks outward-turning screws in opposite directions.
-    // A screw in ahead gear can also exert drag, with no astern prop walk.
-    const walk = rpm < 0 ? -side * .045 * Math.max(-thrust, 0)
-      * clamp(1 - Math.max(0, localSurge) / 3, .2, 1) : 0;
+    // The extra transverse bite for docking fades as water moves past the stern.
+    let walk = 0;
+    if (rpm < 0) {
+      const flow = Math.min(1, Math.hypot(localSurge, lateralFlow) / 1.5);
+      const walkRatio = .045 + .075 * (1 - flow * flow * (3 - 2 * flow));
+      const headwayFade = clamp(1 - Math.max(0, localSurge) / 3, .2, 1);
+      walk = -side * walkRatio * Math.max(-thrust, 0) * headwayFade;
+    }
 
     // Only the ahead jet reaches its rudder. Resolve the force normal to the
     // blade, including its axial drag and the yaw moment from its offset.

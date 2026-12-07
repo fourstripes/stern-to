@@ -9,6 +9,10 @@ function play(t) {
   return h;
 }
 
+function advanceHelm(h, frames) {
+  h.run(`for(let i=0;i<${frames};i++){heldKeys(FIXED_STEP);T+=FIXED_STEP;step(FIXED_STEP);}`);
+}
+
 test('releasing and pressing an engine key between simulation ticks clears the neutral detent', t => {
   const h = play(t);
   h.run('S.lever[0]=.005');
@@ -58,6 +62,62 @@ test('a held bump keeps its dead-slow setting while both engines are synced', t 
   h.run('heldKeys(FIXED_STEP)');
   assert.ok(h.read('S.lever[0]') > 0);
   assert.equal(h.read('S.lever[0]'), h.read('S.lever[1]'));
+});
+
+test('a keyboard nudge inside the neutral detent leaves the shaft and display at stop', t => {
+  const h = play(t);
+  h.key('keydown', 'w');
+  advanceHelm(h, 2);
+  h.key('keyup', 'w');
+  advanceHelm(h, 30);
+  assert.ok(h.read('S.lever[0]') > 0, 'The keyboard position is still inside the detent');
+  assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0]);
+  h.run('hudFast()');
+  assert.equal(h.element('#lvP .val').textContent, 'STOP');
+});
+
+test('a docking bump spools promptly and alternating bumps pass through neutral', t => {
+  const h = play(t);
+  const ahead = '#lvP [data-d="1"]', astern = '#lvP [data-d="-1"]';
+  h.pointer(ahead, 'pointerdown');
+  advanceHelm(h, 5);
+  assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0], 'Gear engagement waits briefly');
+  advanceHelm(h, 13);
+  assert.ok(h.read('S.rpm[0]') > .19 && h.read('S.rpm[0]') < .37, 'The shaft spins up without a step to full nudge');
+  advanceHelm(h, 30);
+  assert.deepEqual(h.read('S.rpm'), [.37, 0]);
+
+  h.pointer(ahead, 'pointerup');
+  h.pointer(astern, 'pointerdown');
+  advanceHelm(h, 16);
+  assert.ok(h.read('S.rpm[0]') > 0, 'Ahead shaft speed runs down first');
+  advanceHelm(h, 10);
+  assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0], 'The shaft stops in neutral before reversing');
+  advanceHelm(h, 12);
+  assert.ok(h.read('S.rpm[0]') < -.1, 'Astern begins to bite within two thirds of a second');
+  advanceHelm(h, 30);
+  h.pointer(astern, 'pointerup');
+  advanceHelm(h, 32);
+  assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0]);
+
+  h.pointer(astern, 'pointerdown');
+  advanceHelm(h, 5);
+  assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0], 'A fresh bump waits after the gearbox is neutral');
+  advanceHelm(h, 13);
+  assert.ok(h.read('S.rpm[0]') < -.19, 'The repeated bump reaches idle promptly');
+});
+
+test('changing the bump direction before engagement resets the neutral dwell', t => {
+  const h = play(t);
+  const ahead = '#lvP [data-d="1"]', astern = '#lvP [data-d="-1"]';
+  h.pointer(ahead, 'pointerdown');
+  advanceHelm(h, 7);
+  h.pointer(ahead, 'pointerup');
+  h.pointer(astern, 'pointerdown');
+  advanceHelm(h, 7);
+  assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0]);
+  advanceHelm(h, 3);
+  assert.ok(h.read('S.rpm[0]') < 0);
 });
 
 test('the focused rudder keeps native range keys and permits gameplay shortcuts', t => {

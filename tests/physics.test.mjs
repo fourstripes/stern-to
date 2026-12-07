@@ -57,6 +57,27 @@ for (const [id, ship] of Object.entries(ships)) {
     assert.ok(vesselForces(model, { ...rest, rpm: [0, -1] }).Y < 0);
   });
 
+  test(`${id}: a reverse nudge walks the stern more at docking speed and returns to baseline underway`, () => {
+    const nudge = -.37;
+    const rest = { ...neutral, u: 0, v: 0, r: 0 };
+    const port = vesselForces(model, { ...rest, rpm: [nudge, 0] });
+    const starboard = vesselForces(model, { ...rest, rpm: [0, nudge] });
+    const paired = vesselForces(model, { ...rest, rpm: [nudge, nudge] });
+    assert.equal(port.X, -ship.tS * nudge * nudge);
+    assert.ok(port.Y > -.1 * port.X && port.N < 0);
+    assert.deepEqual(starboard, { X: port.X, Y: -port.Y, N: -port.N });
+    assert.deepEqual(paired, { X: 2 * port.X, Y: 0, N: 0 });
+
+    const walkRatio = u => {
+      const coast = vesselForces(model, { ...rest, u });
+      const backing = vesselForces(model, { ...rest, u, rpm: [nudge, 0] });
+      return backing.Y / (coast.X - backing.X);
+    };
+    assert.ok(walkRatio(-1) > .045 && walkRatio(-1) < walkRatio(0));
+    assert.ok(Math.abs(walkRatio(-1.5) - .045) < 1e-12);
+    assert.ok(Math.abs(walkRatio(4) - .045 * .2) < 1e-12);
+  });
+
   test(`${id}: oblique fixed contacts dissipate energy with directional added mass`, () => {
     for (let i = 0; i < 40; i++) {
       const angle = i * 1.17, nx = Math.cos(angle), ny = Math.sin(angle);

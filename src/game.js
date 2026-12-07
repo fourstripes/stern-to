@@ -1,10 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261207-refinement';
+import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261207-dead-slow';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-bowspray';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261207-refinement';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261207-dead-slow';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -246,7 +246,7 @@ function reset(){
   physGood=null;physWarned=false;
   const s=reefRun?[RUN_A[0]/GEO,RUN_A[1]/GEO,RUN_A[2]]:LV.mission&&!explore?[MISSION_A[0]/GEO,MISSION_A[1]/GEO,MISSION_A[2]]:LV.start; /* the reef sits at fixed world positions, whatever the harbour scale */ /* the reef run starts inside the mouth, heading for the pass */
   tideV=(Math.random()<.5?-1:1)*(.45+.5*Math.random()); /* each run its own tide, in or out, about 0.9 to 1.8 kn */
-  S={x:s[0]*GEO,y:s[1]*GEO,stage:0,svc:null,dmgBank:0,mode:'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:[0,0,0,0,0,0,0,0],boom:null,bowX:19.5,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:s[2]*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],thr:0,thrAct:0,rud:0,
+  S={x:s[0]*GEO,y:s[1]*GEO,stage:0,svc:null,dmgBank:0,mode:'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:[0,0,0,0,0,0,0,0],boom:null,bowX:19.5,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:s[2]*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],shiftTarget:[0,0],bumpOwned:[false,false],thr:0,thrAct:0,rud:0,
      damage:0,hits:0,t:0,hold:0,inPos:false,lastTouch:-9,roll:0,shake:0};
   parts=[];$('rud').value=0;cam.x=S.x;cam.y=S.y;
   lines=LINE_DEF.map((d,i)=>({i,name:d[0],kind:d[3],a:d[1]*SL,b:d[2]*SB,state:'stowed',bol:null,L0:0,t:0,ten:0,strain:0,fx:S.x,fy:S.y,ready:false,dist:999,prog:0,reach:0,good:false}));S.bowY=0;sel=-1;haul=0;anchorHold=null;$('result').hidden=true;
@@ -407,16 +407,67 @@ function anchorageStatus(){
     :'Holding · '+((S.svc||0).toFixed(1))+' / '+stop.dur+' s';
   return {target,current,inside,held:chainHeld,settled,progress,complete,status};
 }
+function propellerJet(i){
+  const rpm=S.rpm[i],direction=sgn(rpm),offset=(i===0?-1:1)*physics.propArm;
+  const thrust=propellerThrust(physics,rpm,S.u-offset*S.r)*direction;
+  const bollard=rpm<0?physics.thrustAstern:physics.thrustAhead;
+  return direction*Math.min(Math.abs(rpm),Math.sqrt(Math.max(0,thrust)/bollard));
+}
+function updatePropellerBursts(jets,dt){
+  // Each screw has an ahead and astern burst so its previous wash can fade in place through a reversal.
+  const bursts=S.propBursts??=Array.from({length:4},(_,i)=>({
+    x:i%2===0?-25.5:-21,y:i<2?-3.2:3.2,direction:i%2===0?-1:1,strength:0,age:9
+  }));
+  const slow=1-clamp((Math.abs(S.u)-1)/4,0,1),decay=Math.exp(-dt/1.6);
+  for(let i=0;i<2;i++){
+    const jet=jets[i],previous=S.previousPropJets?.[i]??0;
+    const rise=Math.abs(jet)-Math.max(0,previous*sgn(jet));
+    if(rise<=.35*dt||slow<=0)continue;
+    const burst=bursts[2*i+(jet>0?0:1)];
+    if(burst.strength<.15)burst.age=0;
+    burst.strength=Math.min(1.2,burst.strength+rise*1.6*slow);
+  }
+  for(const burst of bursts){burst.strength*=decay;burst.age+=dt;}
+  S.previousPropJets=jets;
+  return bursts;
+}
+const engineOrder = lever => Math.abs(lever) < .02 ? 0 : lever;
 function step(dt){
   if(S.passing&&advancePassage(dt))return;
   S.t+=dt;
   advanceMissionEnvironment(dt);setWaves();advanceDeckWork(dt);
   updateTraffic(dt);
   for(let i=0;i<2;i++){S.fStress[i]=Math.max(0,S.fStress[i]-.12*dt);S.fSq[i]*=Math.max(0,1-4*dt);}
-  for(let i=0;i<2;i++){
-    const want=Math.abs(S.lever[i])<.02?0:sgn(S.lever[i]);
-    if(S.gear[i]!==want){const d=.9*dt;if(Math.abs(S.rpm[i])>d)S.rpm[i]-=sgn(S.rpm[i])*d;else{S.rpm[i]=0;S.clutch[i]+=dt;if(S.clutch[i]>.45){S.gear[i]=want;S.clutch[i]=0;}}}
-    else{S.clutch[i]=0;S.rpm[i]+=clamp(S.lever[i]-S.rpm[i],-.5*dt,.5*dt);}
+  for (let i = 0; i < 2; i++) {
+    const order = engineOrder(S.lever[i]), want = sgn(order);
+    const dockingBump = S.bumpOwned[i] && Math.abs(S.u) < 2; // Through-water speed below about 4 kn.
+    if (S.gear[i] !== want) {
+      const rundown = .9 * dt;
+      S.rpm[i] -= clamp(S.rpm[i], -rundown, rundown);
+      if (S.rpm[i] !== 0) continue;
+      S.gear[i] = 0;
+      if (S.shiftTarget[i] !== want) {
+        S.clutch[i] = 0;
+        S.shiftTarget[i] = want;
+      }
+      if (!want) continue;
+      const dwell = dockingBump ? .12 : .45;
+      S.clutch[i] += dt;
+      if (S.clutch[i] > dwell) {
+        S.gear[i] = want;
+        S.clutch[i] = 0;
+      }
+      continue;
+    }
+    S.clutch[i] = 0;
+    S.shiftTarget[i] = 0;
+    // A docking nudge brings the shaft up to idle quickly, then builds to dead slow.
+    // Ramp as a fraction of the order so ahead and astern build thrust at the same pace.
+    const idle = .54 * order;
+    const toIdle = dockingBump && Math.abs(S.rpm[i]) < Math.abs(idle);
+    const target = toIdle ? idle : order;
+    const rate = dockingBump ? (toIdle ? 4 : 1.35) * Math.abs(order) : .5;
+    S.rpm[i] = want ? S.rpm[i] + clamp(target - S.rpm[i], -rate * dt, rate * dt) : 0;
   }
   S.thrAct+=clamp(S.thr-S.thrAct,-2.5*dt,2.5*dt);
   const cs=Math.cos(S.psi),sn=Math.sin(S.psi),u=S.u,v=S.v,r=S.r;
@@ -555,10 +606,10 @@ function step(dt){
 
   // wash, wake and spray (deliberately larger than life)
   const PS=Math.max(.5,Math.pow(SL,.8)),emit=(k,a,b,du,dv,size,life,g,w)=>spawn(k,S.x+a*SL*cs-b*SB*sn,S.y+a*SL*sn+b*SB*cs,waterVx*.3+du*cs-dv*sn+rnd(-.3,.3),waterVy*.3+du*sn+dv*cs+rnd(-.3,.3),size*PS,life,g,w);
-  const cnt=q=>{const n=Math.floor(q);return n+(Math.random()<q-n?1:0);};
+  const cnt=q=>{const n=Math.floor(q);return n+(Math.random()<q-n?1:0);},jets=[propellerJet(0),propellerJet(1)];
   for(let i=0;i<2;i++){
-    const n=S.rpm[i],a=Math.abs(n);if(a<.02)continue;
-    const py=(i?1:-1)*3.2,px=n>0?-25.5:-21,dir=-sgn(n),te=a*clamp(1-Math.abs(S.u)/(3+5*a),0,1),wb=1+2*te,ws=1+.6*te; /* thrust well ahead of the speed: the wash boils */
+    const n=jets[i],a=Math.abs(n);if(a<.02)continue;
+    const py=(i?1:-1)*3.2,px=n>0?-25.5:-21,dir=-sgn(n),te=a*clamp(1-Math.abs(S.u)/(3+5*a),0,1),wb=1+2*te; /* thrust well ahead of the speed: the wash boils */
     const cruise=1-.25*clamp((Math.abs(S.u)-2)/4,0,1); /* at cruising speed the screws work in clean water: less white, more turquoise */
     /* each screw throws a jet that surfaces as a plume: tight and bright right behind the prop, fanning out in a cone of
        about 11 degrees either side (a turbulent jet's spread) and growing and softening as it slows, the strongest white
@@ -574,18 +625,15 @@ function step(dt){
     if(Math.random()<a*16*dt)emit(4,px,py+rnd(-.6,.6),dir*(1.2+4*a)*rnd(.6,1.1),rnd(-.4,.4),1.3+a*1.3,rnd(4,7.5),.6,(i?1:-1)*dir*rnd(.7,1.7));
     if(Math.random()<a*24*dt)emit(5,px,py+rnd(-.6,.6),dir*(1.5+5*a)*rnd(.5,1.1),rnd(-.5,.5),1.2+a*1.2,rnd(3,6),.6);
   }
-  /* thrust bursts: kicking the engines or the thruster up hard throws a burst of water that wells up and spreads */
-  {const ea=(Math.abs(S.rpm[0])+Math.abs(S.rpm[1]))/2,er=Math.max(0,ea-(S.eaPrev??ea))/dt,slow=1-clamp((Math.abs(S.u)-1)/4,0,1);S.eaPrev=ea;
-    if(er>.35&&slow>0){if((S.eBurst||0)<.15)S.eAge=0;S.eBurst=Math.min(1.2,(S.eBurst||0)+er*dt*1.6*slow);}
-    const ta=Math.abs(S.thrAct),tr=Math.max(0,ta-(S.taPrev??ta))/dt;S.taPrev=ta;
-    if(tr>.5){if((S.tBurst||0)<.15)S.tAge=0;S.tBurst=Math.min(1.2,(S.tBurst||0)+tr*dt*1.2);}
-    S.eBurst=(S.eBurst||0)*Math.exp(-dt/1.6);S.tBurst=(S.tBurst||0)*Math.exp(-dt/1.4);S.eAge=(S.eAge??9)+dt;S.tAge=(S.tAge??9)+dt;
-    const k=Math.min(1,S.eBurst||0);
-    if(k>.05)for(let i=0;i<2;i++){const px=(S.rpm[i]>=0?-25.5:-21),py=(i?1:-1)*3.2;
-      /* foam thrown out from where the burst wells up, mostly down the jet */
-      const bd=S.rpm[i]>=0?Math.PI:0;for(let j=cnt(k*18*dt);j--;){const an=bd+(rnd(-1,1)+rnd(-1,1))*.5,v0=rnd(.4,1.2),o=emit(1,px+Math.cos(an)*.25,py+Math.sin(an)*.2,Math.cos(an)*v0,Math.sin(an)*v0*.8,rnd(.18,.32),rnd(.8,1.6),.12);if(o)o.sw=(Math.random()<.5?-1:1)*rnd(.2,.6);} /* a burst fans out down the jet */
-}
+  /* A kick throws foam out from the active screw, down the jet. */
+  for(const burst of updatePropellerBursts(jets,dt)){
+    const k=Math.min(1,burst.strength);if(k<=.05)continue;
+    const bd=burst.direction<0?Math.PI:0;
+    for(let j=cnt(k*18*dt);j--;){const an=bd+(rnd(-1,1)+rnd(-1,1))*.5,v0=rnd(.4,1.2),o=emit(1,burst.x+Math.cos(an)*.25,burst.y+Math.sin(an)*.2,Math.cos(an)*v0,Math.sin(an)*v0*.8,rnd(.18,.32),rnd(.8,1.6),.12);if(o)o.sw=(Math.random()<.5?-1:1)*rnd(.2,.6);}
   }
+  {const ta=Math.abs(S.thrAct),tr=Math.max(0,ta-(S.taPrev??ta))/dt;S.taPrev=ta;
+    if(tr>.5)S.tBurst=Math.min(1.2,(S.tBurst||0)+tr*dt*1.2);
+    S.tBurst=(S.tBurst||0)*Math.exp(-dt/1.4);}
   if(Math.abs(S.thrAct)>.1){
     const d=-sgn(S.thrAct),a=Math.abs(S.thrAct);
     /* the thruster's jet leaves the tunnel as a narrow plume and fans out (about 11 degrees either side) as it carries
@@ -806,7 +854,7 @@ function waveSampleAt(x,z){
   return sampleWater(WV,waterSettings,x,z,T,waterProbe,1e-3); /* a millimetre is far finer than anything on screen, and saves an iteration or two on every sample */
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={uYaw:{value:0},uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uBurst:{value:new T3.Vector4(0,0,9,9)},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uProp:{value:new T3.Vector2()},uRpm:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={uYaw:{value:0},uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uPropJet:{value:new T3.Vector2()},uPropBurst:{value:new T3.Vector4(0,0,0,0)},uPropBurstAge:{value:new T3.Vector4(9,9,9,9)},uThruster:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
 const shelter=(x,z)=>{const t=clamp((Math.hypot(x-shC.x,z-shC.y)-45*GEO)/(165*GEO),0,1);return .22+.78*t*t*(3-2*t);};
@@ -1353,10 +1401,13 @@ function updateSmoke(dt){
   if(state==='play'&&!hold&&Math.random()<dt*.6){v3a.set(-.95*SL,12.75*SL,0).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);
     if(q){q.x=v3a.x;q.z=v3a.z;q.ex=true;q.exh=true;q.faint=true;q.vx=0;q.vz=0;q.vy=rnd(.6,1);q.s=rnd(.4,.6);q.life=q.max=rnd(2,3);q.sp.material.color.setHex(0xa9b1b6);}}
   /* spray from the stern and from thrust (drawn only: the bursts themselves are timed in the simulation step) */
-  if(state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),k=Math.min(1,S.eBurst||0),tk=Math.min(1,S.tBurst||0),q=Math.sqrt(SL);
+  if(state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),tk=Math.min(1,S.tBurst||0),q=Math.sqrt(SL);
     /* a kick of the engines throws fine droplets up off the boil over each screw */
-    if(k>.05)for(let i=0;i<2;i++){v3a.set((S.rpm[i]>=0?-25.5:-21)*SL,0,(i?1:-1)*3.2*SB).applyMatrix4(own.matrixWorld);
-      for(let j=cnt2(k*12*dt);j--;){const an=rnd(0,TAU),o=rnd(.15,.6);drops(v3a.x,.15,v3a.z,Math.cos(an)*o+S.u*c0*.5,rnd(.4,1.1)*k,Math.sin(an)*o+S.u*s0*.5,6,.3,.016*q,rnd(.35,.6),-.8);}} /* only a tiny light blast right over the screw */
+    for(const burst of S.propBursts??[]){
+      const k=Math.min(1,burst.strength);if(k<=.05)continue;
+      v3a.set(burst.x*SL,0,burst.y*SB).applyMatrix4(own.matrixWorld);
+      for(let j=cnt2(k*12*dt);j--;){const along=burst.direction*rnd(.15,.6)+S.u*.5,across=rnd(-.35,.35);
+        drops(v3a.x,.15,v3a.z,c0*along-s0*across,rnd(.4,1.1)*k,s0*along+c0*across,6,.3,.016*q,rnd(.35,.6),-.8);}}
     /* the bow thruster's jet throws fine spray out of the tunnel */
     if(tk>.05){const d=-sgn(S.thrAct||1);v3a.set(20*SL,.1,d*(HULL_WL(20)*SB+.2)).applyMatrix4(own.matrixWorld);
       for(let j=cnt2(tk*12*dt);j--;)drops(v3a.x,.12,v3a.z,-s0*d*rnd(.6,1.6),rnd(.3,.9),c0*d*rnd(.6,1.6),6,.3,.016*q,rnd(.3,.55),-.8);} /* a tiny puff right at the tunnel mouth */
@@ -2185,7 +2236,14 @@ function sync3D(dt){
     const moving=o.tr&&o.tr.st==='go',w0=WV[0],sg=moving?0:w0.amp*shelter(o.x,o.y)*1.6*Math.sin(w0.k*(w0.dx*o.x+w0.dz*o.y)-w0.ph-.8);
     pose(o.mesh,o.dyn,o.x+w0.dx*sg,o.y+w0.dz*sg,o.psi,o.l,o.b,0,0,dt,moving?1:2.4);}
   updateMooringLines();
-  U.uShip.value.set(S.x,S.y,Math.cos(S.psi),Math.sin(S.psi));{U.uSlop.value=Math.min(.22,Math.abs(ownDyn.vy)*.45+Math.abs(ownDyn.vrx)*1.4);U.uHull.value.set(LEN/2,BEAM/2,S.u,S.v);U.uProp.value.set((S.rpm[0]+S.rpm[1])/2,S.thrAct);U.uRpm.value.set(S.rpm[0],S.rpm[1]);U.uYaw.value=Math.abs(S.r)*LEN/Math.max(Math.abs(S.u),1);U.uBurst.value.set(S.eBurst||0,S.tBurst||0,S.eAge??9,S.tAge??9);}
+  U.uShip.value.set(S.x,S.y,Math.cos(S.psi),Math.sin(S.psi));{U.uSlop.value=Math.min(.22,Math.abs(ownDyn.vy)*.45+Math.abs(ownDyn.vrx)*1.4);U.uHull.value.set(LEN/2,BEAM/2,S.u,S.v);U.uYaw.value=Math.abs(S.r)*LEN/Math.max(Math.abs(S.u),1);}
+  U.uPropJet.value.set(propellerJet(0),propellerJet(1));
+  U.uThruster.value.set(S.thrAct,S.tBurst||0);
+  for(let i=0;i<4;i++){
+    const burst=S.propBursts?.[i];
+    U.uPropBurst.value.setComponent(i,burst?.strength??0);
+    U.uPropBurstAge.value.setComponent(i,burst?.age??9);
+  }
   // foam thrown off the bow as it drops into a wave
   if(state==='play'&&ownDyn.vrz<-.02&&Math.hypot(S.u,S.v)>1&&Math.random()<dt*40){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),sd=Math.random()<.5?-1:1;
     spawn(1,S.x+c0*LEN*.46-s0*sd*1.5,S.y+s0*LEN*.46+c0*sd*1.5,S.u*c0*.4-s0*sd*rnd(1,2.5),S.u*s0*.4+c0*sd*rnd(1,2.5),rnd(.6,1.1)*Math.max(.5,Math.sqrt(SL)),rnd(1.5,3),.5);}
@@ -2291,7 +2349,7 @@ let hudKey='';
 function hudFast(){
   const key=S.lever[0]+'|'+S.lever[1]+'|'+S.rpm[0].toFixed(3)+'|'+S.rpm[1].toFixed(3)+'|'+S.thr+'|'+S.rud+'|'+sync;if(key===hudKey)return;hudKey=key;
   for(let i=0;i<2;i++){
-    const l=S.lever[i],n=S.rpm[i],el=lv[i];
+    const l=engineOrder(S.lever[i]),n=S.rpm[i],el=lv[i];
     LV_K[i].style.top=(1-l)*50+'%';el.classList.toggle('neutral',l===0);
     const r=LV_R[i];r.style.height=Math.abs(n)*50+'%';r.style.top=n>=0?(50-Math.abs(n)*50)+'%':'50%';
     LV_V[i].textContent=l===0?'STOP':(l>0?'AHD ':'AST ')+Math.round(Math.abs(l)*100);
@@ -2533,7 +2591,7 @@ const hudEl=document.querySelector('.hud'),ptr=$('ptr');
 
 /* ---------- controls ---------- */
 let sync=false;const held=Object.create(null),engineDetents=new Set();
-const inputSources=new Map(),capturedPointers=new Map(),inputResetters=[],engineInputResetters=[],mooringBindings=[],bumpOwned=[false,false];
+const inputSources=new Map(),capturedPointers=new Map(),inputResetters=[],engineInputResetters=[],mooringBindings=[];
 let holdBinding=0;
 const canDrive=()=>state==='play'&&!hold&&!(S.cineT!=null&&!S.cineDone);
 function capturePointer(el,id){try{el.setPointerCapture(id);}catch(e){/* the pointer already ended */}capturedPointers.set(id,el);}
@@ -2551,8 +2609,12 @@ function applyHeldInputs(){
   }
   if(!S)return;S.thr=thr;haul=lineHaul;anchorHold=anchorInput;
   for(let i=0;i<2;i++){
-    if(bumps[i]!==null){S.lever[i]=bumps[i]*.37;bumpOwned[i]=true;}
-    else if(bumpOwned[i]){S.lever[i]=0;bumpOwned[i]=false;}
+    if(bumps[i]!==null){
+      // Match the bump's ahead and astern thrust at rest. Astern needs more shaft speed.
+      const direction=bumps[i],rpm=direction>0?.37:.37*Math.sqrt(physics.thrustAhead/physics.thrustAstern);
+      S.lever[i]=direction*rpm;S.bumpOwned[i]=true;
+    }
+    else if(S.bumpOwned[i]){S.lever[i]=0;S.bumpOwned[i]=false;}
   }
 }
 function setHeldInput(source,command){
@@ -2613,13 +2675,13 @@ function releaseControls(){
   for(const [id,el] of [...capturedPointers]){if(el.hasPointerCapture(id))el.releasePointerCapture(id);}capturedPointers.clear();
   if(S)S.thr=0;haul=0;anchorHold=null;hudKey='';
 }
-const putLever=(i,v)=>{if(bumpOwned[i])return;if(sync)S.lever=[v,v];else S.lever[i]=v;};
+const putLever=(i,v)=>{if(S.bumpOwned[i])return;if(sync)S.lever=[v,v];else S.lever[i]=v;};
 const setLever=(i,v)=>{v=clamp(v,-1,1);putLever(i,Math.abs(v)<.03?0:Math.round(v*20)/20);};
 function toggleSync(){if(!canDrive())return;sync=!sync;if(sync&&S){const m=(S.lever[0]+S.lever[1])/2;S.lever=[m,m];}applyHeldInputs();toast(sync?'Engines synced · either lever moves both':'Engines independent',1300);}
 // keys are read every frame, so any number can be held together
 function heldKeys(dt){
   const drive=(i,up,dn)=>{const d=(held[up]?1:0)-(held[dn]?1:0),key=d>0?up:dn;
-    if(!d||bumpOwned[i]||engineDetents.has(key))return;
+    if(!d||S.bumpOwned[i]||engineDetents.has(key))return;
     const v=S.lever[i],n=clamp(v+d*.55*dt,-1,1);
     if(v!==0&&Math.sign(n)!==Math.sign(v)){putLever(i,0);engineDetents.add(key);}else putLever(i,n);}; // stops in neutral until the key is pressed again
   drive(0,'w','s');if(!sync||!(held.w||held.s))drive(1,'ArrowUp','ArrowDown');
@@ -2658,7 +2720,7 @@ const allStop=()=>{
   if(state!=='play')return;
   for(const key of ['w','s','ArrowUp','ArrowDown'])delete held[key];engineDetents.clear();
   for(const clearEngineInput of engineInputResetters)clearEngineInput();
-  bumpOwned.fill(false);S.lever=[0,0];
+  S.bumpOwned.fill(false);S.lever=[0,0];
 }; // engines only; the rudder stays where it is (Midships centres it)
 $('stop').onclick=allStop;$('syncBtn').onclick=toggleSync;
 FEND_BTNS.forEach(button=>button.onclick=()=>{const value=+button.dataset.fender;setFenders(value===1||value===2?S.fend^value:value);});
