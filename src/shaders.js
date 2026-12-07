@@ -237,6 +237,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
     float back=pow(max(dot(V,-normalize(Ls+n*.75)),0.),2.5)*(.25+.75*crestT*crestT),face=pow(max(dot(n,normalize(V*vec3(1.,0.,1.)+vec3(0.,.4,0.))),0.),3.)*crestT;
     sss+=vec3(.03,.27,.24)*(back+.18*face)*sunUp*(.55+.45*smoothstep(.8,1.5,uDet));
     vec3 c=mix(body+sss,sky(R,(uLow>0.||dist>520.)?-1.:0.),fres);
+    float surfacedWash=0.;
     // The refracted ray sees a shallow bubble layer and a deeper, bluer layer.
     if(uThrustWashArea.w>.5&&foot<2.8&&all(greaterThanEqual(p,uThrustWashBounds.xy))&&all(lessThanEqual(p,uThrustWashBounds.zw))){
       vec3 ray=refract(-V,normalize(mix(normalize(baseNormal),n,.34)),.75);
@@ -245,25 +246,27 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
       vec2 shallowP=p+.53*drift,deepP=p+1.85*drift;
       vec2 nearUv=(shallowP-uThrustWashArea.xy)*uThrustWashArea.z+.5;
       vec2 farUv=(deepP-uThrustWashArea.xy)*uThrustWashArea.z+.5;
+      vec2 surfaceUv=(p-uThrustWashArea.xy)*uThrustWashArea.z+.5;
       float nearWash=texture2D(tThrustWash,nearUv).r;
-      float farWash=texture2D(tThrustWash,farUv).g*exp(-.36*path);
+      float farWash=texture2D(tThrustWash,farUv).g*exp(-.21*path);
+      surfacedWash=texture2D(tThrustWash,surfaceUv).b;
       float density=nearWash+farWash;
       if(density>.008){
         float shallow=nearWash/density;
         float grain=.54;
-        float detail=(1.-smoothstep(.10,.48,foot))*(1.-.68*uLow);
+        float detail=(1.-smoothstep(.18,.80,foot))*(1.-.46*uLow);
         if(detail>.02){
           vec2 q=mix(deepP,shallowP,shallow);
           vec2 flow=rot(q,.47)+vec2(.15*uT,-.22*uT);
-          float fold=noise(flow*1.7);
-          float flecks=noise(vec2(flow.x*5.5,flow.y*9.+2.1*fold));
-          grain=mix(grain,smoothstep(.22,.81,.52*fold+.48*flecks),detail);
+          float fold=noise(flow*1.36);
+          float knots=noise(vec2(flow.x*2.8,flow.y*4.1+2.0*fold));
+          grain=mix(grain,smoothstep(.22,.83,.55*fold+.45*knots),detail);
         }
-        vec3 bubbles=mix(vec3(.047,.21,.27),vec3(.12,.38,.40),shallow);
-        bubbles*=.68+.50*grain;
-        bubbles+=vec3(.15,.23,.20)*smoothstep(.52,.92,grain)*shallow;
-        float opacity=(1.-exp(-density*2.1))*(1.-fres)*(1.-smoothstep(1.4,2.8,foot));
-        c=mix(c,bubbles*(.72+.28*max(dot(n,Ls),0.)),opacity);
+        vec3 bubbles=mix(vec3(.043,.23,.34),vec3(.105,.39,.46),shallow);
+        bubbles*=.62+.62*grain;
+        bubbles+=vec3(.065,.16,.15)*smoothstep(.54,.93,grain)*shallow;
+        float opacity=(.67+.21*grain)*(1.-exp(-density*3.2))*(1.-.64*fres)*(1.-smoothstep(1.4,2.8,foot));
+        c=mix(c,bubbles*(.74+.26*max(dot(n,Ls),0.)),opacity);
       }
     }
     /* reflections of the yachts, quays and town (High graphics), rippled by the surface */
@@ -309,6 +312,20 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
     c=mix(c,c*vec3(.3,.36,.5),uNight);
     float sp=max(dot(R,uSun),0.);
     c+=vec3(1.,.95,.85)*(pow(sp,500.)*10.+pow(sp,60.)*.1);
+    // Individual parcels leave a small cap of bubbles at the surface before the older foam drifts away.
+    if(surfacedWash>.007){
+      vec2 q=rot(p,.52)+vec2(.15*uT,-.21*uT);
+      float clumps=mix(.52,noise(q*1.42),1.-smoothstep(.36,1.35,foot));
+      float detail=(1.-smoothstep(.085,.38,foot))*(1.-.55*uLow);
+      float bubbles=smoothstep(.40,.78,clumps);
+      if(detail>.02){
+        float flecks=noise(q*4.5+2.4*clumps);
+        float lace=1.-smoothstep(.06,.23,abs(flecks-.54));
+        bubbles=mix(bubbles,bubbles*(.38+.62*lace),detail);
+      }
+      float cover=(1.-exp(-surfacedWash*2.45))*(.075+.49*bubbles)*(1.-smoothstep(1.2,2.8,foot));
+      c=mix(c,foamC(n)*.93,cover);
+    }
     // foam field: thick foam is solid, thinning foam opens into a lace of bubble rims, churned water shows dark blue
     if(foamWindow&&field.r+field.g>.004){vec2 fm=field;
       // fade out irregularly towards the edge of the foam window so the wash never ends in a straight line
@@ -416,39 +433,42 @@ export const FOAM_STAMP_VERT=`attribute vec4 aP;attribute vec3 aC;uniform vec3 u
   void main(){float c=cos(aP.w),s=sin(aP.w);vec2 q=vec2(c*position.x-s*position.y,s*position.x+c*position.y)*aP.z+aP.xy;
     vUv=vec2((uv.x*.96+.02+aC.z)/4.,uv.y);vI=aC.xy;gl_Position=vec4((q-uC.xy)/(uC.z*.5),0.,1.);}`;
 export const FOAM_STAMP_FRAG=`uniform sampler2D map;varying vec2 vUv,vI;void main(){gl_FragColor=vec4(vI*texture2D(map,vUv).a,0.,1.);}`;
-export const TRAIL_FOAM_VERT=`uniform vec3 uC;varying vec2 vUv;varying float vA,vWake,vAge;void main(){vUv=uv;vA=color.a;vWake=color.r;vAge=color.g;gl_Position=vec4((position.xz-uC.xy)/(uC.z*.5),0.,1.);}`;
-/* the trail is streaked along its length here, in metres run, so the streaks are pinned to the water where she left
-   them and never repeat (vUv.x counts the distance she has run) */
-export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL;varying vec2 vUv;varying float vA,vWake,vAge;
+export const TRAIL_FOAM_VERT=`uniform vec3 uC;varying vec2 vUv;varying float vA,vWake,vAge,vTravel;void main(){vUv=uv;vA=color.a;vWake=color.r;vAge=color.g;vTravel=color.b;gl_Position=vec4((position.xz-uC.xy)/(uC.z*.5),0.,1.);}`;
+/* The cluster pattern follows the odometer at release. Travel since release
+   controls how the wake opens and gathers on the first physical rises. */
+export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL;varying vec2 vUv;varying float vA,vWake,vAge,vTravel;
   float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
   float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
   void main(){
-    float a=vUv.x*uL,y=vUv.y,t=texture2D(map,vUv).a,foam;
+    float a=vUv.x*uL,y=vUv.y,foam;
     if(vWake>.5){
-      // Larger patches contain smaller bubbles. At their edges only the finer clumps remain.
-      float eddy=n(vec2(a*.12,y*5.1));
-      float crossWake=y+.21*(eddy-.5);
-      float pools=n(vec2(a*.22,crossWake*7.7+3.2));
-      float flecks=n(vec2(a*.49,crossWake*15.7+7.1));
-      float clumps=.54*eddy+.32*pools+.14*flecks;
-      float d=abs(y-.5)*2.,ragged=d+.43*(pools-.5);
-      float envelope=1.-smoothstep(.29,.99,ragged);
-      float core=(1.-smoothstep(.07,.73,d+.32*(eddy-.5)))*smoothstep(.43,.72,clumps);
-      float edge=smoothstep(.46,.82,flecks)*smoothstep(.27,.57,d)*(1.-smoothstep(.63,.98,ragged));
-      float feather=1.-smoothstep(.78,1.,d);
-      foam=(envelope*(.06+.69*smoothstep(.32,.66,clumps))+.64*core*(1.-.47*vAge)+.23*edge)*(.8+.43*t)*feather;
-      float opening=max(smoothstep(.011,.037,vAge),.5*smoothstep(.24,.64,d));
-      foam*=mix(.17,.65,opening);
+      float flank=2.*y-1.,opening=smoothstep(1.,15.,vTravel);
+      float eddy=n(vec2(a*.14+2.3*y,y*4.7));
+      float lateral=flank+(.20+.32*opening)*(eddy-.5);
+      float pockets=n(vec2(a*.29+1.9*lateral,lateral*(2.1+1.8*opening)+3.2));
+      float threads=n(vec2(a*.68+.95*pockets,lateral*(5.4+4.2*opening)+.8*pockets));
+      float broken=.47*pockets+.35*eddy+.18*threads;
+      float edge=1.-smoothstep(.57,.97,abs(lateral)+.27*(pockets-.5));
+      edge*=1.-smoothstep(.82,1.,abs(flank));
+      float onWake=smoothstep(3.1,4.7,vTravel)*(1.-smoothstep(12.,18.,vTravel));
+      float crest=onWake*smoothstep(.32,.98,.5+.5*cos((vTravel-4.9)*1.16+.45*(eddy-.5)));
+      float clusters=smoothstep(.34+.06*opening,.69,broken+.09*crest);
+      float lace=smoothstep(.55,.80,threads)*smoothstep(.26,.58,broken)*(1.-.53*clusters);
+      // A little continuous aeration at the origin gives way to separated, feathered patches.
+      float root=(1.-smoothstep(.65,3.7,vTravel))*exp(-3.8*lateral*lateral);
+      foam=edge*(.22*root+clusters*(.56+.43*pockets)+lace*.22);
+      foam*=mix(.67,.94,smoothstep(.1,4.4,vTravel))*(1.+.20*crest)*(1.-.24*vAge);
     }else{
       float s=n(vec2(a*.045,y*9.))*.6+n(vec2(a*.12,y*23.))*.4;
-      foam=t*(.3+1.4*s);
+      foam=texture2D(map,vUv).a*(.3+1.4*s);
     }
     gl_FragColor=vec4(foam*vA*uW,0.,0.,1.);
   }`;
 
-export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis;attribute vec2 aFlow;
+export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis;attribute vec3 aFlow;
   uniform vec4 uArea;
-  varying vec2 vLocal,vFlow,vBubble;
+  varying vec2 vLocal,vBubble;
+  varying vec3 vFlow;
   void main(){
     vec2 along=aAxis.xy,across=vec2(-along.y,along.x);
     vec2 p=aParcel.xy+along*(position.x*aAxis.z)+across*(position.y*aAxis.w);
@@ -459,19 +479,22 @@ export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis;attribute vec2 aFlow
   }`;
 
 export const THRUST_WASH_FRAG=SKY_GLSL+`
-  varying vec2 vLocal,vFlow,vBubble;
+  varying vec2 vLocal,vBubble;
+  varying vec3 vFlow;
   void main(){
     vec2 q=vLocal;
     float phase=vFlow.x,spin=vFlow.y;
-    float warp=noise(q*2.8+vec2(1.7,phase*.44));
-    q.y-=.19*sin(q.x*3.8-phase)*(.7+.3*spin);
+    float warp=noise(q*2.2+vec2(1.7,phase*.44));
+    q.y-=.26*sin(q.x*3.5-phase)*(.75+.25*spin);
+    q.x+=.12*sin(q.y*4.2+phase*.57);
     float r=length(q),arc=atan(q.y,q.x+.0001);
-    float roll=.5+.5*sin(2.6*arc-6.2*r-phase*(.55+.25*spin));
-    float grain=noise(q*vec2(3.1,5.)+vec2(-phase*.38,6.7));
-    float eddies=smoothstep(.24,.75,.43*warp+.40*grain+.17*roll);
-    float edge=(1.-smoothstep(.29,1.,r+.28*(warp-.5)))*(1.-smoothstep(.77,1.,length(vLocal)));
+    float roll=.5+.5*sin(2.3*arc-6.4*r-phase*(.55+.25*spin));
+    float grain=noise(q*vec2(2.3,4.4)+vec2(-phase*.38,6.7));
+    float eddies=smoothstep(.20,.76,.37*warp+.40*grain+.23*roll);
+    float edge=(1.-smoothstep(.22,1.,r+.32*(warp-.5)))*(1.-smoothstep(.75,1.,length(vLocal)));
     float depth=vBubble.x,nearWeight=1.-smoothstep(.40,1.90,depth);
-    float submerged=smoothstep(-.15,.28,depth);
-    float density=vBubble.y*edge*(.16+.84*eddies)*submerged*exp(-.18*max(depth,0.));
-    gl_FragColor=vec4(density*vec2(nearWeight,1.-nearWeight),0.,1.);
+    float submerged=smoothstep(-.15,.02,depth);
+    float density=vBubble.y*edge*(.29+.88*eddies)*submerged*exp(-.13*max(depth,0.));
+    float surface=vFlow.z*(1.-smoothstep(.19,.75,r+.16*(grain-.5)))*(.28+.72*eddies);
+    gl_FragColor=vec4(density*vec2(nearWeight,1.-nearWeight),surface,1.);
   }`;

@@ -4,7 +4,7 @@ import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, r
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-bowspray';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261207-underwater-wash';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261207-sustained-wash';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -413,39 +413,41 @@ function propellerJet(i){
   const bollard=rpm<0?physics.thrustAstern:physics.thrustAhead;
   return direction*Math.min(Math.abs(rpm),Math.sqrt(Math.max(0,thrust)/bollard));
 }
-const MAX_THRUST_WASH=128;
+const MAX_THRUST_WASH=256;
 function updateThrustWash(jets,dt,currentX,currentY){
   const wash=S.thrustWash??=[],clocks=S.thrustWashClocks??=[0,0,0],orders=S.thrustWashOrders??=[0,0,0];
   const scale=Math.sqrt(SL),cx=Math.cos(S.psi),sx=Math.sin(S.psi);
   for(let i=wash.length-1;i>=0;i--){
     const q=wash[i];
     q.age+=dt;
-    if(q.age>3.65||q.surfaceAge>.26){
+    const life=6.2+q.power*1.05;
+    if(q.age>=life){
       wash.splice(i,1);
       continue;
     }
     // The deflection builds as the parcel passes the rudder. Released wash preserves its own course.
     const angle=q.heading+q.bend*(1-Math.exp(-Math.max(0,q.age-.10)/.47));
     q.ax=Math.cos(angle);q.ay=Math.sin(angle);
-    const speed=q.speed*(.24+.76*Math.exp(-q.age/1.55));
-    q.vx=q.ax*speed+q.driftX;
-    q.vy=q.ay*speed+q.driftY;
+    const speed=q.speed*(.15+.85*Math.exp(-q.age/2.25)),drift=Math.exp(-q.age/2.2);
+    q.vx=q.ax*speed+q.driftX*drift;
+    q.vy=q.ay*speed+q.driftY*drift;
     q.cx+=(q.vx+currentX)*dt;
     q.cy+=(q.vy+currentY)*dt;
 
     // Propeller rotation rolls the parcel around the jet axis, in a vertical as well as sideways arc.
     q.phase+=q.spin*dt/(1+.62*q.age);
-    const spread=1-Math.exp(-q.age/1.25),roll=(.14+.58*spread)*scale;
+    const spread=1-Math.exp(-q.age/1.55),roll=(.14+.94*spread)*scale;
     const across=roll*Math.sin(q.phase);
     q.x=q.cx-q.ay*across;
     q.y=q.cy+q.ax*across;
-    q.radius=q.initialRadius+(.47+.24*q.power)*spread*scale;
-    q.strength=q.density*Math.min(1,.58+4*q.age)*Math.exp(-q.age/2.6);
+    q.radius=q.initialRadius+(.94+.55*q.power)*spread*scale;
+    q.strength=q.density*Math.min(1,.49+3.5*q.age)*Math.exp(-q.age/4.15)*(1-ssm(life-2.2,life,q.age));
 
     if(q.surfaceAge>=0){
       q.surfaceAge+=dt;
-      q.depth=-.82*q.surfaceAge;
-      q.strength*=1-ssm(0,.26,q.surfaceAge);
+      // Rising air leaves a turbulent body below the foam as both continue down the jet.
+      q.depth=(.12+.42*ssm(0,2.8,q.surfaceAge)-.055*Math.sin(q.phase))*scale;
+      q.surfaceStrength=(.16+.35*q.power)*ssm(0,.48,q.surfaceAge)*(1-ssm(1.30,3.9,q.surfaceAge));
       continue;
     }
     q.level-=(.43+.66*q.power+.38*ssm(.15,.95,q.age))*scale*dt;
@@ -456,10 +458,10 @@ function updateThrustWash(jets,dt,currentX,currentY){
       q.depth=.12*scale;
       continue;
     }
-    q.depth=0;q.surfaceAge=0;
-    // Only the part of this parcel that reaches open water leaves a small, moving patch of lace.
-    const patch=spawn(1,q.x,q.y,q.vx*.72,q.vy*.72,(.29+.20*q.power)*scale,rnd(.82,1.48),.14);
-    if(patch){patch.jet=true;patch.weight=.34+.28*q.power;patch.sw=q.spin*.23;}
+    q.depth=.12*scale;q.surfaceAge=0;
+    // The parcel will feed bubbles while moving. A small shed patch lingers where it broke through.
+    const patch=spawn(1,q.x,q.y,q.vx*.61,q.vy*.61,(.36+.22*q.power)*scale,rnd(1.75,2.8),.12);
+    if(patch){patch.jet=true;patch.weight=.48+.27*q.power;patch.sw=q.spin*.23;}
   }
 
   const thruster=S.thrAct*clamp(1-Math.abs(S.u)/4,0,1);
@@ -482,8 +484,8 @@ function updateThrustWash(jets,dt,currentX,currentY){
     const spin=(bow?-.95:-side)*rnd(1.85,2.95);
     wash.push({x,y,cx:x,cy:y,ax,ay,vx:ax*speed,vy:ay*speed,heading,bend,spin,
       phase:rnd(0,TAU),power,speed,driftX:carry*cx-sway*sx,driftY:carry*sx+sway*cx,
-      level:depth,depth,initialRadius,radius:initialRadius,density:.22+.72*power,strength:.12+.4*power,
-      source:i,order,age:0,surfaceAge:-1});
+      level:depth,depth,initialRadius,radius:initialRadius,density:.34+.87*power,strength:.17+.45*power,
+      source:i,order,age:0,surfaceAge:-1,surfaceStrength:0});
     clocks[i]+=rnd(.89,1.11)/(6+(bow?5.9:4.8)*power);
   }
 }
@@ -674,7 +676,13 @@ function step(dt){
         emit(1,x,sd2*y,-u*.13,sd2*rnd(.12,.43),rnd(.30,.56),rnd(1.2,2.3),.17);
       }
     }
-    for(let j=cnt(Math.abs(u)*20*dt);j--;)emit(0,u>0?-25.5:24,rnd(-3.8,3.8),-u*.25,0,2.4,rnd(8,14),.6);
+    if(u>0){
+      const wake=ssm(.8,4,u);
+      for(let j=cnt((3+2.5*u)*wake*dt);j--;){
+        const y=rnd(-1.05,1.05);
+        emit(0,rnd(-26.3,-25.1),y,-u*rnd(.16,.28),y*rnd(.12,.34),rnd(.55,.95),rnd(2.7,4.4),.22);
+      }
+    }else for(let j=cnt(-u*20*dt);j--;)emit(0,24,rnd(-3.8,3.8),-u*.25,0,2.4,rnd(8,14),.6);
   }
   /* under way: white water pushed off the sides and bow shoulders and a churn behind the transom, all growing with speed.
      The long wake and the Kelvin lines are ribbons laid along her track (updateTrail). */
@@ -683,12 +691,17 @@ function step(dt){
   {const tgt=Math.pow(clamp((sp-1.4)/5.2,0,1),1.6),w0=S.washK||0;S.washK=w0+(tgt-w0)*(1-Math.exp(-dt/(tgt>w0?5:2.5)));}
   if(sp>1.1&&S.washK>.01){const k=S.washK*Math.max(.5,SL); /* the same look on every hull: more foam for a bigger one */
     for(let sd2=-1;sd2<=1;sd2+=2){
-      for(let j=cnt(k*24*dt);j--;){const a=rnd(-22,20),af=clamp((20-a)/42,0,1);emit(1,a,sd2*4.85,-u*.18,sd2*(.08+(.2+sp*.14)*af*af)*rnd(.7,1.2),rnd(.35,.55)+.3*af,rnd(2,4),.12+.18*af);}
+      for(let j=cnt(k*19*dt);j--;){
+        const a=rnd(-22,20),af=clamp((20-a)/42,0,1),side=HULL_WL(a)+rnd(.13,.56);
+        const flicker=.82+.18*Math.sin((trOdo+a)*.49+sd2*2.2);
+        emit(1,a,sd2*side,-u*rnd(.12,.23),sd2*(.07+(.18+sp*.11)*af*af)*rnd(.65,1.25),
+          (rnd(.25,.48)+.23*af)*flicker,rnd(1.75,3.5),.11+.14*af);
+      }
       for(let j=cnt(k*12*dt);j--;)emit(1,22+rnd(-3,1),sd2*rnd(1.5,3),-u*.1,sd2*(.2+sp*.1)*rnd(.7,1.2),rnd(.45,.7),rnd(2,3.5),.2);}
-    if(u>1.1)for(let j=cnt(k*12*dt);j--;){
-      const mid=Math.random()<.24,sd3=Math.random()<.5?-1:1,x=mid?rnd(-34,-29.5):rnd(-27.5,-24.1);
-      const y=mid?rnd(-.9,.9):sd3*(HULL_SIDE(-24.45)+rnd(-.28,.48)+.17*Math.max(0,-25-x));
-      emit(1,x,y,-u*rnd(.2,.35),mid?rnd(-.24,.24):sd3*rnd(.27,.84),rnd(.28,.59),rnd(2.5,4.7),mid?.12:.21);
+    if(u>1.1)for(let j=cnt(k*13*dt);j--;){
+      const mid=Math.random()<.48,sd3=Math.random()<.5?-1:1,x=mid?rnd(-31.7,-28.7):rnd(-27.5,-24.1);
+      const y=mid?rnd(-1.35,1.35):sd3*(HULL_SIDE(-24.45)+rnd(-.38,.42)+.16*Math.max(0,-25-x));
+      emit(1,x,y,-u*rnd(.16,.30),mid?y*rnd(.17,.32):sd3*rnd(.20,.63),rnd(.27,.55),rnd(2.2,4.2),mid?.12:.19);
     }}
   if(Math.abs(v)>.2){const sd2=sgn(v);
     for(let j=cnt(Math.abs(v)*6*dt);j--;)emit(1,rnd(-24,21),sd2*4.75,0,sd2*rnd(.1,.4),.38,rnd(.6,1.2),.18);
@@ -1211,8 +1224,9 @@ function updateSternTrack(head){
 }
 function updateTrail(dt){
   const on=(state==='play'||state==='menu')&&!S.passing;trailFoam.visible=on&&trail.length>1;if(!on){resetTrail();return;}
-  const u=S.u,k=S.washK||0,wakeK=k*ssm(1.3,3.7,u);
-  const sternHeight=(.22*clamp(SL,.35,1.6)+.58*U.uStern.value.y)*ssm(1.1,4.4,u);
+  const u=S.u,k=S.washK||0,sc=clamp(SL,.35,1.6);
+  const wakeK=(.16+.84*k)*ssm(1.3,3.7,u);
+  const sternHeight=(.22*sc+.58*U.uStern.value.y)*ssm(1.1,4.4,u);
   trOdo+=Math.max(0,u)*dt;trAcc+=dt;
   {const a=1-Math.exp(-dt/2.5);if(!trail.length||!Number.isFinite(S.trPsi)||!Number.isFinite(S.trU)){S.trPsi=S.psi;S.trU=u;}S.trPsi+=Math.atan2(Math.sin(S.psi-S.trPsi),Math.cos(S.psi-S.trPsi))*a;S.trU+=(u-S.trU)*a;}
   if(trAcc>=TR_DT||!trail.length){trAcc=0;trail.unshift({x:S.x,y:S.y,psi:S.trPsi,sternPsi:S.psi,u:S.trU,k,wakeK,sternHeight,odo:trOdo,t:T});if(trail.length>TR_N)trail.pop();}
@@ -1229,12 +1243,13 @@ function updateTrail(dt){
       // The wash starts where the transom was at each sample, even as the yacht swings through a turn.
       const psi=wake?q.sternPsi:q.psi,cs=Math.cos(psi),sn=Math.sin(psi);
       const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7)));
-      const hw=wake?BEAM*(.46+.49*(1-Math.exp(-tau/(9*Math.max(.6,SL))))):(.45+.04*tau)*Math.sqrt(SL);
-      const birth=wake?.32:0,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.9:2)*(birth+(1-birth)*ssm(0,.62,tau)):0;
+      const travel=wake?(head.odo-q.odo)/sc:0;
+      const hw=wake?BEAM*(.145+.30*ssm(1,22,travel)+.19*ssm(.3,10.5,tau)):(.45+.04*tau)*Math.sqrt(SL);
+      const birth=wake?.38:0,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.9:2)*(birth+(1-birth)*ssm(0,.62,tau)):0;
       const cx=q.x+ax*SL*cs-out*sn,cy=q.y+ax*SL*sn+out*cs;
-      const al=fade*(wake?.72*q.wakeK:1.15*q.k),o=(s2*TR_N+i)*2;
+      const al=fade*(wake?.86*q.wakeK:1.15*q.k),o=(s2*TR_N+i)*2;
       for(let e=0;e<2;e++){const sg=e?1:-1,px=cx-sg*hw*sn,pz=cy+sg*hw*cs,v=o+e;
-        P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=wake;C[v*4+1]=Math.min(1,tau/30);C[v*4+2]=0;C[v*4+3]=al;}}}
+        P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=wake;C[v*4+1]=Math.min(1,tau/30);C[v*4+2]=travel;C[v*4+3]=al;}}}
   g.attributes.position.needsUpdate=g.attributes.uv.needsUpdate=g.attributes.color.needsUpdate=true;
 }
 // Offsets in crest heights: fore and aft, across, and up. The crest stands about a third of the way out.
@@ -1710,8 +1725,10 @@ function advanceFoam(){
   fadeMat.uniforms.uSpread.value=spread*(FR/512)**2;
   let n=0;
   for(const q of parts){if(q.k===2||q.k===3||n>=MAXW)continue;
-    const f=q.life/q.max,a=Math.min(1,(q.max-q.life)*(q.k===1?5:2))*f*add*(q.jet?(.35+.65*f)*.55:1)*(q.weight??1);
-    sP.setXYZW(n,q.x,q.y,q.size,q.k===4?q.s+q.w*(q.max-q.life):q.s);
+    // The small shed patches must cover a texel even on the coarse foam field.
+    const size=q.jet?Math.max(q.size,tx*.71):q.size,coverage=Math.sqrt(q.size/size);
+    const f=q.life/q.max,a=Math.min(1,(q.max-q.life)*(q.k===1?5:2))*f*add*(q.jet?(.35+.65*f)*.55:1)*(q.weight??1)*coverage;
+    sP.setXYZW(n,q.x,q.y,size,q.k===4?q.s+q.w*(q.max-q.life):q.s);
     if(q.k===0)sC.setXYZ(n,.3*a,0,0);else if(q.k===1)sC.setXYZ(n,.95*a,0,3);else if(q.k===4)sC.setXYZ(n,.12*a,1.1*a,2);else sC.setXYZ(n,.1*a,.8*a,1);
     n++;}
   sGeo.instanceCount=n;stamps.visible=n>0;uploadActive(sP,n);uploadActive(sC,n);stampMat.uniforms.uC.value.set(fC.x,fC.y,FW);
@@ -1723,7 +1740,7 @@ function advanceFoam(){
   try{renderer.setRenderTarget(rtB);renderer.render(fScene,fCam);}finally{renderer.setRenderTarget(previousTarget);}
   const t=rtA;rtA=rtB;rtB=t;fPrev.copy(fC);U.tFoam.value=rtA.texture;U.uFoamC.value.set(fC.x,fC.y,FW);
 }
-// Two submerged bubble layers share a texture. The surface foam field keeps its own deposition and decay.
+// Refracted bubbles use red and green. Bubbles that have surfaced use blue until they dissipate.
 const THRUST_WASH_SPAN=176,THRUST_WASH_RES=320;
 const thrustWashRT=new T3.WebGLRenderTarget(THRUST_WASH_RES,THRUST_WASH_RES,{
   minFilter:T3.LinearFilter,magFilter:T3.LinearFilter,depthBuffer:false,stencilBuffer:false,
@@ -1735,7 +1752,7 @@ thrustWashGeometry.setIndex([0,1,2,0,2,3]);
 thrustWashGeometry.instanceCount=0;
 const thrustWashParcels=new T3.InstancedBufferAttribute(new Float32Array(MAX_THRUST_WASH*4),4).setUsage(T3.DynamicDrawUsage);
 const thrustWashAxes=new T3.InstancedBufferAttribute(new Float32Array(MAX_THRUST_WASH*4),4).setUsage(T3.DynamicDrawUsage);
-const thrustWashFlow=new T3.InstancedBufferAttribute(new Float32Array(MAX_THRUST_WASH*2),2).setUsage(T3.DynamicDrawUsage);
+const thrustWashFlow=new T3.InstancedBufferAttribute(new Float32Array(MAX_THRUST_WASH*3),3).setUsage(T3.DynamicDrawUsage);
 thrustWashGeometry.setAttribute('aParcel',thrustWashParcels);
 thrustWashGeometry.setAttribute('aAxis',thrustWashAxes);
 thrustWashGeometry.setAttribute('aFlow',thrustWashFlow);
@@ -1761,16 +1778,19 @@ function renderUnderwaterWash(){
   let count=0,minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
   for(const q of wash){
     if(count===MAX_THRUST_WASH)break;
-    if(q.strength<.006||q.depth<-.15||Math.abs(q.x-cx)>half-5||Math.abs(q.y-cy)>half-5)continue;
-    const along=q.radius*(1.37+.30*clamp(Math.hypot(q.vx,q.vy)/5,0,1));
-    const across=q.radius*(.9+.10*Math.cos(q.phase));
+    const surface=q.surfaceStrength??0;
+    if((q.strength<.006||q.depth<-.15)&&surface<.006)continue;
+    if(Math.abs(q.x-cx)>half-5||Math.abs(q.y-cy)>half-5)continue;
+    const spread=ssm(0,2.4,q.surfaceAge??0);
+    const along=q.radius*(1.58+.30*clamp(Math.hypot(q.vx,q.vy)/5,0,1)-.36*spread);
+    const across=q.radius*(1.07+.12*Math.cos(q.phase)+.20*spread);
     const rx=Math.abs(q.ax)*along+Math.abs(q.ay)*across;
     const ry=Math.abs(q.ay)*along+Math.abs(q.ax)*across;
     minX=Math.min(minX,q.x-rx);minY=Math.min(minY,q.y-ry);
     maxX=Math.max(maxX,q.x+rx);maxY=Math.max(maxY,q.y+ry);
     thrustWashParcels.setXYZW(count,q.x,q.y,q.depth,q.strength);
     thrustWashAxes.setXYZW(count,q.ax,q.ay,along,across);
-    thrustWashFlow.setXY(count,q.phase,clamp(q.spin/3,-1,1));
+    thrustWashFlow.setXYZ(count,q.phase,clamp(q.spin/3,-1,1),surface);
     count++;
   }
   if(!count){resetUnderwaterWash();return;}

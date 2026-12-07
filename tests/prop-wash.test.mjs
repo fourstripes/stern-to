@@ -74,7 +74,7 @@ test('the bow thruster leaves depth before foam and reversing does not move its 
   assert.ok(result.noEarlyFoam && result.newSide && result.stillOutward);
   assert.ok(result.surfaced.some(([y]) => y < 100));
   assert.ok(result.surfaced.some(([y]) => y > 100));
-  assert.ok(result.surfaced.every(([,width,weight])=>width<.6&&weight<.64));
+  assert.ok(result.surfaced.every(([,width,weight])=>width<.7&&weight<.76));
   h.run('reset();sync3D(0)');
   assert.equal(h.run('S.thrustWash'), undefined);
 });
@@ -94,4 +94,27 @@ test('ahead wash bends toward the rudder order while a released parcel keeps its
   })()`);
   assert.ok(result[0].delta > .27 && result[1].delta < -.27);
   assert.ok(result.every(q => Math.abs(q.roll) > .5 && q.emitted === 1));
+});
+
+test('a released plume broadens, feeds surface bubbles and fades as the same wash drifts away', t => {
+  const h = play(t);
+  const plume = h.read(`(() => {
+    const tick=n=>{for(let i=0;i<n;i++)updateThrustWash([0,0],1/60,0,0);};
+    Object.assign(S,{x:0,y:0,psi:0,thrAct:.84});
+    tick(18);
+    const q=S.thrustWash[0],start={y:q.y,depth:q.depth,radius:q.radius,white:q.surfaceStrength};
+    S.thrAct=0;
+    tick(179);
+    const carried={y:q.y,depth:q.depth,radius:q.radius,strength:q.strength,white:q.surfaceStrength,
+      surfaceAge:q.surfaceAge,present:S.thrustWash.includes(q),shed:parts.filter(p=>p.jet).length};
+    tick(280);
+    return {start,carried,cleared:S.thrustWash.length===0};
+  })()`);
+  assert.ok(plume.start.depth > .35);
+  assert.equal(plume.start.white, 0);
+  assert.ok(plume.carried.present && plume.carried.surfaceAge > 1);
+  assert.ok(plume.carried.y < plume.start.y - 4);
+  assert.ok(plume.carried.radius > plume.start.radius * 1.8);
+  assert.ok(plume.carried.depth > 0 && plume.carried.strength > .2 && plume.carried.white > .12);
+  assert.ok(plume.carried.shed > 0 && plume.cleared);
 });

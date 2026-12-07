@@ -279,6 +279,7 @@ test('the wake records the actual transom through a turn and keeps old wash when
     };
     const centre=i=>[(position.getX(i*2)+position.getX(i*2+1))*.5,
       (position.getZ(i*2)+position.getZ(i*2+1))*.5];
+    const width=i=>Math.hypot(position.getX(i*2+1)-position.getX(i*2),position.getZ(i*2+1)-position.getZ(i*2));
     resetTrail();
     sample(3,8,0,7);
     sample(5,9,.5,7);
@@ -286,13 +287,16 @@ test('the wake records the actual transom through a turn and keeps old wash when
     const first=centre(1),sampleHeading=trail[1].sternPsi;
     const expected=[5-LEN*.503*Math.cos(.5),9-LEN*.503*Math.sin(.5)];
     sample(7,12,.9,.5);
-    return {first,expected,sampleHeading,later:centre(2),fresh:color.getW(0),old:color.getW(4)};
+    return {first,expected,sampleHeading,later:centre(2),fresh:color.getW(0),old:color.getW(4),
+      birth:width(0)/BEAM,spread:width(2)/BEAM,travel:color.getZ(4)};
   })()`);
   close(result.sampleHeading, .5);
   result.first.forEach((value, i) => close(value, result.expected[i], 1e-5));
   result.later.forEach((value, i) => close(value, result.first[i], 1e-5));
   close(result.fresh, 0);
   assert.ok(result.old > .4);
+  close(result.birth, .29, 1e-6);
+  assert.ok(result.spread > result.birth && result.travel > 0);
 });
 
 test('foam uses thirty field updates per second at any render rate and skips an empty field', t => {
