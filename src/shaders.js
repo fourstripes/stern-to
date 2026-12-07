@@ -29,7 +29,7 @@ vec3 sky(vec3 d,float fine){
 export const HULL_GLSL=`
 #define SQ(x) ((x)*(x))
 uniform vec4 uShip,uHull;uniform float uQuarter;uniform vec2 uStern;uniform vec4 uHullPl;
-const int STERN_TRACK_N=20;
+const int STERN_TRACK_N=24;
 uniform vec4 uSternTrack[STERN_TRACK_N],uSternTrackBox;uniform float uSternTrackN;
 /* A rounded transom tapers from 93% of the beam to 70% at the flat face. The
    two radii scale with the hull dimensions, including on the narrower boats. */
@@ -47,21 +47,43 @@ float sternQuarterH(vec2 p,float L,float B,float U,float sc){
   float width=B*(.93+.07*clamp(p.x/L+.9,0.,1.));
   return uQuarter*run*min(.2,.009*speed*speed)*sc*exp(-SQ((p.x+L*.83)/(4.6*sc))-SQ((span-width-.48*sc)/(1.25*sc)));
 }
-/* A short train follows the recorded path of the transom in world space. */
-float sternTrackH(vec2 p,float B,float sc){
-  if(uSternTrackN<2.||any(lessThan(p,uSternTrackBox.xy))||any(greaterThan(p,uSternTrackBox.zw)))return 0.;
-  float closest=1e5;vec2 wave=vec2(0.);
+vec3 wakeMound(vec2 q,vec2 peak,vec2 radius){
+  vec2 p=(q-peak)/radius;
+  float dome=max(0.,1.-dot(p,p));
+  return vec3(dome*dome,-4.*dome*p/radius);
+}
+/* Broad, rounded groups of displaced water follow the recorded transom.
+   The returned slopes light the same shapes without revealing mesh facets. */
+vec3 sternTrackH(vec2 p,float B,float sc){
+  if(uSternTrackN<2.||any(lessThan(p,uSternTrackBox.xy))||any(greaterThan(p,uSternTrackBox.zw)))return vec3(0.);
+  float closest=1e5,along=0.,span=0.,strength=0.,overrun=0.;
+  vec2 pathAxis=vec2(0.),spanGrad=vec2(0.),alongGrad=vec2(0.),ampGrad=vec2(0.);
   for(int i=1;i<STERN_TRACK_N;i++){
     if(float(i)>=uSternTrackN)break;
     vec4 a=uSternTrack[i-1],b=uSternTrack[i];vec2 e=b.xy-a.xy,d=p-a.xy;
-    float t=clamp(dot(d,e)/dot(e,e),0.,1.);vec2 across=d-t*e;
-    float sq=dot(across,across);
-    if(sq<closest){closest=sq;wave=mix(a.zw,b.zw,t);}
+    float rr=dot(e,e),raw=dot(d,e)/rr,t=clamp(raw,0.,1.);vec2 rel=d-t*e;
+    float sq=dot(rel,rel);
+    if(sq<closest){
+      closest=sq;along=mix(a.z,b.z,t)/sc;strength=mix(a.w,b.w,t);
+      float invLen=inversesqrt(rr);pathAxis=e*invLen;
+      spanGrad=vec2(-pathAxis.y,pathAxis.x)/B;span=dot(d,spanGrad);
+      float inside=step(0.,raw)*step(raw,1.);
+      alongGrad=inside*pathAxis*(b.z-a.z)*invLen/sc;
+      ampGrad=inside*pathAxis*(b.w-a.w)*invLen;
+      overrun=(raw-t)*sqrt(rr);
+    }
   }
-  float along=wave.x/sc,spread=B*(.75+.38*smoothstep(4.,17.,along));
-  float cross=1.-smoothstep(.08,1.,sqrt(closest)/spread);
-  float envelope=smoothstep(3.1,4.7,along)*(1.-smoothstep(12.,18.,along))*exp(-.09*max(0.,along-4.9));
-  return wave.y*cross*envelope*(.76*cos((along-4.9)*1.16)+.24);
+  if(along<2.8||along>26.1||abs(span)>1.45||strength<=0.)return vec3(0.);
+  vec2 q=vec2(along-.62*span*span,span);
+  vec3 shape=wakeMound(q,vec2(6.2,.04),vec2(3.35,.78));
+  shape+=.65*wakeMound(q,vec2(13.4,-.15),vec2(3.75,1.02));
+  shape+=.35*wakeMound(q,vec2(21.5,.15),vec2(4.1,1.23));
+  shape-=.13*wakeMound(q,vec2(9.7,-.04),vec2(2.1,.72));
+  shape-=.08*wakeMound(q,vec2(17.4,.12),vec2(2.4,.88));
+  float cap=max(0.,1.-SQ(overrun/(2.8*sc))),fade=cap*cap;
+  vec2 shapeGrad=shape.y*(alongGrad-1.24*span*spanGrad)+shape.z*spanGrad;
+  vec2 tailGrad=-4.*cap*overrun/SQ(2.8*sc)*pathAxis;
+  return vec3(strength*fade*shape.x,fade*(strength*shapeGrad+ampGrad*shape.x)+strength*shape.x*tailGrad);
 }
 float hullH(vec2 p){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
@@ -92,13 +114,14 @@ float sternCap(vec2 p,float y){
   return y-uStern.x*sternCrestDrop(excess,sc)*contact;
 }
 /* The smooth surface immediately astern releases into the tracked swells. */
-vec2 sternSurface(vec2 p,float y){
+vec4 sternSurface(vec2 p,float y){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y,sc=clamp(L/25.,.35,1.6);
   float aft=-L-dot(d,uShip.zw),span=abs(dot(d,vec2(-uShip.w,uShip.z)));
-  float calm=uStern.x*smoothstep(.05,.9,aft/sc)*(1.-smoothstep(1.85,4.,aft/sc))*(1.-smoothstep(.43,.96,span/B));
+  float calm=uStern.x*smoothstep(.035,.72,aft/sc)*(1.-smoothstep(2.05,4.25,aft/sc))*(1.-smoothstep(.43,.96,span/B));
   float reference=uHullPl.x-L*uHullPl.y;
-  float level=clamp(reference-y,-.80*sc,.80*sc)*calm*.89;
-  return vec2(level+(1.-calm)*sternTrackH(p,B,sc),calm);
+  float level=clamp(reference-y,-.80*sc,.80*sc)*calm*.93;
+  vec3 wakes=sternTrackH(p,B,sc)*(1.-calm);
+  return vec4(level+wakes.x,calm,wakes.yz);
 }`;
 export const SKY_VERT=`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 export const SKY_FRAG=SKY_GLSL+`varying vec3 vD;void main(){gl_FragColor=vec4(sky(normalize(vD),1.),1.);
@@ -148,9 +171,9 @@ float landY(vec2 p){float r=length(p),a=atan(p.y,p.x);if(r<1100.||r>2700.)return
     float lip=smoothstep(-22.,-4.,c)*(1.-smoothstep(-2.,6.,c))*exp(-SQ((f-1.)/2.2));
     return vec3(lift,bore*m,lip*m);}
 `;
-export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16];uniform float uLandN;`+WATER_GLSL+HULL_GLSL+REEF_GLSL+`varying vec3 vP;varying vec2 vQ,vSternShape;
+export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16];uniform float uLandN;`+WATER_GLSL+HULL_GLSL+REEF_GLSL+`varying vec3 vP;varying vec2 vQ;varying vec4 vSternShape;
   void main(){
-    vec2 u=position.xy,q=sign(u)*pow(abs(u),vec2(3.))*3000.,p=uCtr+q;
+    vec2 p=uCtr+position.xy;
     vec3 o,tx,tz;waterSurface(p,o,tx,tz);o.y+=hullH(o.xz)+reefBreak(p).x;o.y=sternCap(o.xz,o.y);
     vSternShape=sternSurface(o.xz,o.y);o.y+=vSternShape.x;
     for(int i=0;i<16;i++){if(float(i)>=uLandN)break;vec4 r=uLand[i];if(o.x>r.x&&o.x<r.z&&o.z>r.y&&o.z<r.w)o.y=min(o.y,1.1);} /* waves never show through land */
@@ -159,7 +182,7 @@ export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16]
 // All foam uses the same linear colour and lighting, including the crests raised beside the hull.
 const FOAM_COLOR_GLSL=`vec3 foamC(vec3 n){return vec3(.78,.85,.87)*(1.-.66*uNight)*(.78+.22*max(dot(n,uSun),0.));}`;
 export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32],uLand[16];uniform float uLandN;uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
-  varying vec2 vSternShape;
+  varying vec4 vSternShape;
   vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
   uniform sampler2D tThrustWash;
   uniform vec4 uThrustWashArea,uThrustWashBounds;
@@ -181,7 +204,10 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
       hh+=deflected;}
     vec2 alongDX=dFdx(p),alongDY=dFdy(p),wakeSlope=vec2(dFdx(vSternShape.x),dFdy(vSternShape.x));
     float wakeDet=alongDX.x*alongDY.y-alongDX.y*alongDY.x,hollow=vSternShape.y;
-    if(abs(wakeDet)>1e-6)g+=vec2(wakeSlope.x*alongDY.y-wakeSlope.y*alongDX.y,alongDX.x*wakeSlope.y-alongDY.x*wakeSlope.x)/wakeDet;
+    if(abs(wakeDet)>1e-6){
+      vec2 meshSlope=vec2(wakeSlope.x*alongDY.y-wakeSlope.y*alongDX.y,alongDX.x*wakeSlope.y-alongDY.x*wakeSlope.x)/wakeDet;
+      g+=mix(meshSlope,vSternShape.zw,.86*(1.-smoothstep(.01,.23,hollow)));
+    }
     hh+=vSternShape.x;
     vec2 sd=p-uShip.xy;float slx=dot(sd,uShip.zw),sly=dot(sd,vec2(-uShip.w,uShip.z));
     // swell running into the hull bounces back off it as a short train of ripples, strongest on the weather side
@@ -216,13 +242,15 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
     /* The same water-space foam field colours and roughens the moving surface. */
     vec2 fu=(vQ-uFoamC.xy)/uFoamC.z+.5;
     bool foamWindow=fu.x>0.&&fu.x<1.&&fu.y>0.&&fu.y<1.;
-    vec2 field=foamWindow?texture2D(tFoam,fu).rg:vec2(0.);
-    float wdn=dot(field,vec2(1.,.9));
+    vec3 field=foamWindow?texture2D(tFoam,fu).rgb:vec3(0.);
+    // The blue channel marks foam from the stern and its quarters.
+    float sternFoam=clamp(field.b/max(.006,field.r),0.,1.);
+    float wdn=dot(field.rg,vec2(1.,.9));
     if(wdn>.01){
       float wk=min(wdn*2.4,1.)*(1.-.36*hollow),e=.3;
       vec2 lq=rot(vQ,.8)*.5+vec2(uT*.05,-uT*.04),lr=rot(vQ,2.2)*1.3-vec2(uT*.08,uT*.06);
       float l0=noise(lq),r0=noise(lr);
-      g+=wk*.6*(.7*vec2(noise(lq+vec2(e,0.))-l0,noise(lq+vec2(0.,e))-l0)+.42*vec2(noise(lr+vec2(e,0.))-r0,noise(lr+vec2(0.,e))-r0))/e;
+      g+=wk*mix(.6,.32,sternFoam)*(.7*vec2(noise(lq+vec2(e,0.))-l0,noise(lq+vec2(0.,e))-l0)+.42*vec2(noise(lr+vec2(e,0.))-r0,noise(lr+vec2(0.,e))-r0))/e;
     }
     vec3 n=normalize(vec3(-g.x,1.,-g.y));
     float nv=clamp(dot(n,V),0.,1.),fres=.02+.98*pow(1.-nv,5.);
@@ -315,11 +343,11 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
     // Individual parcels leave a small cap of bubbles at the surface before the older foam drifts away.
     if(surfacedWash>.007){
       vec2 q=rot(p,.52)+vec2(.15*uT,-.21*uT);
-      float clumps=mix(.52,noise(q*1.42),1.-smoothstep(.36,1.35,foot));
-      float detail=(1.-smoothstep(.085,.38,foot))*(1.-.55*uLow);
+      float clumps=mix(.52,noise(q*1.92),1.-smoothstep(.29,1.08,foot));
+      float detail=(1.-smoothstep(.067,.31,foot))*(1.-.55*uLow);
       float bubbles=smoothstep(.40,.78,clumps);
       if(detail>.02){
-        float flecks=noise(q*4.5+2.4*clumps);
+        float flecks=noise(q*5.9+2.4*clumps);
         float lace=1.-smoothstep(.06,.23,abs(flecks-.54));
         bubbles=mix(bubbles,bubbles*(.38+.62*lace),detail);
       }
@@ -327,7 +355,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
       c=mix(c,foamC(n)*.93,cover);
     }
     // foam field: thick foam is solid, thinning foam opens into a lace of bubble rims, churned water shows dark blue
-    if(foamWindow&&field.r+field.g>.004){vec2 fm=field;
+    if(foamWindow&&field.r+field.g>.004){vec2 fm=field.rg;
       // fade out irregularly towards the edge of the foam window so the wash never ends in a straight line
       {vec2 ed=min(fu,1.-fu);float en=.06+.08*noise(p*.07+uT*.02);fm*=smoothstep(0.,en,ed.x)*smoothstep(0.,en,ed.y);}
       if(fm.r+fm.g>.004){
@@ -337,6 +365,13 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
            over pale turquoise bubbly water; where it thins it opens into lace and loose bubbles. */
         vec2 L=vQ,wq=L+vec2(noise(L*.15),noise(L*.15+7.3))*2.8; /* foam detail at half the size it was, so it sits in scale with the yacht */ /* the water's own point: foam rides each passing wave and otherwise stays put */
         float clump=noise(rot(wq,.6)*.14)*.55+noise(rot(wq,1.9)*.45+3.1)*.45,grain=noise(rot(wq,2.7)*1.6)*.6+noise(rot(wq,.3)*4.3)*.4; /* finer: clumps a few metres across, in scale with the yacht */
+        float fineWake=sternFoam*(1.-smoothstep(.48,1.45,foot));
+        if(fineWake>.01){
+          float smallClumps=.55*noise(rot(wq,.6)*.33)+.45*noise(rot(wq,1.9)*.76+3.1);
+          float smallGrain=.63*noise(rot(wq,2.7)*2.42)+.37*noise(rot(wq,.3)*5.8);
+          clump=mix(clump,smallClumps,fineWake);
+          grain=mix(grain,smallGrain,fineWake*(1.-smoothstep(.12,.46,foot)));
+        }
         /* density only shifts the threshold: dense foam is mostly white with holes, thin foam only peaks (the streaks along
            the track are already in the density, laid down where she ran) */
         float k=clamp(dens/1.8,0.,1.)*.7,nz=clamp((clump*.55+grain*.45-.5)*2.4+.5+(noise(L*3.4)-.5)*.3+(noise(L*9.2)-.5)*.16,0.,1.),cov=dens*(.5+nz),white=smoothstep(.64-.36*k,.74-.32*k,nz)*smoothstep(.04,.3,dens),rim=.3;
@@ -344,7 +379,9 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
         if(uFoamDetail>.5){float r1=1.-abs(2.*noise(wq*.84)-1.),r2=1.-abs(2.*noise(wq*2.3+4.2)-1.),r3=1.-abs(2.*noise(L*5.8+1.3)-1.);
           rim=clamp(pow(r1,7.)*.75+pow(r2,9.)*.55+pow(r3,12.)*.35,0.,1.)*(.45+.55*noise(L*.22+5.));}
         float lace=rim*smoothstep(.12,.55,cov)*(1.-white),fine=smoothstep(.64,.86,noise(rot(vQ,1.3)*8.6))*smoothstep(.2,.9,cov)*(1.-white)*.55;
-        float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.35*hollow),churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
+        float crestFoam=mix(.70,.93,smoothstep(.025,.26,vSternShape.x));
+        float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.35*hollow)*mix(1.,crestFoam,sternFoam);
+        float churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
         c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
         /* churned water: darker, deeper blue-green where the thrust has stirred it, never sand */
         vec3 chc=vec3(.07,.21,.23)*(1.-.7*uNight);
@@ -435,7 +472,7 @@ export const FOAM_STAMP_VERT=`attribute vec4 aP;attribute vec3 aC;uniform vec3 u
 export const FOAM_STAMP_FRAG=`uniform sampler2D map;varying vec2 vUv,vI;void main(){gl_FragColor=vec4(vI*texture2D(map,vUv).a,0.,1.);}`;
 export const TRAIL_FOAM_VERT=`uniform vec3 uC;varying vec2 vUv;varying float vA,vWake,vAge,vTravel;void main(){vUv=uv;vA=color.a;vWake=color.r;vAge=color.g;vTravel=color.b;gl_Position=vec4((position.xz-uC.xy)/(uC.z*.5),0.,1.);}`;
 /* The cluster pattern follows the odometer at release. Travel since release
-   controls how the wake opens and gathers on the first physical rises. */
+   controls how the wake opens. The sea shader lays fine foam over these patches. */
 export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL;varying vec2 vUv;varying float vA,vWake,vAge,vTravel;
   float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
   float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
@@ -450,19 +487,18 @@ export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL;varying 
       float broken=.47*pockets+.35*eddy+.18*threads;
       float edge=1.-smoothstep(.57,.97,abs(lateral)+.27*(pockets-.5));
       edge*=1.-smoothstep(.82,1.,abs(flank));
-      float onWake=smoothstep(3.1,4.7,vTravel)*(1.-smoothstep(12.,18.,vTravel));
-      float crest=onWake*smoothstep(.32,.98,.5+.5*cos((vTravel-4.9)*1.16+.45*(eddy-.5)));
-      float clusters=smoothstep(.34+.06*opening,.69,broken+.09*crest);
+      float clusters=smoothstep(.33+.06*opening,.68,broken);
       float lace=smoothstep(.55,.80,threads)*smoothstep(.26,.58,broken)*(1.-.53*clusters);
       // A little continuous aeration at the origin gives way to separated, feathered patches.
       float root=(1.-smoothstep(.65,3.7,vTravel))*exp(-3.8*lateral*lateral);
       foam=edge*(.22*root+clusters*(.56+.43*pockets)+lace*.22);
-      foam*=mix(.67,.94,smoothstep(.1,4.4,vTravel))*(1.+.20*crest)*(1.-.24*vAge);
+      foam*=mix(.67,.94,smoothstep(.1,4.4,vTravel))*(1.-.24*vAge);
     }else{
       float s=n(vec2(a*.045,y*9.))*.6+n(vec2(a*.12,y*23.))*.4;
       foam=texture2D(map,vUv).a*(.3+1.4*s);
     }
-    gl_FragColor=vec4(foam*vA*uW,0.,0.,1.);
+    float density=foam*vA*uW;
+    gl_FragColor=vec4(density,0.,density*vWake,1.);
   }`;
 
 export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis;attribute vec3 aFlow;

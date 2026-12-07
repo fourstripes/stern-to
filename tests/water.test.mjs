@@ -217,17 +217,21 @@ test('diverted swell feeds a short train of geometric rises along the recorded t
       RX=S.x=x0+i*S.u*dt;RY=S.y=y0;T+=dt;KW.pos=RX-L;sync3D(dt);
     }
     const sternX=RX-LEN*.503;
-    const read=(d)=>sternTrackH(sternX-d,y0,B,1);
-    const rises=[read(4.9),read(10.3),read(15.7)],first=rises[0];
-    const trough=read(7.6),gap=read(1.7),clear=read(22),diverted=U.uStern.value.y;
+    const read=(d,across=0)=>sternTrackH(sternX-d,y0+across,B,1);
+    const rises=[read(6.2),read(13.4),read(21.5)],first=rises[0];
+    const shoulders=[read(6.2,-.67*B)/first,read(21.5,-.67*B)/rises[2]];
+    const trough=read(9.7),gap=read(1.7),clear=read(29),diverted=U.uStern.value.y;
+    const rendered=sternSea(sternX-6.2,y0)-waveH(sternX-6.2,y0);
     S.u=0;S.psi=RP=.7;sync3D(0);
-    const retained=read(4.9),sc=LEN*.503+4.9;
+    const retained=read(6.2),sc=LEN*.503+6.2;
     const rotated=sternTrackH(RX-sc*Math.cos(RP),RY-sc*Math.sin(RP),B,1);
-    return {rises,trough,gap,clear,diverted,first,retained,rotated,stopped:U.uStern.value.toArray()};
+    return {rises,shoulders,rendered,trough,gap,clear,diverted,first,retained,rotated,stopped:U.uStern.value.toArray()};
   })()`);
   assert.ok(wake.diverted > .12 && wake.diverted <= .56);
-  assert.ok(wake.rises[0] > .22 && wake.rises[0] < .56);
-  assert.ok(wake.rises[0] > wake.rises[1] && wake.rises[1] > wake.rises[2] && wake.rises[2] > .01);
+  assert.ok(wake.rises[0] > .50 && wake.rises[0] < .79);
+  assert.ok(wake.rises[0] > wake.rises[1] && wake.rises[1] > wake.rises[2] && wake.rises[2] > .10);
+  assert.ok(wake.shoulders[1] > 2 * wake.shoulders[0]);
+  close(wake.rendered, wake.rises[0], .002);
   assert.ok(wake.trough < 0);
   close(wake.gap, 0);
   close(wake.clear, 0);
@@ -321,15 +325,36 @@ test('mobile and reduced detail tiers cut real geometry, texture and shader work
   assert.ok(low.rippleOctaves < mobile.rippleOctaves && mobile.rippleOctaves < desktop.rippleOctaves);
   assert.equal(low.foamDetail, 0); assert.equal(low.wakeStride, 2);
   const h = createGameHarness({ coarse: true, width: 844, height: 390 }); t.after(() => h.close());
-  assert.equal(h.run('sea.geometry.index.count/3'), 2 * mobile.segments ** 2);
+  const originalTriangles = h.run('sea.geometry.index.count/3');
+  assert.ok(originalTriangles > 2 * mobile.segments ** 2 && originalTriangles < 2.3 * mobile.segments ** 2);
   assert.equal(h.run('rtA.width'), mobile.foamResolution);
   const old = h.run('sea.geometry'); let disposed = false;
   old.addEventListener('dispose', () => { disposed = true; });
   h.run('applyWaterQuality(true);');
   assert.equal(disposed, true);
-  assert.equal(h.run('sea.geometry.index.count/3'), 2 * low.segments ** 2);
+  assert.ok(h.run('sea.geometry.index.count/3') < .65 * originalTriangles);
   assert.equal(h.run('U.uRippleCount.value'), low.rippleOctaves);
   assert.equal(h.run('U.uFoamDetail.value'), 0);
+});
+
+test('the local sea grid resolves wake mounds on both graphics tiers without opening the offshore mesh', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const mesh = h.read(`([false,true].map(low=>{
+    const count=waterQuality(low,low).segments,g=seaGeometry(count),p=g.attributes.position,ix=g.index.array;
+    const detail=(count+1)**2;
+    let area=0;
+    for(let i=0;i<ix.length;i+=3){
+      const a=ix[i],b=ix[i+1],c=ix[i+2],x=p.getX(a),z=p.getY(a);
+      area+=((p.getX(b)-x)*(p.getY(c)-z)-(p.getX(c)-x)*(p.getY(b)-z))*.5;
+    }
+    return {area,reach:-p.getX(detail),step:p.getX(detail+1)-p.getX(detail)};
+  }))`);
+  for (const { area, reach, step } of mesh) {
+    close(area, 6000 ** 2, .1);
+    assert.ok(reach > 65);
+    assert.ok(step <= 1.49);
+  }
+  assert.ok(mesh[0].step < mesh[1].step);
 });
 
 test('wind-blown spray survives reduced detail and makes foam when it reaches the moving water', t => {

@@ -4,7 +4,7 @@ import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, r
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-bowspray';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261207-sustained-wash';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261207-surface-wake';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -891,7 +891,7 @@ const waveH=(x,z)=>waveSampleAt(x,z).height;
 const U={uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 U.tThrustWash={value:null};U.uThrustWashArea={value:new T3.Vector4(0,0,0,0)};U.uThrustWashBounds={value:new T3.Vector4()};
 // A short geometric wake uses the newest transom positions from the foam trail.
-const STERN_TRACK_N=20,sternTrack=Array.from({length:STERN_TRACK_N},()=>new T3.Vector4());
+const STERN_TRACK_N=24,sternTrack=Array.from({length:STERN_TRACK_N},()=>new T3.Vector4());
 U.uSternTrack={value:sternTrack};U.uSternTrackN={value:0};U.uSternTrackBox={value:new T3.Vector4()};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
@@ -910,9 +910,46 @@ const skyM=new T3.Mesh(new T3.SphereGeometry(5000,32,16),new T3.ShaderMaterial({
   fragmentShader:SKY_FRAG}));
 skyM.frustumCulled=false;skyM.layers.set(1);scene3.add(skyM);
 function seaGeometry(segments){
-  const geometry=new T3.PlaneGeometry(2,2,segments,segments);
-  // This shader supplies its own coordinates and analytic normals.
-  geometry.deleteAttribute('normal');geometry.deleteAttribute('uv');return geometry;
+  const span=3000,stride=segments+1,middle=segments/2;
+  const radius=Math.ceil(middle*Math.cbrt(72/span)),start=middle-radius,end=middle+radius;
+  const axes=Float32Array.from({length:stride},(_,i)=>span*(2*i/segments-1)**3);
+  const reach=axes[end]-6,step=segments>=384?1:segments>=256?1.25:1.48;
+  const inSegments=Math.ceil(2*reach/step),insideStride=inSegments+1,insideOffset=stride*stride;
+  const positions=new Float32Array((insideOffset+insideStride*insideStride)*3),indices=[];
+  const quad=(id,row)=>{indices.push(id,id+1,id+row+1,id,id+row+1,id+row);};
+  for(let j=0;j<stride;j++)for(let i=0;i<stride;i++){
+    const id=j*stride+i;positions[id*3]=axes[i];positions[id*3+1]=axes[j];
+    if(i<segments&&j<segments&&!(i>=start&&i<end&&j>=start&&j<end))quad(id,stride);
+  }
+  for(let j=0;j<insideStride;j++)for(let i=0;i<insideStride;i++){
+    const id=insideOffset+j*insideStride+i;
+    positions[id*3]=reach*(2*i/inSegments-1);positions[id*3+1]=reach*(2*j/inSegments-1);
+    if(i<inSegments&&j<inSegments)quad(id,insideStride);
+  }
+  // Four transition strips join the dense hull patch to the original offshore grid.
+  const edges=(offset,row,low,high)=>{
+    const position=(x,y)=>offset+y*row+x,edge=[[],[],[],[]];
+    for(let i=low;i<=high;i++){
+      const backwards=high+low-i;
+      edge[0].push(position(i,low));edge[1].push(position(high,i));
+      edge[2].push(position(backwards,high));edge[3].push(position(low,backwards));
+    }
+    return edge;
+  };
+  const outer=edges(0,stride,start,end),inner=edges(insideOffset,insideStride,0,inSegments);
+  for(let side=0;side<4;side++){
+    const a=outer[side],b=inner[side],dim=side%2;
+    const coordinate=id=>positions[id*3+dim];
+    const progress=(edge,i)=>(coordinate(edge[i])-coordinate(edge[0]))/(coordinate(edge.at(-1))-coordinate(edge[0]));
+    let i=0,j=0;
+    while(i<a.length-1||j<b.length-1){
+      if(j===b.length-1||(i<a.length-1&&progress(a,i+1)<progress(b,j+1))){indices.push(a[i],a[i+1],b[j]);i++;}
+      else{indices.push(a[i],b[j+1],b[j]);j++;}
+    }
+  }
+  const geometry=new T3.BufferGeometry();
+  geometry.setAttribute('position',new T3.BufferAttribute(positions,3));geometry.setIndex(indices);
+  return geometry;
 }
 const sea=new T3.Mesh(seaGeometry(waterTier.segments),new T3.ShaderMaterial({uniforms:U,fog:false,side:T3.DoubleSide,
   vertexShader:SEA_VERT,
@@ -1203,7 +1240,7 @@ const trailMesh=(()=>{const n=TR_STRIPS*TR_N*2,g=new T3.BufferGeometry(),idx=[];
   const m=new T3.Mesh(g);m.visible=false;return m;})(); /* geometry only: it is stamped into the foam field (trailFoam) */
 function resetTrail(){trail.length=0;trAcc=0;U.uSternTrackN.value=0;if(typeof trailFoam!=='undefined')trailFoam.visible=false;}
 function updateSternTrack(head){
-  const sc=clamp(SL,.35,1.6),pad=BEAM*.59;
+  const sc=clamp(SL,.35,1.6),pad=BEAM*.74;
   let count=0,minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
   for(let i=0;i<trail.length&&count<STERN_TRACK_N;i++){
     const q=i===0?head:trail[i],age=T-q.t;
@@ -1214,10 +1251,10 @@ function updateSternTrack(head){
       if(step<.065)continue;
     }
     const distance=head.odo-q.odo;
-    const weight=q.sternHeight*(1-ssm(3.7,7.5,age));
+    const weight=q.sternHeight*(1-ssm(4,7.5,age));
     sternTrack[count++].set(x,z,distance,weight);
     minX=Math.min(minX,x);minZ=Math.min(minZ,z);maxX=Math.max(maxX,x);maxZ=Math.max(maxZ,z);
-    if(distance>18.5*sc)break;
+    if(distance>26.5*sc)break;
   }
   U.uSternTrackN.value=count;
   if(count>1)U.uSternTrackBox.value.set(minX-pad,minZ-pad,maxX+pad,maxZ+pad);
@@ -1226,7 +1263,8 @@ function updateTrail(dt){
   const on=(state==='play'||state==='menu')&&!S.passing;trailFoam.visible=on&&trail.length>1;if(!on){resetTrail();return;}
   const u=S.u,k=S.washK||0,sc=clamp(SL,.35,1.6);
   const wakeK=(.16+.84*k)*ssm(1.3,3.7,u);
-  const sternHeight=(.22*sc+.58*U.uStern.value.y)*ssm(1.1,4.4,u);
+  const driven=(.16+.42*ssm(2.4,7.6,u))*sc;
+  const sternHeight=Math.min(.78*sc,driven+.67*U.uStern.value.y)*ssm(1.1,4.4,u);
   trOdo+=Math.max(0,u)*dt;trAcc+=dt;
   {const a=1-Math.exp(-dt/2.5);if(!trail.length||!Number.isFinite(S.trPsi)||!Number.isFinite(S.trU)){S.trPsi=S.psi;S.trU=u;}S.trPsi+=Math.atan2(Math.sin(S.psi-S.trPsi),Math.cos(S.psi-S.trPsi))*a;S.trU+=(u-S.trU)*a;}
   if(trAcc>=TR_DT||!trail.length){trAcc=0;trail.unshift({x:S.x,y:S.y,psi:S.trPsi,sternPsi:S.psi,u:S.trU,k,wakeK,sternHeight,odo:trOdo,t:T});if(trail.length>TR_N)trail.pop();}
@@ -1239,17 +1277,20 @@ function updateTrail(dt){
   /* strip 0: the wake, from the transom; strips 1-4: Kelvin lines from each bow shoulder and stern quarter */
   const defs=[[-25.15,0,0,1],[21,2.7,-1,0],[21,2.7,1,0],[-24.45,4.2,-1,0],[-24.45,4.2,1,0]];
   for(let s2=0;s2<TR_STRIPS;s2++){const [ax,bz,sd,wake]=defs[s2];
+    const sternQuarter=s2>=3;
+    const sternFoam=wake ? 1 : sternQuarter ? .42 : 0;
     for(let i=0;i<TR_N;i++){const q=i===0?head:trail[Math.min(i,trail.length-1)],tau=T-q.t,live=i<trail.length;
       // The wash starts where the transom was at each sample, even as the yacht swings through a turn.
       const psi=wake?q.sternPsi:q.psi,cs=Math.cos(psi),sn=Math.sin(psi);
       const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7)));
       const travel=wake?(head.odo-q.odo)/sc:0;
-      const hw=wake?BEAM*(.145+.30*ssm(1,22,travel)+.19*ssm(.3,10.5,tau)):(.45+.04*tau)*Math.sqrt(SL);
+      const shoulderWidth=sternQuarter ? .40+.029*tau : .45+.04*tau;
+      const hw=wake?BEAM*(.145+.30*ssm(1,22,travel)+.19*ssm(.3,10.5,tau)):shoulderWidth*Math.sqrt(SL);
       const birth=wake?.38:0,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.9:2)*(birth+(1-birth)*ssm(0,.62,tau)):0;
       const cx=q.x+ax*SL*cs-out*sn,cy=q.y+ax*SL*sn+out*cs;
-      const al=fade*(wake?.86*q.wakeK:1.15*q.k),o=(s2*TR_N+i)*2;
+      const al=fade*(wake?.86*q.wakeK:(sternQuarter ? .94 : 1.15)*q.k),o=(s2*TR_N+i)*2;
       for(let e=0;e<2;e++){const sg=e?1:-1,px=cx-sg*hw*sn,pz=cy+sg*hw*cs,v=o+e;
-        P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=wake;C[v*4+1]=Math.min(1,tau/30);C[v*4+2]=travel;C[v*4+3]=al;}}}
+        P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=sternFoam;C[v*4+1]=Math.min(1,tau/30);C[v*4+2]=travel;C[v*4+3]=al;}}}
   g.attributes.position.needsUpdate=g.attributes.uv.needsUpdate=g.attributes.color.needsUpdate=true;
 }
 // Offsets in crest heights: fore and aft, across, and up. The crest stands about a third of the way out.
@@ -1274,16 +1315,23 @@ function sternCrestDrop(excess,scale){
 function sternTrackH(x,z,beam,scale){
   const count=U.uSternTrackN.value,box=U.uSternTrackBox.value;
   if(count<2||x<box.x||z<box.y||x>box.z||z>box.w)return 0;
-  let closest=1e5,travel=0,amp=0;
+  let closest=1e5,along=0,span=0,strength=0,overrun=0;
   for(let i=1;i<count;i++){
     const a=sternTrack[i-1],b=sternTrack[i],ex=b.x-a.x,ez=b.y-a.y,dx=x-a.x,dz=z-a.y;
-    const t=clamp((dx*ex+dz*ez)/(ex*ex+ez*ez),0,1),d2=(dx-t*ex)**2+(dz-t*ez)**2;
-    if(d2<closest){closest=d2;travel=a.z+t*(b.z-a.z);amp=a.w+t*(b.w-a.w);}
+    const rr=ex*ex+ez*ez,raw=(dx*ex+dz*ez)/rr,t=clamp(raw,0,1),d2=(dx-t*ex)**2+(dz-t*ez)**2;
+    if(d2<closest){
+      const length=Math.sqrt(rr);
+      closest=d2;along=(a.z+t*(b.z-a.z))/scale;strength=a.w+t*(b.w-a.w);
+      span=(ex*dz-ez*dx)/(length*beam);overrun=(raw-t)*length;
+    }
   }
-  const along=travel/scale,spread=beam*(.75+.38*ssm(4,17,along));
-  const cross=1-ssm(.08,1,Math.sqrt(closest)/spread);
-  const envelope=ssm(3.1,4.7,along)*(1-ssm(12,18,along))*Math.exp(-.09*Math.max(0,along-4.9));
-  return amp*cross*envelope*(.76*Math.cos((along-4.9)*1.16)+.24);
+  if(along<2.8||along>26.1||Math.abs(span)>1.45||strength<=0)return 0;
+  const travel=along-.62*span*span;
+  const mound=(x,z,rx,rz)=>Math.max(0,1-((travel-x)/rx)**2-((span-z)/rz)**2)**2;
+  const profile=mound(6.2,.04,3.35,.78)+.65*mound(13.4,-.15,3.75,1.02)+.35*mound(21.5,.15,4.1,1.23)
+    -.13*mound(9.7,-.04,2.1,.72)-.08*mound(17.4,.12,2.4,.88);
+  const fade=Math.max(0,1-(overrun/(2.8*scale))**2)**2;
+  return strength*fade*profile;
 }
 /* Same hull displacement as the sea shader, for sheets, spray and the outlets at the waterline. */
 function sternSea(x,z){
@@ -1310,8 +1358,8 @@ function sternSea(x,z){
     const contact=(1-ssm(-.68*L,-.34*L,lx))*(1-ssm(0,2.65*sc,rim));
     y-=way*sternCrestDrop(excess,sc)*contact;
   }
-  const flat=way*ssm(.05,.9,aft/sc)*(1-ssm(1.85,4,aft/sc))*(1-ssm(.43,.96,span/B));
-  const level=clamp(P.x-L*P.y-y,-.80*sc,.80*sc)*flat*.89;
+  const flat=way*ssm(.035,.72,aft/sc)*(1-ssm(2.05,4.25,aft/sc))*(1-ssm(.43,.96,span/B));
+  const level=clamp(P.x-L*P.y-y,-.80*sc,.80*sc)*flat*.93;
   return y+level+(1-flat)*sternTrackH(x,z,B,sc);
 }
 function bwSlice(arr,ua,i,x,zb,sd,hp,out,spread,u,c,sn,ox,oz,ca,fa,bowPose=null){
@@ -2835,7 +2883,10 @@ function drawFrame(now){
   // keep the boat in the middle of whatever screen the panels leave free
   if(projectionDirty){camera.aspect=AW/AH;camera.setViewOffset(AW,AH,viewOffsetX,Math.round(botH/2+AH*.035),AW,AH);projectionDirty=false;}
   camera.updateMatrixWorld();
-  skyM.position.copy(camera.position);U.uCtr.value.set(cam.x,cam.y);
+  const hullFocusX=RX-.14*LEN*cs,hullFocusZ=RY-.14*LEN*sn;
+  const pan=ssm(82,170,Math.hypot(cam.x-hullFocusX,cam.y-hullFocusZ));
+  skyM.position.copy(camera.position);
+  U.uCtr.value.set(hullFocusX+(cam.x-hullFocusX)*pan,hullFocusZ+(cam.y-hullFocusZ)*pan);
   sync3D(dt);updateSmoke(dt);
   // pointer to the berth when it is off screen
   const tg=target();v3a.set(tg[0],0,tg[1]).project(camera);let px=v3a.x,py=v3a.y;if(v3a.z>1){px=-px*50;py=-py*50;}
