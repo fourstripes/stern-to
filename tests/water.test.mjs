@@ -199,6 +199,47 @@ test('both quarter sheets sit on the moving sea and fade before they extend behi
   }
 });
 
+test('distant water behind a moving yacht has no hull-aligned displacement', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  for (const ship of ['super', 'ls']) {
+    h.run(`setShip('${ship}');start();hold=true;env.wk=env.sh=0;KW.on=false;
+      S.u=7.4;RX=S.x;RY=S.y;RP=S.psi;setWaves();sync3D(0);`);
+    const offsets = h.read(`[38,44,51,59,68].map(d=>{
+      const {x,y,z,w}=U.uShip.value, aft=-(LEN/2+d*SL);
+      const px=x+z*aft,pz=y+w*aft;
+      return sternSea(px,pz)-waveH(px,pz);
+    })`);
+    offsets.forEach(offset => close(offset, 0, 1e-6));
+  }
+});
+
+test('the wake records the actual transom through a turn and keeps old wash when slowing', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.click('go');
+  const result = h.read(`(() => {
+    const {position,color}=trailMesh.geometry.attributes;
+    const sample=(x,y,heading,speed)=>{
+      Object.assign(S,{x,y,psi:heading,u:speed,washK:1});
+      own.position.set(x,0,y);RP=heading;T+=TR_DT;updateTrail(TR_DT);
+    };
+    const centre=i=>[(position.getX(i*2)+position.getX(i*2+1))*.5,
+      (position.getZ(i*2)+position.getZ(i*2+1))*.5];
+    resetTrail();
+    sample(3,8,0,7);
+    sample(5,9,.5,7);
+    sample(6,11,.7,7);
+    const first=centre(1),sampleHeading=trail[1].sternPsi;
+    const expected=[5-LEN*.503*Math.cos(.5),9-LEN*.503*Math.sin(.5)];
+    sample(7,12,.9,.5);
+    return {first,expected,sampleHeading,later:centre(2),fresh:color.getW(0),old:color.getW(4)};
+  })()`);
+  close(result.sampleHeading, .5);
+  result.first.forEach((value, i) => close(value, result.expected[i], 1e-5));
+  result.later.forEach((value, i) => close(value, result.first[i], 1e-5));
+  close(result.fresh, 0);
+  assert.ok(result.old > .4);
+});
+
 test('foam uses thirty field updates per second at any render rate and skips an empty field', t => {
   const h = createGameHarness(); t.after(() => h.close());
   for (const rate of [30, 60, 120, 144]) {

@@ -4,7 +4,7 @@ import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, r
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-bowspray';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261207-hull-flow';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG } from './shaders.js?v=20261207-tracked-wake';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -671,7 +671,7 @@ function step(dt){
     if(u>1.1)for(let j=cnt(k*22*dt);j--;){
       const mid=Math.random()<.44,sd3=Math.random()<.5?-1:1,x=mid?rnd(-31,-26):rnd(-27.5,-24.1);
       const y=mid?rnd(-.9,.9):sd3*(HULL_SIDE(-24.45)+rnd(-.28,.48)+.17*Math.max(0,-25-x));
-      emit(1,x,y,-u*rnd(.2,.35),mid?rnd(-.24,.24):sd3*rnd(.18,.56)*(1+.5*WAKE_STYLE),rnd(.37,.76),rnd(3.2,5.8),mid?.2:.26);
+      emit(1,x,y,-u*rnd(.2,.35),mid?rnd(-.24,.24):sd3*rnd(.27,.84),rnd(.37,.76),rnd(3.2,5.8),mid?.2:.26);
     }}
   if(Math.abs(v)>.2){const sd2=sgn(v);
     for(let j=cnt(Math.abs(v)*6*dt);j--;)emit(1,rnd(-24,21),sd2*4.75,0,sd2*rnd(.1,.4),.38,rnd(.6,1.2),.18);
@@ -858,7 +858,7 @@ function waveSampleAt(x,z){
   return sampleWater(WV,waterSettings,x,z,T,waterProbe,1e-3); /* a millimetre is far finer than anything on screen, and saves an iteration or two on every sample */
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={uYaw:{value:0},uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uPropJet:{value:new T3.Vector2()},uPropBurst:{value:new T3.Vector4(0,0,0,0)},uPropBurstAge:{value:new T3.Vector4(9,9,9,9)},uThruster:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},uPropJet:{value:new T3.Vector2()},uPropBurst:{value:new T3.Vector4(0,0,0,0)},uPropBurstAge:{value:new T3.Vector4(9,9,9,9)},uThruster:{value:new T3.Vector2()},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
 const shelter=(x,z)=>{const t=clamp((Math.hypot(x-shC.x,z-shC.y)-45*GEO)/(165*GEO),0,1);return .22+.78*t*t*(3-2*t);};
@@ -1147,14 +1147,13 @@ function refreshWaveSheet(m){
   g.attributes.position.needsUpdate=g.attributes.uv.needsUpdate=g.attributes.color.needsUpdate=true;
   g.computeVertexNormals();
 }
-/* Wake ribbons. The yacht's recent track (four samples a second, about half a minute) carries a beam-wide wake and the
+/* Wake ribbons. The yacht's recent track (four samples a second, about half a minute) carries the transom wake and the
    four thin Kelvin lines that peel off the bow shoulders and the stern quarters at about 19.5 degrees. Each is a strip
    laid on the sea; its foam texture is pinned to the water by the distance run, so the white water stays where it was
    left while she sails on, and the lines curve with her track through a turn. Five strips, one draw call. */
 const TR_N=120,TR_DT=.25,TR_STRIPS=5,trail=[];let trAcc=0,trOdo=0;
-/* The trail texture carries only how much foam there is: a soft cross-section with long, irregular swells and thin
-   patches along it. All visible detail (streaks, clumps, lace, bubbles) is made by the sea shader in world space, so the
-   wake has no small tile repeating along it. */
+/* The trail texture varies the foam over broad patches. The trail shader breaks up the wash, and the sea shader
+   resolves the smaller lace and bubbles in world space. */
 const trailTex=new T3.CanvasTexture((()=>{const w=512,h=64,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
   g.fillStyle='rgba(255,255,255,.55)';g.fillRect(0,0,w,h);
   for(let i=0;i<46;i++){const x=Math.random()*w,y=h*(.2+.6*Math.random()),rx=30+Math.random()*90,ry=h*(.12+.25*Math.random()),a=(Math.random()<.45?-1:1)*(.12+.3*Math.random());
@@ -1171,22 +1170,26 @@ const trailMesh=(()=>{const n=TR_STRIPS*TR_N*2,g=new T3.BufferGeometry(),idx=[];
 function resetTrail(){trail.length=0;trAcc=0;if(typeof trailFoam!=='undefined')trailFoam.visible=false;}
 function updateTrail(dt){
   const on=(state==='play'||state==='menu')&&!S.passing;trailFoam.visible=on&&trail.length>1;if(!on){resetTrail();return;}
-  const u=S.u,k=S.washK||0; /* the wake ribbons build with the white water */trOdo+=Math.max(0,u)*dt;trAcc+=dt;
+  const u=S.u,k=S.washK||0,wakeK=k*ssm(1.3,3.7,u);
+  trOdo+=Math.max(0,u)*dt;trAcc+=dt;
   {const a=1-Math.exp(-dt/2.5);if(!trail.length||!Number.isFinite(S.trPsi)||!Number.isFinite(S.trU)){S.trPsi=S.psi;S.trU=u;}S.trPsi+=Math.atan2(Math.sin(S.psi-S.trPsi),Math.cos(S.psi-S.trPsi))*a;S.trU+=(u-S.trU)*a;}
-  if(trAcc>=TR_DT||!trail.length){trAcc=0;trail.unshift({x:S.x,y:S.y,psi:S.trPsi,u:S.trU,k,odo:trOdo,t:T});if(trail.length>TR_N)trail.pop();}
+  if(trAcc>=TR_DT||!trail.length){trAcc=0;trail.unshift({x:S.x,y:S.y,psi:S.trPsi,sternPsi:S.psi,u:S.trU,k,wakeK,odo:trOdo,t:T});if(trail.length>TR_N)trail.pop();}
   if(trail.length>1&&Math.hypot(trail[0].x-trail[1].x,trail[0].y-trail[1].y)>40){resetTrail();return;} /* a restart or mission skip moved her */
   if(trail.length<2)return;
   const g=trailMesh.geometry,P=g.attributes.position.array,UV=g.attributes.uv.array,C=g.attributes.color.array,life=TR_N*TR_DT;
   const texLen=52*Math.max(.6,SL); /* long, so its slow swells never read as a repeat */
   /* strip 0: the wake, from the transom; strips 1-4: Kelvin lines from each bow shoulder and stern quarter */
   const defs=[[-25.15,0,0,1],[21,2.7,-1,0],[21,2.7,1,0],[-24.45,4.2,-1,0],[-24.45,4.2,1,0]];
-  const head={x:own.position.x,y:own.position.z,psi:RP,u,k,odo:trOdo,t:T};
+  const head={x:own.position.x,y:own.position.z,psi:RP,sternPsi:RP,u,k,wakeK,odo:trOdo,t:T};
   for(let s2=0;s2<TR_STRIPS;s2++){const [ax,bz,sd,wake]=defs[s2];
-    for(let i=0;i<TR_N;i++){const q=i===0?head:trail[Math.min(i,trail.length-1)],tau=T-q.t,live=i<trail.length,cs=Math.cos(q.psi),sn=Math.sin(q.psi);
-      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7))), /* spreads near the boat, then lies still where it was left */hw=wake?BEAM*(.42+(.05+.03*WAKE_STYLE)*tau*Math.max(.6,SL)):(.45+.04*tau)*Math.sqrt(SL);
-      const birth=wake?.26:0,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.6:2)*(birth+(1-birth)*ssm(0,.62,tau)):0;
+    for(let i=0;i<TR_N;i++){const q=i===0?head:trail[Math.min(i,trail.length-1)],tau=T-q.t,live=i<trail.length;
+      // The wash starts where the transom was at each sample, even as the yacht swings through a turn.
+      const psi=wake?q.sternPsi:q.psi,cs=Math.cos(psi),sn=Math.sin(psi);
+      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7)));
+      const hw=wake?BEAM*(.46+.49*(1-Math.exp(-tau/(9*Math.max(.6,SL))))):(.45+.04*tau)*Math.sqrt(SL);
+      const birth=wake?.32:0,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.9:2)*(birth+(1-birth)*ssm(0,.62,tau)):0;
       const cx=q.x+ax*SL*cs-out*sn,cy=q.y+ax*SL*sn+out*cs;
-      const al=q.k*fade*(wake?.72:1.15),o=(s2*TR_N+i)*2;
+      const al=fade*(wake?.72*q.wakeK:1.15*q.k),o=(s2*TR_N+i)*2;
       for(let e=0;e<2;e++){const sg=e?1:-1,px=cx-sg*hw*sn,pz=cy+sg*hw*cs,v=o+e;
         P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=wake;C[v*4+1]=Math.min(1,tau/30);C[v*4+2]=0;C[v*4+3]=al;}}}
   g.attributes.position.needsUpdate=g.attributes.uv.needsUpdate=g.attributes.color.needsUpdate=true;
@@ -1214,11 +1217,6 @@ function sternSea(x,z){
   const lx=dx*ship.z+dz*ship.w,ly=-dx*ship.w+dz*ship.z,span=Math.abs(ly),sc=clamp(L/25,.35,1.6);
   const u=hull.z,v=hull.w,fw=u<0?-1:1,back=L-fw*lx,aft=-L-lx,speed=Math.max(u,0);
   y+=Math.min(.5,.03*u*u)*sc*flowGauss((back+1)/(4.5*sc),ly/(B*1.6));
-  if(back>2*L&&u>1){
-    const sb=back-2*L,way=ssm(1,3,u)*(1-ssm(.15,.45,U.uYaw.value));
-    const frL=u/Math.sqrt(19.62*L),wedge=.354*Math.min(1,.5/Math.max(frL,.01));
-    y+=way*Math.min(.22,.011*u*u)*sc*Math.cos(sb*9.81/Math.max(u*u,1.5))*ssm(0,5*sc,sb)*Math.exp(-sb/(L*.8))*(1-ssm(.6,1,span/Math.max(B,wedge*back)));
-  }
   y+=Math.min(.3,.45*v*v)*sc*flowGauss((ly-Math.sign(v)*(B+1.2*sc))/(2.2*sc),0)*(1-ssm(L*.6,L*1.1,Math.abs(lx)));
   if(lx<=-.38*L&&lx>=-L-33*sc&&span<=B*2.6){
     const run=ssm(.7,2.5,speed),meet=(5.5+.95*speed)*sc,width=sternWidth(lx,L,B);
@@ -1657,12 +1655,11 @@ const stampMat=new T3.ShaderMaterial({uniforms:{map:{value:washTex},uC:{value:ne
   fragmentShader:FOAM_STAMP_FRAG});
 const stamps=new T3.Mesh(sGeo,stampMat);stamps.frustumCulled=false;stamps.renderOrder=1;fScene.add(stamps);
 /* pass 2b: the wake and Kelvin-line ribbons, stamped as foam density with their streak texture */
-const trailFoamMat=new T3.ShaderMaterial({uniforms:{map:{value:trailTex},uC:{value:new T3.Vector3(0,0,FW)},uW:{value:0},uL:{value:52},uSty:{value:0}},vertexColors:true,blending:T3.AdditiveBlending,transparent:true,depthTest:false,depthWrite:false,side:T3.DoubleSide,
+const trailFoamMat=new T3.ShaderMaterial({uniforms:{map:{value:trailTex},uC:{value:new T3.Vector3(0,0,FW)},uW:{value:0},uL:{value:52}},vertexColors:true,blending:T3.AdditiveBlending,transparent:true,depthTest:false,depthWrite:false,side:T3.DoubleSide,
   vertexShader:TRAIL_FOAM_VERT,
   fragmentShader:TRAIL_FOAM_FRAG});
 const trailFoam=new T3.Mesh(trailMesh.geometry,trailFoamMat);trailFoam.frustumCulled=false;trailFoam.renderOrder=2;trailFoam.visible=false;fScene.add(trailFoam);
-let WAKE_STYLE=1; /* stern wake pattern strength: 0 a big yacht at cruise, 1 bold like a planing boat */
-const TRAIL_FOAM=.62; /* how strongly the wake and lines show as foam: lace, not paint */
+const TRAIL_FOAM=.62;
 function foamPass(dt){
   // Keep the previous world-space foam field frozen while paused, including during camera movement.
   if(!(dt>0)||!Number.isFinite(dt))return;
@@ -1683,7 +1680,7 @@ function advanceFoam(){
     if(q.k===0)sC.setXYZ(n,.3*a,0,0);else if(q.k===1)sC.setXYZ(n,.95*a,0,3);else if(q.k===4)sC.setXYZ(n,.12*a,1.1*a,2);else sC.setXYZ(n,.1*a,.8*a,1);
     n++;}
   sGeo.instanceCount=n;stamps.visible=n>0;uploadActive(sP,n);uploadActive(sC,n);stampMat.uniforms.uC.value.set(fC.x,fC.y,FW);
-  trailFoamMat.uniforms.uC.value.set(fC.x,fC.y,FW);trailFoamMat.uniforms.uW.value=add*TRAIL_FOAM;trailFoamMat.uniforms.uL.value=52*Math.max(.6,SL);trailFoamMat.uniforms.uSty.value=WAKE_STYLE;
+  trailFoamMat.uniforms.uC.value.set(fC.x,fC.y,FW);trailFoamMat.uniforms.uW.value=add*TRAIL_FOAM;trailFoamMat.uniforms.uL.value=52*Math.max(.6,SL);
   if(n||trailFoam.visible)foamLife=3;
   else if(foamLife>0){foamLife=Math.max(0,foamLife-FOAM_STEP);if(!foamLife){clearFoamField();return;}}
   else return;
@@ -2352,7 +2349,6 @@ function sync3D(dt){
   U.uShip.value.set(own.position.x,own.position.z,c0,s0);
   U.uSlop.value=Math.min(.22,Math.abs(ownDyn.vy)*.45+Math.abs(ownDyn.vrx)*1.4);
   U.uHull.value.set(LEN/2,BEAM/2,S.u,S.v);
-  U.uYaw.value=Math.abs(S.r)*LEN/Math.max(Math.abs(S.u),1);
   U.uPropJet.value.set(propellerJet(0),propellerJet(1));
   U.uThruster.value.set(S.thrAct,S.tBurst||0);
   for(let i=0;i<4;i++){
