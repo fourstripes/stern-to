@@ -49,3 +49,28 @@ test('the stem is round at the deck and sharp at the waterline', t => {
   assert.equal(r.far, 1, 'the hull aft of the stem is unchanged');
   assert.deepEqual(h.errors, []);
 });
+
+test('bow and stern fittings follow the hull and the megayacht sheer band', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const bad = h.read(`(()=>{
+    const failures = [];
+    const ray = new T3.Raycaster();
+    for (const [band, model] of [[false, makeYacht(OWN)], [true, makeLS()]]) {
+      const skin = model.children.filter(mesh => mesh.geometry === YG[0][0]
+        || (band && mesh.material === M('#eef1f3', .35)));
+      const fittings = [...anchorPocketGeometries, ...hullFittingBatches[Number(band)]];
+      for (const geometry of fittings) {
+        const p = geometry.attributes.position;
+        for (let i = 0; i < p.count; i += 11) {
+          const x = p.getX(i), y = p.getY(i), z = p.getZ(i), side = Math.sign(z);
+          ray.set(new T3.Vector3(x, y, side * 10), new T3.Vector3(0, 0, -side));
+          const hit = ray.intersectObjects(skin)[0];
+          const clearance = hit ? side * (z - hit.point.z) : Infinity;
+          if (clearance < .001 || clearance > .04) failures.push({band, x, y, clearance});
+        }
+      }
+    }
+    return failures.slice(0, 5);
+  })()`);
+  assert.deepEqual(bad, []);
+});

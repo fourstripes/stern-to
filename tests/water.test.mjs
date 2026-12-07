@@ -159,6 +159,46 @@ test('both sea shaders share the tested analytic model and uniform wave paramete
   assert.deepEqual(h.errors.map(String), []);
 });
 
+test('stern water stays at the calm waterline and releases a crest around the rounded transom', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  for (const ship of ['super', 'ls']) {
+    h.run(`setShip('${ship}');start();hold=true;env.wk=env.sh=0;KW.on=false;
+      RX=S.x;RY=S.y;RP=S.psi;setWaves();sync3D(0);`);
+    const heights = h.read(`(() => {
+      const {x,z,w,y}=U.uShip.value,L=LEN/2,B=BEAM/2,sc=clamp(SL,.35,1.6);
+      const sample=(along,across)=>sternSea(x+z*along-w*across,y+w*along+z*across);
+      const atRest=[sample(-L,0),sample(-L,.76*B),sample(-L-sc,0)];
+      U.uHullPl.value.x=-sc;
+      return {sc,atRest,face:sample(-L,0),port:sample(-L,-.76*B),starboard:sample(-L,.76*B),
+        recovery:sample(-L-2*sc,0),clear:sample(-L,1.4*B)};
+    })()`);
+    heights.atRest.forEach(height => close(height, 0));
+    assert.ok(heights.face < -.15 * heights.sc && heights.face > -.33 * heights.sc);
+    assert.ok(heights.port > heights.face);
+    close(heights.port, heights.starboard);
+    close(heights.recovery, 0);
+    close(heights.clear, 0);
+  }
+});
+
+test('both quarter sheets sit on the moving sea and fade before they extend behind the transom', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.run(`setShip('super');start();hold=true;env.wk=env.sh=0;KW.on=false;
+    RX=S.x;RY=S.y;RP=S.psi;setWaves();S.u=6;sync3D(0);`);
+  const sheets = h.read(`quarterWave.map(m=>{
+    const {position,color}=m.geometry.attributes,i=5+(BW_N-1)*BW_R;
+    return {visible:m.visible,first:color.getW(5),middle:color.getW(5+Math.floor(BW_N/2)*BW_R),
+      tail:color.getW(i),surface:position.getY(i)-sternSea(position.getX(i),position.getZ(i))};
+  })`);
+  for (const sheet of sheets) {
+    assert.equal(sheet.visible, true);
+    assert.ok(sheet.middle > .3);
+    close(sheet.first, 0);
+    close(sheet.tail, 0);
+    close(sheet.surface, 0, 1e-6);
+  }
+});
+
 test('foam uses thirty field updates per second at any render rate and skips an empty field', t => {
   const h = createGameHarness(); t.after(() => h.close());
   for (const rate of [30, 60, 120, 144]) {
