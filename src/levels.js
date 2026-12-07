@@ -10,6 +10,7 @@ export const LOOKS=[
  {hull:'#e9e4d8',side:'#bdb6a6',trim:'#6d6558',deck:'#b89a6e',s1:'#f2efe8',s2:'#fbfaf6',s3:'#e1dccf',wall:'#b9b3a4'},
  {hull:'#a3adb3',side:'#69757c',trim:'#3d474d',deck:'#c3a57a',s1:'#dfe4e7',s2:'#eef1f3',s3:'#cfd6da',wall:'#a3adb3'}];
 export const OWN={hull:'#fbfcfc',side:'#cdd6db',trim:'#0f2a3a',deck:'#d2b07c',s1:'#e8edf0',s2:'#ffffff',s3:'#dde4e8',wall:'#b2bdc4'};
+const SHIPYARD_ENTRANCE={x:220,halfWidth:8};
 export const LEVELS=[
  {name:'Fuel quay',sub:'Side-to in an open basin. Either way round.',wind:[5,270],swell:[.2,180],start:[-30,95,-90],par:170,
   slip:{x:0,y:-33.6,h:0,len:64,wid:13.5,either:true},
@@ -31,14 +32,16 @@ export const LEVELS=[
  // then stern-to between the piers of the north basin, behind its breakwater (hard).
  {name:'Mission',mission:true,sub:'In from sea through the reef pass by day for fuel, on to the shipyard by night, dawn as the yard finishes, collect the owner, then anchor off the little island at dusk. One run, one score.',wind:[10,250],swell:[.3,200],start:[-330,300,0],par:1600,
   stops:[{name:'Fuel dock',dur:9,doing:'Taking fuel',done:'Fuel on board',slip:{x:-60,y:206.6,h:0,len:64,wid:13.5,either:true}},
-         {name:'Shipyard',dur:10,doing:'Yard crew at work',done:'Repairs done',slip:{x:181,y:0,h:180,len:60,wid:15.4,either:true}},
+         {name:'Shipyard',dur:10,doing:'Yard crew at work',done:'Repairs done',yardExit:SHIPYARD_ENTRANCE,slip:{x:181,y:0,h:180,len:60,wid:15.4,either:true}},
          {name:"Owner's berth",dur:14,doing:'Owner flying in',done:'Owner aboard',slip:{x:0,y:-229.5,h:-90,len:58,wid:13.4}},
          {name:'Anchorage',dur:3,anchor:true,doing:'Anchor down',done:'Anchored',slip:{x:330,y:332,h:0,len:56,wid:56,either:true,circle:true}}],
   slip:{x:-60,y:206.6,h:0,len:64,wid:13.5,either:true},
   navigation:[[-280,270],[-120,245],[80,245],[270,245],[290,110],[290,0],[260,0],[290,-110],[285,-250],[220,-275],[150,-275],[85,-275],[0,-275],[-70,-275],[-270,-370],[140,-370],[330,300]],
   harbourZones:[[-230,190,235,255],[160,-165,335,165],[-150,-350,240,-195]],
   build(o){
-   o.land(-220,-200,150,200);o.land(150,-200,220,-8);o.land(150,8,220,200);        // the island, with the yard dock cut into its east side
+   o.land(-220,-200,150,200);
+   o.land(150,-200,SHIPYARD_ENTRANCE.x,-SHIPYARD_ENTRANCE.halfWidth);
+   o.land(150,SHIPYARD_ENTRANCE.halfWidth,SHIPYARD_ENTRANCE.x,200);        // the island, with the yard dock cut into its east side
    o.land(-140,-330,90,-322);o.land(-140,-322,-132,-200);                            // breakwater round the north basin
    [-40,-24,-8,8,24].forEach(x=>o.pier(x-1.2,-240,x+1.2,-200));
    o.boat(-32,-220,-90,34,8);o.boat(-16,-221,-90,36,8.4);o.boat(16,-222,-90,38,8.6);

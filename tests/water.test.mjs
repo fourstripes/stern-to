@@ -447,6 +447,89 @@ test('a wave carrying its own running phase matches one worked out from time', (
   close(a.height, b.height, 1e-9); close(a.slopeX, b.slopeX, 1e-9);
 });
 
+test('the Mission keeps both seas small through the shipyard departure and builds the big set on the anchorage run', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.click('#berths .bc.mission');
+  h.run("$('cS').value='1.5';$('cS').dispatchEvent(new Event('input'));");
+  for (const stage of [0, 1, 2, 3]) {
+    h.click(`#mStart [data-k="${stage}"]`);
+    h.click('go');
+    const first = h.read('({stage:S.stage, local:env.sh, offshore:WV[6].amp, setting:selectedWeather.sh, king:KW.on})');
+    assert.deepEqual(first, {stage, local:.3, offshore:.26, setting:1.5, king:false});
+    if (stage < 3) h.click('menuBtn');
+  }
+
+  h.run(`(() => {
+    advanceMissionEnvironment(FIXED_STEP);
+    S.x+=(slip.x-S.x)*.45; S.y+=(slip.y-S.y)*.45;
+    advanceMissionEnvironment(FIXED_STEP);
+    setWaves();
+  })()`);
+  assert.equal(h.read('KW.on'), true);
+  close(h.read('env.sh'), 1.7);
+  close(h.read('WV[6].amp'), 2.3);
+
+  h.click('menuBtn');
+  h.click('#berths .bc.explore');
+  h.run("$('cS').value='1.5';$('cS').dispatchEvent(new Event('input'));");
+  h.click('go');
+  assert.deepEqual(h.read('[env.sh,WV[6].amp]'), [1.5, 2.3]);
+  h.click('menuBtn');
+  h.click('#berths .bc.reefrun');
+  h.click('go');
+  assert.deepEqual(h.read('[env.sh,WV[6].amp]'), [1.1, 2.3]);
+  assert.deepEqual(h.errors.map(String), []);
+});
+
+test('the shipyard stays sheltered through service completion and the Owner shortcut until the yacht clears the mouth', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.click('#berths .bc.mission');
+  h.click('go');
+  h.run(`(() => {
+    S.stage=1; setStop(1);
+    Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h});
+    env.wk=0;
+    advanceMissionEnvironment(60);
+    mooredStart();
+    S.svc=stops[1].dur-FIXED_STEP*.5;
+    T+=FIXED_STEP; step(FIXED_STEP);
+  })()`);
+  assert.equal(h.read('S.stage'), 2, 'yard service advances to the owner');
+
+  function assertShelteredInYard() {
+    const shelter = h.read(`(() => {
+      for(let i=0;i<240;i++)advanceMissionEnvironment(FIXED_STEP);
+      waveH(S.x,S.y);
+      return {
+        yard:stops[1].slip,
+        destination:slip,
+        water:[waterSettings.shelterX,waterSettings.shelterZ],
+        force:shelter(S.x,S.y)
+      };
+    })()`);
+    assert.notEqual(shelter.yard.x, shelter.destination.x);
+    close(shelter.water[0], shelter.yard.x, .001);
+    close(shelter.water[1], shelter.yard.y, .001);
+    close(shelter.force, .22);
+  }
+  assertShelteredInYard();
+
+  h.click('menuBtn');
+  h.click('#mStart [data-k="2"]');
+  h.click('go');
+  assert.deepEqual(h.read('[shC.x,shC.y]'), h.read('[S.x,S.y]'), 'the shortcut begins sheltered at the berth');
+  assertShelteredInYard();
+
+  const cleared = h.read(`(() => {
+    S.x+=150*GEO;
+    for(let i=0;i<240;i++)advanceMissionEnvironment(FIXED_STEP);
+    return {centre:shC.x,yard:stops[1].slip.x,destination:slip.x};
+  })()`);
+  assert.ok(cleared.centre < cleared.yard - 50 && cleared.centre > cleared.destination,
+    'the shelter centre eases toward the next berth once the yacht is clear');
+  assert.deepEqual(h.errors.map(String), []);
+});
+
 test('the swell keeps its natural speed when the sea builds and eases late in a long mission', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.run("openMenu();setShip('super');pick(3);state='play';obstacles=[];jumpStage(3);");

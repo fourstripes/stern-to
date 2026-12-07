@@ -47,6 +47,59 @@ test('All stop cancels an active engine drag and keeps the thruster and rudder a
   assert.ok(h.read('S.lever[0]') > 0);
 });
 
+test('after dragging a lever astern the arrow keys steer again', t => {
+  const h = play(t);
+  const track = '#lvP .track';
+  h.pointer(track, 'pointerdown', { clientY: 200 });
+  h.pointer('lvP', 'pointermove', { clientY: 244 });
+  h.pointer('lvP', 'pointerup', { clientY: 244 });
+  const astern = h.read('S.lever[0]');
+  assert.ok(astern < 0);
+  h.key('keydown', 'ArrowRight');
+  h.run('heldKeys(FIXED_STEP)');
+  h.key('keyup', 'ArrowRight');
+  assert.ok(h.read('S.rud') > 0, 'the helm receives Left and Right again');
+  assert.equal(h.read('S.lever[0]'), astern);
+
+  h.element(track).focus();
+  h.key('keydown', 'ArrowLeft');
+  assert.ok(h.read('S.lever[0]') < astern, 'the keyboard-focused slider retains its own controls');
+});
+
+test('after yard repairs a single Let go releases all lines unless one is newly selected', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.run(`
+    setShip('ls');pick(3);missionStart=1;start();
+    letGo();S.x=slip.x;S.y=slip.y;S.psi=slip.h;mooredStart();
+  `);
+  h.click('linesT');
+  h.key('keydown', '1');
+  assert.equal(h.read('sel'), 0);
+  assert.equal(h.element('lgBtn').textContent, 'Let go');
+  const fast = h.read("lines.filter(line=>line.state==='fast').length");
+  assert.ok(fast >= 2);
+
+  h.run('S.svc=stops[1].dur-FIXED_STEP/2;T+=FIXED_STEP;step(FIXED_STEP);updateMooringUI()');
+  assert.equal(h.read('S.stage'), 2);
+  assert.equal(h.read('sel'), -1);
+  assert.equal(h.read("lines.filter(line=>line.state==='fast').length"), fast, 'repairs do not cast off any lines');
+  assert.equal(h.element('lgBtn').textContent, 'Let go all');
+  assert.match(h.read('missionDepartureHint()'), /back straight out/);
+
+  h.key('keydown', '1');
+  h.key('keyup', '1');
+  assert.equal(h.element('lgBtn').textContent, 'Let go line');
+  h.key('keydown', '1');
+  h.key('keyup', '1');
+  assert.equal(h.element('lgBtn').textContent, 'Let go all');
+  h.click('lgBtn');
+  assert.equal(h.read("lines.some(line=>line.state!=='stowed')"), false);
+  h.run('S.psi=0');
+  assert.match(h.read('missionDepartureHint()'), /go straight out ahead/);
+  h.run('S.x=260*GEO');
+  assert.equal(h.read('yardDeparture()'), null);
+});
+
 test('a held bump keeps its dead-slow setting while both engines are synced', t => {
   const h = play(t);
   const bump = '#lvP [data-d="1"]';

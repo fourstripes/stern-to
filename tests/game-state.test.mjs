@@ -95,7 +95,7 @@ test('restart preserves custom conditions and resets mission traffic and transie
     for(const o of obstacles)if(o.tr){o.x=777;o.y=888;o.tr.st='done';o.tr.i=3;o.tr.v=4;o.tr.said=true;}
     reset();
   `);
-  assert.deepEqual(g.read('[env.wk,env.wFrom,env.sh,T,toastT,S.t]'), [18, 150, .8, 0, 0, 0]);
+  assert.deepEqual(g.read('[env.wk,env.wFrom,selectedWeather.sh,env.sh,T,toastT,S.t]'), [18, 150, .8, .3, 0, 0, 0]);
   const traffic = g.read('obstacles.filter(o=>o.tr).map(o=>({x:o.x,y:o.y,origin:o.tr.origin,state:o.tr.st,index:o.tr.i,speed:o.tr.v,said:o.tr.said}))');
   assert.equal(traffic.length, 2);
   for (const boat of traffic) {

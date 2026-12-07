@@ -3,7 +3,7 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261207-dead-slow';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-bowspray';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-yard-exit';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261207-yacht-lights';
 
 export function startGame(lifecycle = {}) {
@@ -198,6 +198,8 @@ function letGo(){if(state!=='play')return;
 const env={wk:5,wFrom:270,sh:.2,sFrom:180,T:5.5,lam:48};
 // Menu choices are the baseline. Mission weather may temporarily change env.
 let selectedWeather={wk:env.wk,wFrom:env.wFrom,sh:env.sh,sFrom:env.sFrom};
+const MISSION_SMALL_SWELL=.3,MISSION_SMALL_OFFSHORE=.26,MISSION_STORM_OFFSHORE=2.3;
+const missionStartSwell=()=>Math.min(selectedWeather.sh,MISSION_SMALL_SWELL);
 function buildLevel(i){
   lvI=i;LV=LEVELS[i];const G=GEO;buoys=[];slip={...LV.slip,x:LV.slip.x*G,y:LV.slip.y*G,len:LV.slip.len*G,wid:LV.slip.wid*G,h:LV.slip.h*D2R};obstacles=[];let n=0;
   stops=LV.stops&&!explore&&!reefRun?LV.stops.map(st=>({...st,slip:{...st.slip,x:st.slip.x*G,y:st.slip.y*G,len:st.slip.len*G,wid:st.slip.wid*G,h:st.slip.h*D2R}})):null;if(stops)slip=stops[0].slip;else if(explore||reefRun)slip={x:1e5,y:1e5,h:0,len:1,wid:1};allSlips=stops?stops.map(st=>st.slip):(explore||reefRun)?LV.stops.map(st=>({x:st.slip.x*G,y:st.slip.y*G})):[slip];
@@ -242,6 +244,8 @@ function reset(){
   toast.q=[];clearTimeout(toast.h);toast.h=null;toastT=0;$('toast').classList.add('off');
   $('fade').classList.remove('on');banner='';T=reefSurfTime=0;KW.on=false;
   nightEnv0=null;Object.assign(env,selectedWeather);
+  env.oAmp=stops?MISSION_SMALL_OFFSHORE:undefined;
+  if(stops)env.sh=missionStartSwell();
   if(U.uNight.value)applyNight(0);
   physGood=null;physWarned=false;
   const s=reefRun?[RUN_A[0]/GEO,RUN_A[1]/GEO,RUN_A[2]]:LV.mission&&!explore?[MISSION_A[0]/GEO,MISSION_A[1]/GEO,MISSION_A[2]]:LV.start; /* the reef sits at fixed world positions, whatever the harbour scale */ /* the reef run starts inside the mouth, heading for the pass */
@@ -252,7 +256,7 @@ function reset(){
   lines=LINE_DEF.map((d,i)=>({i,name:d[0],kind:d[3],a:d[1]*SL,b:d[2]*SB,state:'stowed',bol:null,L0:0,t:0,ten:0,strain:0,fx:S.x,fy:S.y,ready:false,dist:999,prog:0,reach:0,good:false}));S.bowY=0;sel=-1;haul=0;anchorHold=null;$('result').hidden=true;
   setMooringSection(null);
   if(stops){slip=stops[0].slip;buildSlipMarker();S.night=0;applyNight(0);}
-  resetTraffic();homeHands();resetVisuals();resetTrail();
+  setWaves();resetTraffic();homeHands();resetVisuals();resetTrail();
 }
 function resetTraffic(){
   for(const o of obstacles)if(o.tr){
@@ -266,7 +270,35 @@ function homeHands(){
   for(const b of [...bollards].sort((p,q)=>Math.hypot(p.x-slip.x,p.y-slip.y)-Math.hypot(q.x-slip.x,q.y-slip.y)))
     if(hands.length<2&&!hands.some(h=>Math.hypot(h.x-b.x,h.y-b.y)<6))hands.push({x:b.x,y:b.y,tx:b.x,ty:b.y,h:b.h});
 }
-function setStop(i){slip=stops[i].slip;S.inPos=false;S.hold=0;buildSlipMarker();homeHands();}
+function setStop(i){
+  // Finish repair work with the all-lines action selected, even if one
+  // line was being trimmed during service. Nothing casts off on its own.
+  if(stops[i-1]?.yardExit){releaseMooringInputs('haul');sel=-1;}
+  slip=stops[i].slip;S.inPos=false;S.hold=0;buildSlipMarker();homeHands();
+}
+function yardDeparture(){
+  const previous=stops?.[S.stage-1],exit=previous?.yardExit;
+  if(!exit)return null;
+  const clearX=(exit.x+3)*GEO;
+  if(S.x<previous.slip.x-.6*previous.slip.len||
+     S.x>clearX+Math.hypot(LEN,BEAM)/2||
+     Math.abs(S.y-previous.slip.y)>exit.halfWidth*GEO+BEAM/2)return null;
+  if(S.x>clearX&&ownPoly().every(([x])=>x>clearX))return null;
+  return previous;
+}
+const yardExitDirection=()=>Math.cos(S.psi)<0?'Back straight out':'Go straight out ahead';
+function missionDepartureHint(){
+  return yardDeparture()?'let go all lines, then '+yardExitDirection().toLowerCase():'let go and follow the arrow';
+}
+function warnYardDeparture(){
+  if(!yardDeparture())return;
+  const order=S.lever[0]+S.lever[1];
+  if(Math.abs(order)<.08)return;
+  const warning=lines.some(line=>line.state!=='stowed')?'Lines still ashore · release the remaining lines before leaving the yard':
+    order*Math.cos(S.psi)<0?'The yard opens to the east · '+yardExitDirection():null;
+  if(warning&&S.yardWarning!==warning)toast(warning,3200);
+  S.yardWarning=warning;
+}
 const playerContact=()=>{
   const c=Math.cos(S.psi),s=Math.sin(S.psi),[tx,ty]=tideAt(S.x,S.y,tideP);
   return{id:'player',x:S.x,y:S.y,heading:S.psi,length:LEN,beam:BEAM,vx:S.u*c-S.v*s+tx,vy:S.u*s+S.v*c+ty};
@@ -514,6 +546,7 @@ function step(dt){
   S.t+=dt;
   advanceMissionEnvironment(dt);setWaves();advanceDeckWork(dt);
   updateTraffic(dt);
+  warnYardDeparture();
   for(let i=0;i<2;i++){S.fStress[i]=Math.max(0,S.fStress[i]-.12*dt);S.fSq[i]*=Math.max(0,1-4*dt);}
   for (let i = 0; i < 2; i++) {
     const order = engineOrder(S.lever[i]), want = sgn(order);
@@ -753,7 +786,7 @@ function step(dt){
       if(S.svc>=stops[S.stage].dur){
         const was=stops[S.stage];S.svc=null;S.stage++;
         if(S.stage>=stops.length){S.stage=stops.length-1;S.done=true;S.cineT=0;startNight();}
-        else{setStop(S.stage);toast(was.done+' · next: '+stops[S.stage].name+' · let go and follow the arrow',4600);}
+        else{setStop(S.stage);toast(was.done+' · next: '+stops[S.stage].name+' · '+missionDepartureHint(),4600);}
       }
     }else{S.svc=null;toast(anchStop?'Anchor dragging · reset it in the box':'Interrupted · make her fast again',2000);}
   }
@@ -2468,10 +2501,14 @@ function advanceMissionEnvironment(dt){
   {const n=missionDawn();if(n!=null&&Math.abs(n-(S.night||0))>1e-4){
     S.night=n;applyNight(n);if(S.stage===0&&n>MISSION_NIGHT*.3&&!S.duskSaid){S.duskSaid=true;toast('Night falling over the fuel quay',2400);}if(S.stage===1&&S.dawnK>0&&n<MISSION_NIGHT*.8&&!S.dawnSaid){S.dawnSaid=true;toast('Dawn breaking over the yard',2400);}}}
   if(stops&&stops[S.stage].anchor&&!S.nightOn&&state==='play'){
-    const d=Math.hypot(slip.x-S.x,slip.y-S.y);if(!S.leg0)S.leg0={d:Math.max(d,80),wk:env.wk,sh:env.sh};
+    const d=Math.hypot(slip.x-S.x,slip.y-S.y);
+    if(!S.leg0)S.leg0={d:Math.max(d,80),wk:env.wk,sh:env.sh,peakSh:Math.min(selectedWeather.sh*6.5,1.7)};
     const f=clamp(1-d/S.leg0.d,0,1),ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);},up=ss(0,.3,f),down=ss(.55,1,f);
     const storm=up*(1-down);
-    if(!S.kingDone&&f>.38&&f<.62&&storm>.6){S.kingDone=true;const sw=swellTo();KW.d=[sw[0],sw[1]];KW.A=3.6*SL**.25;KW.pos=S.x*KW.d[0]+S.y*KW.d[1]-260;KW.on=true;S.kingSaid=0;toast('A big set is building on the horizon',3000);}env.sh=Math.min(S.leg0.sh*(1+5.5*up),Math.max(S.leg0.sh,1.7))*(1-down)+S.leg0.sh*.08*down;env.wk=Math.min(S.leg0.wk*(1+1.9*up),Math.max(S.leg0.wk,30))*(1-down)+6*down; /* capped so max weather stays big but sailable */
+    if(!S.kingDone&&f>.38&&f<.62&&storm>.6){S.kingDone=true;const sw=swellTo();KW.d=[sw[0],sw[1]];KW.A=3.6*SL**.25;KW.pos=S.x*KW.d[0]+S.y*KW.d[1]-260;KW.on=true;S.kingSaid=0;toast('A big set is building on the horizon',3000);}
+    env.sh=(S.leg0.sh+(S.leg0.peakSh-S.leg0.sh)*up)*(1-down)+S.leg0.sh*.08*down;
+    env.oAmp=MISSION_SMALL_OFFSHORE+(MISSION_STORM_OFFSHORE-MISSION_SMALL_OFFSHORE)*storm;
+    env.wk=Math.min(S.leg0.wk*(1+1.9*up),Math.max(S.leg0.wk,30))*(1-down)+6*down; /* capped so max weather stays big but sailable */
     if(storm>.7&&!S.stormSaid){S.stormSaid=true;toast('Weather building · hold her steady',2600);}
     S.night=.85*ss(.3,1,f);applyNight(S.night);S.uw=ss(.6,1,f);S.partyK=1-ss(.3,.65,f);S.legF=f;
   }
@@ -2488,7 +2525,8 @@ function advanceMissionEnvironment(dt){
     if(S.cineT>=(reduceMotion?0:ANCHORAGE_REVEAL_TIME)&&!S.cineDone){S.cineDone=true;finish('mission');refreshModalState();}
   }
   if(S.nightOn&&S.night>=1)S.calmT=(S.calmT||0)+dt;
-  const blend=1-Math.exp(-dt*.3);shC.x+=(slip.x-shC.x)*blend;shC.y+=(slip.y-shC.y)*blend;U.uSlip.value.set(shC.x,shC.y,GEO);
+  const shelteredBerth=yardDeparture()?.slip??slip,blend=1-Math.exp(-dt*.3);
+  shC.x+=(shelteredBerth.x-shC.x)*blend;shC.y+=(shelteredBerth.y-shC.y)*blend;U.uSlip.value.set(shC.x,shC.y,GEO);
 }
 /* a single gull wheels wide over the harbour by day: one instanced draw, wings flap and glide */
 const GULLS=1,gullGeo=new T3.BufferGeometry();gullGeo.setAttribute('position',new T3.Float32BufferAttribute([0,0,.1, -.15,.02,-.15, 0,0,-.05, 0,0,.1, 0,0,-.05, .15,.02,-.15, -.15,.02,-.15, -.85,.18,-.05, -.05,0,-.02, .15,.02,-.15, .05,0,-.02, .85,.18,-.05],3));gullGeo.computeVertexNormals();
@@ -3009,7 +3047,8 @@ function updateMooringUI(){
   const one=sel>=0&&lines[sel].state==='fast'?lines[sel]:null,hd=mooringSection==='lines'&&fast.length>0,ab=$('actBox');
   if(!hd&&!ab.hidden)releaseMooringInputs('haul');if(ab.hidden!==!hd)ab.hidden=!hd;
   if(hd){const tn=one?one.ten:Math.max(...lines.map(l=>l.state==='fast'?l.ten:0)),tx=one?one.name:'All lines';
-    ACT_METER.hidden=false;if($('lgBtn').textContent!=='Let go')$('lgBtn').textContent='Let go';
+    const release=yardDeparture()?(one?'Let go line':'Let go all'):'Let go';
+    ACT_METER.hidden=false;if($('lgBtn').textContent!==release)$('lgBtn').textContent=release;
     $('actFill').style.width=Math.min(100,tn/(67e3*LK)*100)+'%';$('actFill').style.background=lines.some(l=>l.strain>.35)?'var(--port)':'var(--amber)';const nm=$('actName');if(nm.textContent!==tx)nm.textContent=tx;
     $('hvBtn').classList.toggle('on',haul>0);$('slBtn').classList.toggle('on',haul<0);}
 }
@@ -3026,7 +3065,13 @@ function hud(){
   $('navL').parentElement.hidden=explore;
   if(!explore){const tg=target(),dx=tg[0]-S.x,dz=tg[1]-S.y,c0=Math.cos(yawE),s0=Math.sin(yawE);
     $('navA').style.transform='rotate('+Math.atan2(dx*c0-dz*s0,-dx*s0-dz*c0)+'rad)';
-    const lb=reefRun?'The pass':stops?(S.svc!=null?stops[S.stage].doing+' '+Math.round(S.svc/stops[S.stage].dur*100)+'%':stops[S.stage].name):S.mode==='depart'?(S.voyage?'To '+nextName():'Way out'):navCache.key.endsWith('|z')?'Drop zone':'Berth',nl=$('navL');if(nl.textContent!==lb)nl.textContent=lb;
+    let label=navCache.key.endsWith('|z')?'Drop zone':'Berth';
+    if(reefRun)label='The pass';
+    else if(stops){
+      const stop=stops[S.stage];
+      label=S.svc!=null?stop.doing+' '+Math.round(S.svc/stop.dur*100)+'%':yardDeparture()?yardExitDirection():stop.name;
+    }else if(S.mode==='depart')label=S.voyage?'To '+nextName():'Way out';
+    const nl=$('navL');if(nl.textContent!==label)nl.textContent=label;
     $('navD').textContent=Math.round(Math.hypot(dx,dz))+' m';}
   updateMooringUI();
   $('rudV').textContent=S.rud===0?'midships':Math.round(Math.abs(S.rud))+'° '+(S.rud<0?'port':'stbd');
@@ -3278,7 +3323,15 @@ lv.forEach((el,i)=>{
   const cancelDrag=()=>{if(!g0)return;const {id}=g0;g0=null;forgetPointer(el,id);if(el.hasPointerCapture(id))el.releasePointerCapture(id);};
   inputResetters.push(cancelDrag);engineInputResetters.push(cancelDrag);
   tr.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive()||g0)return;capturePointer(el,e.pointerId);g0={id:e.pointerId,y:e.clientY,v:raw(S.lever[i])};tr.focus({preventScroll:true});e.preventDefault();});
-  for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{if(g0&&g0.id===e.pointerId)g0=null;forgetPointer(el,e.pointerId);});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{
+    if(g0?.id===e.pointerId){
+      g0=null;
+      // After a pointer drag, Left/Right are helm shortcuts again. A
+      // track reached by Tab still supports its accessible slider keys.
+      if(event==='pointerup'&&document.activeElement===tr)glc.focus({preventScroll:true});
+    }
+    forgetPointer(el,e.pointerId);
+  });
   // bump: hold for a nudge at dead slow in gear, let go and she drops back to neutral
   el.querySelectorAll('.bmp').forEach(b=>bindHoldButton(b,{kind:'bump',engine:i,direction:+b.dataset.d}));
   el.addEventListener('pointermove',e=>{if(canDrive()&&g0&&g0.id===e.pointerId&&el.hasPointerCapture(e.pointerId))set(e);});
@@ -3472,7 +3525,7 @@ function setShip(id){
   [...sEl.children].forEach((b,i)=>b.setAttribute('aria-pressed',Object.keys(SHIPS)[i]===id));
   pick(lvI,reefRun?'reef':explore);
 }
-function condLabels(){$('cWv').textContent=env.wk+' kn';$('cDv').textContent=pt(env.wFrom);$('cSv').textContent=env.sh.toFixed(1)+' m';}
+function condLabels(){$('cWv').textContent=env.wk+' kn';$('cDv').textContent=pt(env.wFrom);$('cSv').textContent=selectedWeather.sh.toFixed(1)+(stops?' m base':' m');}
 function pick(i,ex=false){
   reefRun=ex==='reef'&&!!LEVELS[i].mission;explore=!!ex&&!reefRun&&!!LEVELS[i].mission;
   nightEnv0=null;buildLevel(i);build3D();
@@ -3486,13 +3539,19 @@ function pick(i,ex=false){
 }
 $('cW').oninput=e=>{selectedWeather.wk=env.wk=+e.target.value;condLabels();};
 $('cD').oninput=e=>{selectedWeather.wFrom=env.wFrom=+e.target.value;condLabels();};
-$('cS').oninput=e=>{selectedWeather.sh=env.sh=+e.target.value;condLabels();};
+$('cS').oninput=e=>{
+  selectedWeather.sh=+e.target.value;
+  if(!stops)env.sh=selectedWeather.sh;
+  else if(!S.leg0)env.sh=missionStartSwell();
+  condLabels();
+};
 // mission: start at any stop, as if she has just let go from the one before
 let missionStart=0;
 document.querySelectorAll('#mStart .btn').forEach(b=>b.onclick=()=>{missionStart=+b.dataset.k;document.querySelectorAll('#mStart .btn').forEach(x=>x.setAttribute('aria-pressed',x===b));});
 function jumpStage(k){
   const pv=stops[k-1].slip;S.stage=k;setStop(k);S.x=pv.x;S.y=pv.y;S.psi=pv.h;S.u=S.v=S.r=0;S.legT0=S.t;cam.x=S.x;cam.y=S.y;mooredStart();
-  toast(stops[k-1].done+' · next: '+stops[k].name+' · let go and follow the arrow',3200);
+  shC.x=pv.x;shC.y=pv.y;
+  toast(stops[k-1].done+' · next: '+stops[k].name+' · '+missionDepartureHint(),3200);
 }
 /* Shared public total: one count per successful new game; reads never increment. */
 const PLAYS_URL='https://abacus.jasoncameron.dev/',PLAYS_KEY='sternto-dock-sim/plays';let displayedPlays=-1,playsReadPending=null,playsLastRead=-Infinity,playsRevision=0;

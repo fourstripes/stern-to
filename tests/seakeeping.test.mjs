@@ -6,7 +6,8 @@ function replay(h, scenario) {
   return h.read(`(() => {
     const {ship, level = 2, weather, offshore = false, approach = false} = ${JSON.stringify(scenario)};
     setShip(ship);
-    pick(level);
+    // Explore exposes the normal open-ocean sea without the early Mission cap.
+    pick(level, offshore);
     Object.assign(env, weather);
     setWaves();
     const heading = offshore || approach ? -Math.PI/2 : slip.h;
