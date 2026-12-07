@@ -114,3 +114,35 @@ test('bow and stern fittings follow the hull and the megayacht sheer band', t =>
   })()`);
   assert.deepEqual(bad, []);
 });
+
+test('generator discharge follows the fitted outlet and only leaves a faint trace where it hits the sea', t => {
+  const h = createGameHarness({ coarse: true }); t.after(() => h.close());
+  for (const ship of ['super', 'ls']) {
+    h.run(`
+      setShip('${ship}');start();env.wk=env.sh=0;setWaves();parts=[];
+      own.position.y=.8;own.rotation.set(.05,-.7,.025);own.updateMatrixWorld(true);
+      updateCoolingWater(1/3);
+    `);
+    const trace = h.read(`(() => {
+      const fitting = exhaustFittings[1][0].attributes.position;
+      const hole = new T3.Vector3().fromBufferAttribute(fitting, fitting.count - 1).applyMatrix4(ownModel.matrixWorld);
+      const tube = coolingJet.geometry.attributes.position;
+      const ring = start => {
+        const centre = new T3.Vector3();
+        for (let i = 0; i < COOLING_SIDES; i++) centre.add(new T3.Vector3().fromBufferAttribute(tube, start + i));
+        return centre.divideScalar(COOLING_SIDES);
+      };
+      const end = ring(tube.count - COOLING_SIDES), fleck = parts[0];
+      return { visible: coolingJet.visible, originGap: hole.distanceTo(ring(0)), drop: hole.y - end.y,
+        seaGap: end.y - sternSea(end.x,end.z), flecks: parts.length,
+        impactGap: Math.hypot(fleck.x - end.x, fleck.y - end.z), weight: fleck.weight, lifetime: fleck.max, size: fleck.size };
+    })()`);
+    assert.ok(trace.visible && trace.originGap < .005, ship);
+    assert.ok(trace.drop > .2 && Math.abs(trace.seaGap) < .005, ship);
+    assert.equal(trace.flecks, 1);
+    assert.ok(trace.impactGap < .005 && trace.weight < .5 && trace.lifetime < 1 && trace.size < .35, ship);
+    h.run('own.position.y=-2;own.updateMatrixWorld(true);updateCoolingWater(1/3);');
+    assert.deepEqual(h.read('[coolingJet.visible,parts.length]'), [false, 1]);
+  }
+  assert.deepEqual(h.errors, []);
+});

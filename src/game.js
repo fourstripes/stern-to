@@ -1242,7 +1242,9 @@ const anchorPocketGeometries=hawseFittings.map(([face])=>face);
 const hawseSocketX=HAWSE.x+HAWSE.seat[0],hawseSocketY=HAWSE.y+HAWSE.seat[1];
 const hawseSocketZ=fittingHull(hawseSocketX,hawseSocketY)+FITTING_FACE;
 const FAIRLEAD_AFT=-23.5,fairleadHeight=x=>2.92+SHEER(x);
-const exhaustFittings=[-1,1].map(sd=>hullFitting(-19,.46,.95,.29,.12,sd,fittingHull));
+const WET_OUTLET={x:-19,y:.46};
+const wetOutletX=rakeX(WET_OUTLET.x,WET_OUTLET.y),wetOutletZ=fittingHull(WET_OUTLET.x,WET_OUTLET.y)+FITTING_FACE;
+const exhaustFittings=[-1,1].map(sd=>hullFitting(WET_OUTLET.x,WET_OUTLET.y,.95,.29,.12,sd,fittingHull));
 const hullFittingBatches=[fittingHull,fittingBand].map(surface=>{
   const fairleads=[21,9,-11,FAIRLEAD_AFT].flatMap(x=>[-1,1].map(sd=>hullFitting(x,fairleadHeight(x),.78,.34,.16,sd,surface)));
   const fittings=[...exhaustFittings,...fairleads];
@@ -1328,6 +1330,7 @@ function makeFigure(shirt){
   g.add(legs,body,head);g.scale.setScalar(.7);return g;
 }
 const own=new T3.Group();own.rotation.order='YZX';scene3.add(own);
+const wetOutletPoint=(side,p)=>p.set(wetOutletX*SL,WET_OUTLET.y*SL,side*wetOutletZ*SB).applyMatrix4(own.matrixWorld);
 const crew=[makeFigure('#f6f8f9'),makeFigure('#f6f8f9'),makeFigure('#f6f8f9')];crew.forEach(f=>own.add(f));
 /* Raised water surfaces at the bow and quarters. The shader lights the rounded crest and carries foam aft. */
 const BW_N=34,BW_R=12;
@@ -1595,9 +1598,6 @@ function buildOwn(){
 }
 // smoke and flame for the bad days
 const puffs=[];
-const streakTex=new T3.CanvasTexture((()=>{const w=128,h=32,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
-  const lg=g.createLinearGradient(0,0,w,0);lg.addColorStop(0,'rgba(255,255,255,0)');lg.addColorStop(.25,'rgba(255,255,255,.7)');lg.addColorStop(.7,'rgba(255,255,255,1)');lg.addColorStop(1,'rgba(255,255,255,0)');
-  g.fillStyle=lg;g.fillRect(0,0,w,h);g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,0,0,h);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(.5,'rgba(0,0,0,1)');vg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=vg;g.fillRect(0,0,w,h);return c;})());
 /* Spray, as it really comes off a hull (bow-sheet studies, Dai, Hsiang & Faeth): a thin sheet of water peels off the
    plating, its leading rim frays into fingers (ligaments) that pinch off into droplets, and holes tear through the
    sheet itself; fine mist is only the last of it. So the spray is drawn as torn sheets and droplet clusters stretched
@@ -1681,7 +1681,7 @@ function puff(x,y,z,fire){
   let q=puffs.find(o=>o.life<=0);
   if(!q){if(puffs.length>=260)return null;q={life:0,sp:new T3.Sprite(new T3.SpriteMaterial({map:foamTex,transparent:true,depthWrite:false}))};scene3.add(q.sp);puffs.push(q);}
   q.life=q.max=fire?rnd(.45,.9):rnd(3,5.5);q.fire=fire;q.x=x+rnd(-1,1);q.y=y;q.z=z+rnd(-1,1);q.vy=fire?rnd(2,4.5):rnd(1.6,3.2);q.s=fire?rnd(1.6,2.8):rnd(1.6,2.6);
-  q.spray=false;q.surf=false;q.mist=false;q.streak=false;q.jet=false;q.hitWater=false;q.exh=false;q.dk=false;q.faint=false;q.dr=0;q.g=9.8;q.sp.material.map=foamTex;q.sp.material.rotation=0;q.sp.material.blending=fire?T3.AdditiveBlending:T3.NormalBlending;q.sp.material.color.setHex(fire?0xff6a14:0x17191b);q.sp.visible=true;q.ex=false;q.bright=false;q.hull=false;q.kind=null;q.broke=false;q.spin=0;q.aniso=1;q.bowImpact=null;return q;
+  q.spray=false;q.surf=false;q.mist=false;q.streak=false;q.hitWater=false;q.exh=false;q.dk=false;q.faint=false;q.dr=0;q.g=9.8;q.sp.material.map=foamTex;q.sp.material.rotation=0;q.sp.material.blending=fire?T3.AdditiveBlending:T3.NormalBlending;q.sp.material.color.setHex(fire?0xff6a14:0x17191b);q.sp.visible=true;q.ex=false;q.bright=false;q.hull=false;q.kind=null;q.broke=false;q.spin=0;q.aniso=1;q.bowImpact=null;return q;
 }
 const cnt2=q=>{const n=Math.floor(q);return n+(Math.random()<q-n?1:0);};let puffLive=0;
 /* Spray thrown off the hull must never pass back into it: as she drives on, anything the plating would run through is
@@ -1769,14 +1769,14 @@ function updateSmoke(dt){
       drops(q.x,q.y,q.z,q.vx,up*.9,q.vz,10,.6,.03*Math.sqrt(SL),rnd(.7,1.1),v3a.y-.8);}}
   // exhaust outlets low on each side, aft: bubbles when a sea covers them; one subtle black plume when the throttles hit full
   if(state==='play'&&!hold){const c0=Math.cos(S.psi),s0=Math.sin(S.psi),n0=Math.abs(S.rpm[0]),n1=Math.abs(S.rpm[1]),nMax=Math.max(n0,n1);
-    const ez=hullHW(-19*SL)+.06,ox=-s0,oy=c0; /* outlets on the hull sides; (ox,oy) points out to starboard */
-    for(let i=0;i<2;i++){const n=i?n1:n0,sd=i?1:-1;v3a.set(-19*SL,.46*SL,sd*ez).applyMatrix4(own.matrixWorld);
+    const ox=-s0,oy=c0; /* outlets on the hull sides; (ox,oy) points out to starboard */
+    for(let i=0;i<2;i++){const n=i?n1:n0,sd=i?1:-1;wetOutletPoint(sd,v3a);
       if(v3a.y<sternSea(v3a.x,v3a.z)+.12)for(let j=0,m=cnt2(dt*(4+22*n));j<m;j++){const o=rnd(.3,1.2),a=rnd(.2,1.4);
         spawn(Math.random()<.6?1:0,v3a.x+sd*ox*o-c0*a,v3a.z+sd*oy*o-s0*a,sd*ox*rnd(.4,1)-c0*rnd(.2,.8)+S.u*c0*.5,sd*oy*rnd(.4,1)-s0*rnd(.2,.8)+S.u*s0*.5,rnd(.18,.36)*(.7+.5*n),rnd(.6,1.3),.35);}}
     if(nMax<.7)S.plumeArm=true;
     if(S.plumeArm&&nMax>.92){S.plumeArm=false;S.plumeT=0;S.plumeSide=n0>.92&&n1>.92?-(S.plumeSide||1):n0>.92?-1:1;} /* one plume, from the side whose engine hit full (alternating when both do) */
     if(S.plumeT!=null){S.plumeT+=dt;if(S.plumeT>.8)S.plumeT=null;
-      else if(Math.random()<dt*16){const sd=S.plumeSide;v3a.set(-19*SL,.5*SL,sd*(ez+.15)).applyMatrix4(own.matrixWorld);
+      else if(Math.random()<dt*16){const sd=S.plumeSide;wetOutletPoint(sd,v3a);v3a.x+=sd*ox*.15;v3a.y+=.04*SL;v3a.z+=sd*oy*.15;
         if(v3a.y>=sternSea(v3a.x,v3a.z)){const q=puff(v3a.x,v3a.y,v3a.z,false);
           if(q){q.x=v3a.x;q.z=v3a.z;q.ex=true;q.exh=true;q.dk=true;const out=rnd(1.2,2);q.vx=sd*ox*out-c0*rnd(.2,.6)+(S.u*c0-S.v*s0)*.6;q.vz=sd*oy*out-s0*rnd(.2,.6)+(S.u*s0+S.v*c0)*.6;q.vy=rnd(.7,1.1);
             q.s=rnd(.55,.85)*Math.sqrt(SL);q.life=q.max=rnd(2.2,3.2);q.sp.material.color.setHex(0x1b1d20);}}}}}
@@ -1798,13 +1798,7 @@ function updateSmoke(dt){
     /* at speed, fine flicks of spray come off the transom corners */
     if(S.u>3)for(const sd of [-1,1])for(let j=cnt2((S.u-3)*6*dt);j--;){v3a.set(-25*SL,.15,sd*HULL_SIDE(-25)*SB).applyMatrix4(own.matrixWorld);
       drops(v3a.x,v3a.y,v3a.z,c0*S.u*.35-s0*sd*rnd(.5,1.5),rnd(.4,1.3),s0*S.u*.35+c0*sd*rnd(.5,1.5),8,.4,.018*q,rnd(.4,.8),-.8);}}
-  // generator cooling water: a steady jet from the starboard quarter
-  if(state==='play'&&!hold){for(let i=0,n=cnt2(dt*20);i<n;i++){const xm=-17*SL,c0=Math.cos(S.psi),s0=Math.sin(S.psi);
-    v3a.set(xm,.6,hullHW(xm)+.05).applyMatrix4(own.matrixWorld);const q=puff(v3a.x,v3a.y,v3a.z,false);if(!q)break;
-    const out=rnd(1.1,1.4),bvx=S.u*c0-S.v*s0,bvz=S.u*s0+S.v*c0;q.x=v3a.x;q.z=v3a.z;q.y=v3a.y;
-    q.spray=true;q.streak=true;q.dr=.15;q.g=9.8;q.vx=bvx-s0*out;q.vz=bvz+c0*out;q.vy=rnd(-.2,.25);q.life=q.max=rnd(.4,.5);q.s=rnd(.1,.14);q.jet=true;
-    q.sp.material.map=streakTex;q.sp.material.color.setHex(0xe8f1f4);}
-    if(Math.random()<dt*3){v3a.set(-17*SL,0,hullHW(-17*SL)+.7).applyMatrix4(own.matrixWorld);spawn(1,v3a.x,v3a.z,rnd(-.2,.2),rnd(-.2,.2),rnd(.2,.32),rnd(.8,1.3),.2);}}
+  updateCoolingWater(dt);
   if(S.boom){for(let i=0;i<8;i++)puff(S.boom.x,1+rnd(0,1.8),S.boom.y,true);for(let i=0;i<7;i++)puff(S.boom.x,1.6,S.boom.y,false);S.boom=null;}
   if(S.fire&&state==='play'){
     v3a.set(S.fire.a,deckY+.6,S.fire.b).applyMatrix4(own.matrixWorld);const k=Math.max(.6,Math.min(1.6,SL));
@@ -1824,15 +1818,14 @@ function updateSmoke(dt){
          q.y<=(impact?sternSea(q.x,q.z):waveH(q.x,q.z))+.03){
         q.hitWater=true;q.life=Math.min(q.life,.15);
         if(impact)settleBowSpray(q);
-        else if(!q.jet)spawn(1,q.x,q.z,q.vx*.1,q.vz*.1,clamp(q.s*.35,.12,.45),.7,.2);
+        else spawn(1,q.x,q.z,q.vx*.1,q.vz*.1,clamp(q.s*.35,.12,.45),.7,.2);
       }
       const f=q.life/q.max;q.sp.position.set(q.x,q.y,q.z);
       if(q.streak){v3a.set(q.x,q.y,q.z).project(camera);v3b.set(q.x+q.vx*.06,q.y+q.vy*.06,q.z+q.vz*.06).project(camera);
         const dx=(v3b.x-v3a.x)*AW,dy=(v3b.y-v3a.y)*AH,spd=Math.hypot(q.vx,q.vy,q.vz);q.sp.material.rotation=Math.atan2(dy,dx);
         if(q.kind==='sheet'&&!q.broke&&(impact?age>q.bowTear:f<.55)){q.broke=true;q.sp.material.map=anyOf(dropTex);} /* the sheet tears into droplets */
-        let L,W,op;
-        if(q.kind==='sheet'||q.kind==='drops'){const sheet=q.kind==='sheet'&&!q.broke;L=q.s*(sheet?1.5+spd*.22:1.25+spd*.28)*(1+(1-f)*.7);W=q.s*(sheet?1.05:.95)*(1+(1-f)*(sheet?.8:1.5));op=(sheet?.82:.9)*Math.min(1,f*2.4)*Math.min(1,(q.max-q.life)*12);}
-        else{L=q.s*(2.2+spd*.45)*(1+(1-f)*.5);W=q.s*(q.jet?.9:.55)*(1+(1-f)*1.2);op=(q.jet?.35:.75)*Math.min(1,f*2.2)*Math.min(1,(q.max-q.life)*10);}
+        const sheet=q.kind==='sheet'&&!q.broke,L=q.s*(sheet?1.5+spd*.22:1.25+spd*.28)*(1+(1-f)*.7);
+        const W=q.s*(sheet?1.05:.95)*(1+(1-f)*(sheet?.8:1.5)),op=(sheet?.82:.9)*Math.min(1,f*2.4)*Math.min(1,(q.max-q.life)*12);
         q.sp.scale.set(L,W,1);q.sp.material.opacity=op;}
       else{const sc=q.s*(1+(1-f)*(q.mist?2.4:1.4));q.sp.scale.set(sc*q.aniso,sc/Math.sqrt(q.aniso),1);if(q.spin)q.sp.material.rotation+=q.spin*dt;
         q.sp.material.opacity=(q.mist?(q.kind==='mist'?.3:.22):.6)*(q.bright?1.7:1)*(q.surf?1.5:1)*Math.min(1,f*2.5)*Math.min(1,(q.max-q.life)*8);}
@@ -1879,6 +1872,44 @@ function tubeFill(pos,o0,a,c,b,rad,N,R){
     _n.crossVectors(_t,_up);if(_n.lengthSq()<1e-6)_n.set(1,0,0);_n.normalize();_b.crossVectors(_t,_n);
     for(let j=0;j<R;j++){const an=j/R*TAU,ca=Math.cos(an)*rad,sa=Math.sin(an)*rad,o=(o0+i*R+j)*3;
       pos[o]=_q.x+_n.x*ca+_b.x*sa;pos[o+1]=_q.y+_n.y*ca+_b.y*sa;pos[o+2]=_q.z+_n.z*ca+_b.z*sa;}}}
+
+// The generator's discharge starts at the fitting and falls to the local moving water.
+const COOLING_STEPS=9,COOLING_SIDES=5;
+const coolingGeo=ropeGeo(COOLING_STEPS,COOLING_SIDES),coolingColors=new Float32Array(coolingGeo.attributes.position.count*4).fill(1);
+for(let ring=0;ring<=COOLING_STEPS;ring++){
+  const alpha=1-.8*ssm(.6,1,ring/COOLING_STEPS);
+  for(let side=0;side<COOLING_SIDES;side++)coolingColors[(ring*COOLING_SIDES+side)*4+3]=alpha;
+}
+coolingGeo.setAttribute('color',new T3.BufferAttribute(coolingColors,4));
+const coolingJet=new T3.Mesh(coolingGeo,new T3.MeshBasicMaterial({color:0xbdd9df,vertexColors:true,transparent:true,depthWrite:false}));
+coolingJet.frustumCulled=false;coolingJet.visible=false;coolingJet.renderOrder=3;scene3.add(coolingJet);
+function updateCoolingWater(dt){
+  coolingJet.visible=false;
+  if(state!=='play'||hold)return;
+  const from=wetOutletPoint(1,v3a);
+  const velocity=v3b.set(0,-.085,1).transformDirection(own.matrixWorld).multiplyScalar(1.4);
+  if(from.y-sternSea(from.x,from.z)<.02)return;
+  const end=v3c;
+  const clearance=time=>{
+    end.copy(from).addScaledVector(velocity,time);
+    end.y-=4.9*time*time;
+    return end.y-sternSea(end.x,end.z);
+  };
+  let lo=0,hi=.72;
+  const lands=clearance(hi)<=0;
+  if(lands){
+    for(let i=0;i<8;i++){const mid=(lo+hi)/2;if(clearance(mid)>0)lo=mid;else hi=mid;}
+    const gap=clearance(hi);end.y-=gap;
+  }
+  const bend=v3d.copy(from).addScaledVector(velocity,hi/2),scale=Math.sqrt(SL);
+  setTube(coolingJet,from,bend,end,.035*scale,COOLING_STEPS,COOLING_SIDES);
+  coolingJet.material.opacity=.57-.26*U.uNight.value;
+  coolingJet.visible=true;
+  if(lands&&Math.random()<dt*3){
+    const fleck=spawn(1,end.x,end.z,velocity.x*.16,velocity.z*.16,.24*scale,.8,.06);
+    if(fleck){fleck.jet=true;fleck.weight=.42;}
+  }
+}
 // wash: flat soft quads riding the surface
 const foamTex=new T3.CanvasTexture(sprite((g,n)=>{const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.5,'rgba(255,255,255,.45)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,n,n);}));
 // one atlas, three looks: soft cloud (sediment), foam lace, spiral eddy
@@ -2383,7 +2414,7 @@ function resetVisuals(){
   crew[2].position.set(-22.5*SL,deckY+sheerAt(-22.5*SL),2.8*SB);
   crew.forEach(person=>{person.visible=true;});own.updateMatrixWorld(true);
   for(const obstacle of obstacles)if(obstacle.kind==='boat')obstacle.dyn=newDyn();
-  for(const puff of puffs){puff.life=0;puff.sp.visible=false;}dN=0;dGeo.instanceCount=0;
+  for(const puff of puffs){puff.life=0;puff.sp.visible=false;}dN=0;dGeo.instanceCount=0;coolingJet.visible=false;
   for(const wake of U.uWake.value)wake.set(0,0,0,0);
   wkI=0;wkX=S.x;wkY=S.y;wkT=T;
   chainLinks.count=0;[...ropes,...leads,...whip,hose].forEach(mesh=>{mesh.visible=false;});
