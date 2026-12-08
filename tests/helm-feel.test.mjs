@@ -57,6 +57,45 @@ test('All stop clears engine and thruster orders, cancels a drag, and preserves 
   assert.ok(h.read('S.lever[0]') > 0);
 });
 
+test('a hard quay strike cuts both engines, releases their inputs and allows deliberate recovery', t => {
+  const h = play(t);
+  h.run("setShip('gow');start();");
+  h.frame();
+  const port = '#lvP .track';
+  const starboardBump = '#lvS .bmp[data-d="1"]';
+  h.run("S.x=0;S.y=0;S.psi=0;S.u=S.r=0;S.v=.8;S.thrSet=.35;S.sternThr=-.24;setRud(12);");
+  h.key('keydown', 'w', { target:'gl' });
+  h.key('keydown', 'ArrowUp', { target:port });
+  h.pointer('#lvP .knob', 'pointerdown', { pointerId:1, clientY:200 });
+  h.pointer(starboardBump, 'pointerdown', { pointerId:2 });
+  h.run("S.rpm=[.4,.4];S.gear=[1,1];S.clutch=[.16,.27];S.shiftTarget=[1,1];obstacles=[{kind:'quay',p:[[-120,7],[120,7],[120,20],[-120,20]],cx:0,cy:13.5,r:121}];collide()");
+  assert.ok(h.read('S.damage') > 0);
+  assert.deepEqual(h.read('[...S.lever,...S.rpm,...S.gear,...S.clutch,...S.shiftTarget]'), Array(10).fill(0));
+  assert.deepEqual(h.read('[S.thr,S.sternThr,S.rud]'), [.35,-.24,12]);
+  assert.equal(h.element('lvP').hasPointerCapture(1), false);
+  assert.equal(h.element(starboardBump).hasPointerCapture(2), false);
+  assert.equal(h.element(starboardBump).classList.contains('on'), false);
+  h.pointer('lvP', 'pointermove', { pointerId:1, clientY:150 });
+  h.key('keydown', 'w', { target:'gl', repeat:true });
+  h.key('keydown', 'ArrowUp', { target:port, repeat:true });
+  h.run('heldKeys(FIXED_STEP)');
+  assert.deepEqual(h.read('S.lever'), [0,0]);
+  h.key('keyup', 'w', { target:'gl' });
+  h.key('keyup', 'ArrowUp', { target:port });
+  h.key('keydown', 'ArrowDown', { target:port });
+  assert.equal(h.read('S.lever[0]'), -.05);
+});
+
+test('resting overlap and a gentle fender touch leave the engine orders live', t => {
+  const h = play(t);
+  h.run(`Object.assign(S,{x:0,y:0,psi:0,u:0,v:0,r:0,fend:2,fendN:[0,4],lever:[.2,-.2],rpm:[.4,-.2],gear:[1,-1]});
+    obstacles=[{kind:'quay',p:[[-60,4],[60,4],[60,12],[-60,12]],cx:0,cy:8,r:61}];collide();`);
+  assert.deepEqual(h.read('[...S.lever,...S.rpm,...S.gear]'), [.2,-.2,.4,-.2,1,-1]);
+  h.run('S.y=0;S.v=.28;collide()');
+  assert.equal(h.read('S.damage'), 0);
+  assert.deepEqual(h.read('[...S.lever,...S.rpm,...S.gear]'), [.2,-.2,.4,-.2,1,-1]);
+});
+
 test('after dragging a lever astern the arrow keys steer again', t => {
   const h = play(t);
   const track = '#lvP .track';

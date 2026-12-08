@@ -36,13 +36,15 @@ test('the reef channel is clear for the biggest yacht and marked red to port hea
 test('touching the reef holes the yacht, the shore wrecks her, and the way out is clear', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.click('go');
-  const reef = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=-150;S.y=1000;S.psi=Math.PI/2;S.u=3;S.v=S.r=0;S.lever=[0,0];const d0=S.damage;
-    for(let i=0;i<600&&S.damage===d0;i++){T+=1/60;step(1/60);}return {hit:S.damage>d0,wreck:!!S.wreck,y:S.y};})()`);
+  const reef = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=-150;S.y=1000;S.psi=Math.PI/2;S.u=3;S.v=S.r=0;S.lever=[.6,.6];S.rpm=[.6,.6];S.gear=[1,1];const d0=S.damage;
+    for(let i=0;i<600&&S.damage===d0;i++){T+=1/60;step(1/60);}return {hit:S.damage>d0,wreck:!!S.wreck,y:S.y,engines:[...S.lever,...S.rpm,...S.gear]};})()`);
   assert.equal(reef.hit, true, 'running onto the reef damages the yacht');
   assert.ok(reef.y < 1060, 'and she is stopped on it, not sailing through');
-  const shore = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;const a=0,r=LAND[0].rr(a)+20;S.x=Math.cos(a)*r;S.y=Math.sin(a)*r;S.psi=0;S.u=2;S.v=S.r=0;
-    T+=1/60;step(1/60);return {damage:S.damage,wreck:!!S.wreck};})()`);
+  assert.deepEqual(reef.engines, [0,0,0,0,0,0], 'grounding cuts both main engines');
+  const shore = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;const a=0,r=LAND[0].rr(a)+20;S.x=Math.cos(a)*r;S.y=Math.sin(a)*r;S.psi=0;S.u=2;S.v=S.r=0;S.lever=[.6,.6];S.rpm=[.6,.6];S.gear=[1,1];
+    T+=1/60;step(1/60);return {damage:S.damage,wreck:!!S.wreck,engines:[...S.lever,...S.rpm,...S.gear]};})()`);
   assert.equal(shore.damage, 100, 'the shore wrecks her');
+  assert.deepEqual(shore.engines, [0,0,0,0,0,0], 'the wreck does not leave live engines');
   const out = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=26;S.y=1290;S.psi=Math.PI/2;S.u=4;S.v=S.r=0;S.lever=[.5,.5];S.gear=[1,1];
     for(let i=0;i<60*30;i++){T+=1/60;step(1/60);}return {damage:S.damage,y:S.y};})()`);
   assert.equal(out.damage, 0, 'the open mouth and the sea beyond are safe water');

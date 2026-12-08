@@ -401,7 +401,13 @@ function collide(){
 function shoreWreck(){
   if(!worldEdge||state!=='play'||S.wreck||S.damage>=100||Math.hypot(S.x,S.y)<1000)return;
   for(const v of ownPoly()){const r=Math.hypot(v[0],v[1]),a=Math.atan2(v[1],v[0]);
-    if(LAND.some(L=>L.on(a,r))){S.damage=100;S.u=S.v=S.r=0;S.shake=1;S.kick=2;S.hits++;toast('Wrecked on the shore',3200);return;}}
+    if(LAND.some(L=>L.on(a,r))){cutMainEngines();S.damage=100;S.u=S.v=S.r=0;S.shake=1;S.kick=2;S.hits++;toast('Wrecked on the shore',3200);return;}}
+}
+function cutMainEngines(){
+  const running=S.lever.some(Boolean)||S.rpm.some(Boolean)||S.gear.some(Boolean);
+  clearEngineOrders();
+  S.rpm.fill(0);S.gear.fill(0);S.clutch.fill(0);S.shiftTarget.fill(0);
+  return running;
 }
 function contactAt(o,nx,ny,depth,px,py){
     const cs=Math.cos(S.psi),sn=Math.sin(S.psi);
@@ -420,7 +426,19 @@ function contactAt(o,nx,ny,depth,px,py){
       const tied=lines.filter(l=>l.state==='fast').length>=2;
       if(prot){S.fSq[side]=Math.min(1,S.fSq[side]+hit*1.2+.03);S.fStress[side]+=Math.max(0,hit-(tied?.45:.12))*3;if(S.fStress[side]>2.2)popFender(side,px,py);}
       const soft=reef?.04:prot?(tied?.95:.55):.18;
-      if(hit>soft){S.listV=clamp((S.listV||0)+(side?1:-1)*(hit-soft)*.07,-.14,.14);S.damage=Math.min(100,S.damage+((hit-soft)*45+2)*(reef?1.6:prot?.7:1.2));if((hit>1.1||S.damage>=70)&&!S.fire){S.fire={a:a*.8,b:b*.8};toast('Fire on board',2200);}S.hits++;S.shake=Math.min(1,hit);S.kick=hit;if(S.t-(S.popT||-9)>1.5)toast((reef?'On the reef · ':'Hard contact · ')+(hit*KN).toFixed(1)+' kn',1600);for(let i=0;i<10;i++)spawn(1,px,py,rnd(-2,2),rnd(-2,2),rnd(.7,1.2),rnd(1.2,2.4),.5);wakeDrop(px,py,Math.min(1.6,.4+hit*.3));S.sprayQ={t:0,k:Math.min(1.6,hit*.5),bias:side?-1:1,dur:.3,peak:.7};}
+      if(hit>soft){
+        const cut=cutMainEngines();
+        S.listV=clamp((S.listV||0)+(side?1:-1)*(hit-soft)*.07,-.14,.14);
+        S.damage=Math.min(100,S.damage+((hit-soft)*45+2)*(reef?1.6:prot?.7:1.2));
+        if((hit>1.1||S.damage>=70)&&!S.fire){S.fire={a:a*.8,b:b*.8};toast('Fire on board',2200);}
+        S.hits++;S.shake=Math.min(1,hit);S.kick=hit;
+        if(cut||S.t-(S.popT||-9)>1.5){
+          const where=reef?'On the reef':'Hard contact',speed=(hit*KN).toFixed(1)+' kn';
+          toast(where+' · '+speed+(cut?' · engines neutral':''),cut?2400:1600);
+        }
+        for(let i=0;i<10;i++)spawn(1,px,py,rnd(-2,2),rnd(-2,2),rnd(.7,1.2),rnd(1.2,2.4),.5);
+        wakeDrop(px,py,Math.min(1.6,.4+hit*.3));S.sprayQ={t:0,k:Math.min(1.6,hit*.5),bias:side?-1:1,dur:.3,peak:.7};
+      }
       else if(S.t-S.lastTouch>3&&hit>.03)toast(reef?'Scraping the reef':prot?'On the fenders':'Touching · no fenders that side',1100);
     }
     S.lastTouch=S.t;
@@ -847,7 +865,7 @@ function step(dt){
       else if(S.t-toastT>5){toast('Still attached · let go the lines'+(S.anchors.length?' and weigh anchor':''),2000);toastT=S.t;}
     }
   }
-  if(S.damage>=100&&!S.wreck){S.wreck=true;if(!S.fire)S.fire={a:0,b:0};finish(false);}
+  if(S.damage>=100&&!S.wreck){cutMainEngines();S.wreck=true;if(!S.fire)S.fire={a:0,b:0};finish(false);}
 }
 
 /* the reef run course: rings to drive through, A to B, from the mouth out through the pass to the open sea */
@@ -3343,7 +3361,7 @@ const hudEl=document.querySelector('.hud'),ptr=$('ptr');
 
 /* ---------- controls ---------- */
 let sync=false;const held=Object.create(null),engineDetents=new Set();
-const inputSources=new Map(),capturedPointers=new Map(),inputResetters=[],propulsionInputResetters=[],mooringBindings=[];
+const inputSources=new Map(),capturedPointers=new Map(),inputResetters=[],engineInputResetters=[],thrusterInputResetters=[],mooringBindings=[];
 let holdBinding=0;
 const canDrive=()=>state==='play'&&!hold&&!(S.cineT!=null&&!S.cineDone);
 function capturePointer(el,id){try{el.setPointerCapture(id);}catch(e){/* the pointer already ended */}capturedPointers.set(id,el);}
@@ -3379,7 +3397,14 @@ function bindHoldButton(button,command,before){
   const prefix='button:'+(holdBinding++)+':',active=new Set();
   const begin=source=>{if(!canDrive()||button.disabled||button.closest('[hidden],[inert]')||active.has(source)||before&&before()===false)return false;active.add(source);setHeldInput(source,command);button.classList.add('on');return true;};
   const end=source=>{if(!active.delete(source))return;setHeldInput(source,null);button.classList.toggle('on',active.size>0);};
-  const clear=()=>{for(const source of [...active])end(source);};inputResetters.push(clear);if(command.kind==='bump')propulsionInputResetters.push(clear);
+  const clear=()=>{for(const source of [...active])end(source);};inputResetters.push(clear);
+  if(command.kind==='bump')engineInputResetters.push(()=>{
+    clear();
+    for(const [id,el] of capturedPointers)if(el===button){
+      forgetPointer(button,id);
+      if(button.hasPointerCapture(id))button.releasePointerCapture(id);
+    }
+  });
   if(command.kind==='haul')mooringBindings.push({kind:'haul',button,clear});
   button.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive())return;e.preventDefault();e.stopPropagation();if(begin(prefix+'pointer:'+e.pointerId))capturePointer(button,e.pointerId);});
   for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,e=>{end(prefix+'pointer:'+e.pointerId);forgetPointer(button,e.pointerId);});
@@ -3462,9 +3487,14 @@ function sliderNeutralGesture(reset){
 lv.forEach((el,i)=>{
   const tr=LV_TRACK[i];
   const neutral=sliderNeutralGesture(()=>setLever(i,0));
+  const trackKeys=new Set();
   let g0=null;
-  const cancelDrag=()=>{neutral.cancel();if(!g0)return;const {id}=g0;g0=null;forgetPointer(el,id);if(el.hasPointerCapture(id))el.releasePointerCapture(id);};
-  inputResetters.push(cancelDrag);propulsionInputResetters.push(cancelDrag);
+  const clearTrack=()=>{
+    trackKeys.clear();neutral.cancel();
+    if(!g0)return;
+    const {id}=g0;g0=null;forgetPointer(el,id);if(el.hasPointerCapture(id))el.releasePointerCapture(id);
+  };
+  inputResetters.push(clearTrack);engineInputResetters.push(clearTrack);
   LV_K[i].addEventListener('pointerdown',e=>{
     if(e.button!==0||!canDrive()||g0)return;
     const {travel,scale}=measureThrottle(tr,i);
@@ -3493,8 +3523,12 @@ lv.forEach((el,i)=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const delta={ArrowUp:.05,ArrowRight:.05,ArrowDown:-.05,ArrowLeft:-.05,PageUp:.2,PageDown:-.2}[e.key];
     if(delta===undefined&&e.key!=='Home'&&e.key!=='End')return;e.preventDefault();e.stopPropagation();
-    if(canDrive())setLever(i,e.key==='Home'?-1:e.key==='End'?1:S.lever[i]+delta);
+    if(!canDrive()||e.repeat&&!trackKeys.has(e.key))return;
+    trackKeys.add(e.key);
+    setLever(i,e.key==='Home'?-1:e.key==='End'?1:S.lever[i]+delta);
   });
+  tr.addEventListener('keyup',e=>trackKeys.delete(e.key));
+  tr.addEventListener('blur',()=>trackKeys.clear());
 });
 const setRud=v=>{S.rud=clamp(v,-35,35);RUD.value=S.rud;};
 function bindHelmRail(input,read,write){
@@ -3535,18 +3569,23 @@ function bindHelmRail(input,read,write){
   return cancel;
 }
 bindHelmRail(RUD,()=>S.rud,setRud);
-propulsionInputResetters.push(bindHelmRail(THRUSTERS[0].input,()=>Math.round(S.thr*100),value=>{
+thrusterInputResetters.push(bindHelmRail(THRUSTERS[0].input,()=>Math.round(S.thr*100),value=>{
   S.thrSet=value/100;applyHeldInputs();
 }));
-propulsionInputResetters.push(bindHelmRail(THRUSTERS[1].input,()=>Math.round(S.sternThr*100),value=>{
+thrusterInputResetters.push(bindHelmRail(THRUSTERS[1].input,()=>Math.round(S.sternThr*100),value=>{
   S.sternThr=value/100;
 }));
+function clearEngineOrders(){
+  for(const key of ['w','s','ArrowUp','ArrowDown'])delete held[key];engineDetents.clear();
+  for(const clearInput of engineInputResetters)clearInput();
+  S.bumpOwned.fill(false);S.lever=[0,0];applyHeldInputs();
+}
 const allStop=()=>{
   if(state!=='play')return;
-  for(const key of ['w','s','ArrowUp','ArrowDown'])delete held[key];engineDetents.clear();
-  for(const clearInput of propulsionInputResetters)clearInput();
+  clearEngineOrders();
+  for(const clearInput of thrusterInputResetters)clearInput();
   for(const [source,command] of inputSources)if(command.kind==='thruster')inputSources.delete(source);
-  S.bumpOwned.fill(false);S.lever=[0,0];S.thrSet=S.sternThr=0;applyHeldInputs();
+  S.thrSet=S.sternThr=0;applyHeldInputs();
 };
 $('stop').onclick=allStop;$('syncBtn').onclick=toggleSync;
 FEND_BTNS.forEach(button=>button.onclick=()=>{const value=+button.dataset.fender;setFenders(value===1||value===2?S.fend^value:value);});
