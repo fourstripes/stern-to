@@ -4,7 +4,7 @@ import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, r
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261208-offshore-swell';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261208-gow-zilla';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261208-offshore-swell';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261208-wake-crests';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1025,6 +1025,9 @@ const STERN_TRACK_N=24,sternTrack=Array.from({length:STERN_TRACK_N},()=>new T3.V
 const sternTrackBank=new Float32Array(STERN_TRACK_N);
 U.uSternTrack={value:sternTrack};U.uSternTrackN={value:0};U.uSternTrackBox={value:new T3.Vector4()};
 U.uSternTrackBank={value:sternTrackBank};
+const WAKE_RIDGE_SPAN=340,WAKE_RIDGE_RES=512;
+U.tWakeRidge={value:null};U.uWakeRidgeArea={value:new T3.Vector4()};U.uWakeRidgeBounds={value:new T3.Vector4()};
+U.uWakeRidgeTexel={value:WAKE_RIDGE_SPAN/WAKE_RIDGE_RES};
 // shelter: full sea outside, about a fifth of it by the berth
 const shC={x:0,y:0};
 const shelter=(x,z)=>{const t=clamp((Math.hypot(x-shC.x,z-shC.y)-45*GEO)/(165*GEO),0,1);return .22+.78*t*t*(3-2*t);};
@@ -1416,6 +1419,8 @@ function refreshWaveSheet(m){
    laid on the sea; its foam texture is pinned to the water by the distance run, so the white water stays where it was
    left while she sails on, and the lines curve with her track through a turn. Five strips, one draw call. */
 const TR_N=120,TR_DT=.25,TR_STRIPS=5,trail=[];let trAcc=0,trOdo=0,crestOdo=0;
+const wakeRidgeFootprint=new T3.Vector4();
+let wakeRidgesVisible=false;
 /* The trail texture varies the foam over broad patches. The trail shader breaks up the wash, and the sea shader
    resolves the smaller lace and bubbles in world space. */
 const trailTex=new T3.CanvasTexture((()=>{const w=512,h=64,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
@@ -1429,9 +1434,14 @@ const trailMesh=(()=>{const n=TR_STRIPS*TR_N*2,g=new T3.BufferGeometry(),idx=[];
   g.setAttribute('position',new T3.Float32BufferAttribute(new Float32Array(n*3),3).setUsage(T3.DynamicDrawUsage));
   g.setAttribute('uv',new T3.Float32BufferAttribute(new Float32Array(n*2),2).setUsage(T3.DynamicDrawUsage));
   g.setAttribute('color',new T3.Float32BufferAttribute(new Float32Array(n*4),4).setUsage(T3.DynamicDrawUsage));
+  g.setAttribute('aWakeRidge',new T3.Float32BufferAttribute(new Float32Array(n*4),4).setUsage(T3.DynamicDrawUsage));
   for(let s2=0;s2<TR_STRIPS;s2++)for(let i=0;i<TR_N-1;i++){const a=(s2*TR_N+i)*2;idx.push(a,a+2,a+1,a+1,a+2,a+3);}g.setIndex(idx);
-  const m=new T3.Mesh(g);m.visible=false;return m;})(); /* geometry only: it is stamped into the foam field (trailFoam) */
-function resetTrail(){trail.length=0;trAcc=0;crestOdo=0;U.uSternTrackN.value=0;if(typeof trailFoam!=='undefined')trailFoam.visible=false;}
+  const m=new T3.Mesh(g);m.visible=false;return m;})(); /* Shared geometry for the foam and wake-height passes. */
+function resetTrail(){
+  trail.length=0;trAcc=0;crestOdo=0;U.uSternTrackN.value=0;
+  wakeRidgesVisible=false;U.uWakeRidgeArea.value.w=0;
+  if(typeof trailFoam!=='undefined')trailFoam.visible=false;
+}
 function updateSternTrack(head){
   const sc=clamp(SL,.35,1.6),pad=BEAM*.76;
   let count=0,minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
@@ -1469,8 +1479,10 @@ function updateTrail(dt){
   if(trail.length>1&&Math.hypot(trail[0].x-trail[1].x,trail[0].y-trail[1].y)>40){resetTrail();return;} /* a restart or mission skip moved her */
   const head={x:own.position.x,y:own.position.z,psi:RP,sternPsi:RP,u,k,wakeK,sternHeight,sternBank,odo:trOdo,crestOdo,t:T};
   updateSternTrack(head);
-  if(trail.length<2)return;
-  const g=trailMesh.geometry,P=g.attributes.position.array,UV=g.attributes.uv.array,C=g.attributes.color.array,life=TR_N*TR_DT;
+  if(trail.length<2){wakeRidgesVisible=false;return;}
+  const g=trailMesh.geometry,P=g.attributes.position.array,UV=g.attributes.uv.array,C=g.attributes.color.array;
+  const A=g.attributes.aWakeRidge.array,life=TR_N*TR_DT,widthScale=Math.sqrt(SL);
+  let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
   const texLen=52*Math.max(.6,SL); /* long, so its slow swells never read as a repeat */
   /* strip 0: the wake, from the transom; strips 1-4: Kelvin lines from each bow shoulder and stern quarter */
   const defs=[[-25.15,0,0,1],[21,2.7,-1,0],[21,2.7,1,0],[-24.45,4.2,-1,0],[-24.45,4.2,1,0]];
@@ -1480,16 +1492,34 @@ function updateTrail(dt){
     for(let i=0;i<TR_N;i++){const q=i===0?head:trail[Math.min(i,trail.length-1)],tau=T-q.t,live=i<trail.length;
       // The wash starts where the transom was at each sample, even as the yacht swings through a turn.
       const psi=wake?q.sternPsi:q.psi,cs=Math.cos(psi),sn=Math.sin(psi);
-      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*7*(1-Math.exp(-tau/7)));
+      // The fresh Kelvin arms spread at their original angle, then slow into
+      // an outward drift that continues until the foam has faded.
+      const spreadTime=.78*7*(1-Math.exp(-tau/7))+.22*tau;
+      const out=wake?0:sd*(bz*SB+Math.max(0,q.u)*.354*spreadTime);
       const travel=wake?(head.crestOdo-q.crestOdo)/sc:0;
       const shoulderWidth=sternQuarter ? .40+.029*tau : .45+.04*tau;
-      const hw=wake?BEAM*(.145+.30*ssm(1,22,travel)+.19*ssm(.3,10.5,tau)):shoulderWidth*Math.sqrt(SL);
+      const hw=wake?BEAM*(.145+.30*ssm(1,22,travel)+.19*ssm(.3,10.5,tau)):shoulderWidth*widthScale;
       const birth=wake?.38:0,fade=live?Math.pow(Math.max(0,1-tau/life),wake?1.9:2)*(birth+(1-birth)*ssm(0,.62,tau)):0;
       const cx=q.x+ax*SL*cs-out*sn,cy=q.y+ax*SL*sn+out*cs;
       const al=fade*(wake?.86*q.wakeK:(sternQuarter ? .72 : 1.15)*q.k),o=(s2*TR_N+i)*2;
+      // The white trace sits on the crest. Extend the water profile out beyond the foam on each side.
+      const extraWidth=wake?0:Math.max(2.3*widthScale,hw*3.25)-hw;
+      const crest=wake?0:(sternQuarter?.30:.43)*sc*q.k*ssm(2.2,5.8,q.u)*fade*ssm(.45,1.4,tau)*(1-ssm(8,18,tau));
       for(let e=0;e<2;e++){const sg=e?1:-1,px=cx-sg*hw*sn,pz=cy+sg*hw*cs,v=o+e;
-        P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;C[v*4]=sternFoam;C[v*4+1]=Math.min(1,tau/30);C[v*4+2]=travel;C[v*4+3]=al;}}}
-  g.attributes.position.needsUpdate=g.attributes.uv.needsUpdate=g.attributes.color.needsUpdate=true;
+        P[v*3]=px;P[v*3+1]=0;P[v*3+2]=pz;UV[v*2]=(q.odo+(wake?0:s2*37))/texLen;UV[v*2+1]=e;
+        C[v*4]=sternFoam;C[v*4+1]=Math.min(1,tau/30);C[v*4+2]=travel;C[v*4+3]=al;
+        const edgeX=-sg*extraWidth*sn,edgeZ=sg*extraWidth*cs;
+        A[v*4]=edgeX;A[v*4+1]=edgeZ;A[v*4+2]=crest;A[v*4+3]=sd;
+        if(crest>.002){
+          minX=Math.min(minX,px+edgeX);minZ=Math.min(minZ,pz+edgeZ);
+          maxX=Math.max(maxX,px+edgeX);maxZ=Math.max(maxZ,pz+edgeZ);
+        }
+      }
+    }
+  }
+  wakeRidgesVisible=minX<Infinity;
+  if(wakeRidgesVisible)wakeRidgeFootprint.set(minX-5,minZ-5,maxX+5,maxZ+5);
+  g.attributes.position.needsUpdate=g.attributes.uv.needsUpdate=g.attributes.color.needsUpdate=g.attributes.aWakeRidge.needsUpdate=true;
 }
 // Offsets in crest heights: fore and aft, across, and up. The crest stands about a third of the way out.
 const BW_SEC=[
@@ -2017,6 +2047,36 @@ const trailFoamMat=new T3.ShaderMaterial({uniforms:{map:{value:trailTex},uC:{val
   fragmentShader:TRAIL_FOAM_FRAG});
 const trailFoam=new T3.Mesh(trailMesh.geometry,trailFoamMat);trailFoam.frustumCulled=false;trailFoam.renderOrder=2;trailFoam.visible=false;fScene.add(trailFoam);
 const TRAIL_FOAM=.62;
+// Rebuild the moving wave profile from the same world-space strips. Foam can linger, but the heights never accumulate.
+const wakeRidgeRT=new T3.WebGLRenderTarget(WAKE_RIDGE_RES,WAKE_RIDGE_RES,{
+  minFilter:T3.LinearFilter,magFilter:T3.LinearFilter,depthBuffer:false,stencilBuffer:false,
+});
+U.tWakeRidge.value=wakeRidgeRT.texture;
+const wakeRidgeScene=new T3.Scene(),wakeRidgeClear=new T3.Color();
+const wakeRidgeMat=new T3.ShaderMaterial({uniforms:{uC:{value:new T3.Vector3(0,0,WAKE_RIDGE_SPAN)}},
+  vertexShader:WAKE_RIDGE_VERT,fragmentShader:WAKE_RIDGE_FRAG,
+  blending:T3.AdditiveBlending,transparent:true,depthTest:false,depthWrite:false,side:T3.DoubleSide,toneMapped:false,
+});
+const wakeRidgeMesh=new T3.Mesh(trailMesh.geometry,wakeRidgeMat);
+wakeRidgeMesh.frustumCulled=false;wakeRidgeScene.add(wakeRidgeMesh);
+let wakeRidgeTime=-Infinity;
+function renderWakeRidges(){
+  const area=U.uWakeRidgeArea.value;
+  if(!wakeRidgesVisible){area.w=0;return;}
+  if(area.w&&T-wakeRidgeTime<1/30-1e-6)return;
+  const texel=U.uWakeRidgeTexel.value,b=wakeRidgeFootprint;
+  const x=Math.round((b.x+b.z)/(2*texel))*texel,z=Math.round((b.y+b.w)/(2*texel))*texel;
+  wakeRidgeMat.uniforms.uC.value.set(x,z,WAKE_RIDGE_SPAN);
+  const previousTarget=renderer.getRenderTarget(),previousAlpha=renderer.getClearAlpha();
+  renderer.getClearColor(wakeRidgeClear);
+  try{
+    renderer.setRenderTarget(wakeRidgeRT);renderer.setClearColor(0x000000,0);renderer.clear(true,false,false);
+    renderer.render(wakeRidgeScene,fCam);
+    area.set(x,z,1/WAKE_RIDGE_SPAN,1);U.uWakeRidgeBounds.value.copy(b);wakeRidgeTime=T;
+  }finally{
+    renderer.setClearColor(wakeRidgeClear,previousAlpha);renderer.setRenderTarget(previousTarget);
+  }
+}
 function foamPass(dt){
   // Keep the previous world-space foam field frozen while paused, including during camera movement.
   if(!(dt>0)||!Number.isFinite(dt))return;
@@ -2487,6 +2547,7 @@ function resetVisuals(){
   U.uFoamC.value.set(fC.x,fC.y,FW);U.tFoam.value=rtA.texture;
   shC.x=slip.x;shC.y=slip.y;
   clearFoamField();
+  U.uWakeRidgeArea.value.w=0;
   resetUnderwaterWash();
 }
 function clearFoamField(){
@@ -3086,6 +3147,7 @@ function sync3D(dt){
   {const mz=medZone(),show=!!mz&&!S.done&&S.mode!=='depart'&&!medAnchors();medG.visible=show;if(show){medG.position.set(mz.x,.9,mz.y);medG.scale.setScalar(mz.r);medG.rotation.y=-slip.h-Math.PI/2; /* the anchor's crown points away from the berth */}}
   const hex=S.inPos?0x3ddc84:0xffb547;slipFill.color.setHex(hex);slipLine.color.setHex(hex);slipFill.opacity=S.inPos?.16+.25*S.hold/3:.13;
   foamPass(dt);
+  renderWakeRidges();
   renderUnderwaterWash();
 }
 

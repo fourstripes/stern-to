@@ -368,6 +368,67 @@ test('the wake records the actual transom through a turn and keeps old wash when
   assert.ok(result.spread > result.birth && result.travel > 0);
 });
 
+test('raised Kelvin profiles share the white ribbon centre and fade along the old track', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  h.click('go');
+  const result = h.read(`(() => {
+    resetTrail();
+    const {position,color,aWakeRidge}=trailMesh.geometry.attributes;
+    const sample=(x,z,heading,speed)=>{
+      Object.assign(S,{x,y:z,psi:heading,u:speed,washK:1});
+      own.position.set(x,0,z);RP=heading;T+=TR_DT;updateTrail(TR_DT);
+    };
+    const profile=(strip,i)=>{
+      const a=(strip*TR_N+i)*2,b=a+1;
+      const sides=[a,b].map(v=>[position.getX(v),position.getZ(v)]);
+      const expanded=sides.map(([x,z],j)=>[x+aWakeRidge.getX(a+j),z+aWakeRidge.getY(a+j)]);
+      const centre=([p,q])=>[(p[0]+q[0])*.5,(p[1]+q[1])*.5];
+      const width=([p,q])=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+      return {foam:centre(sides),ridge:centre(expanded),foamWidth:width(sides),ridgeWidth:width(expanded),
+        height:aWakeRidge.getZ(a),side:aWakeRidge.getW(a),opacity:color.getW(a)};
+    };
+    for(let i=0;i<=64;i++)sample(i*1.75,0,0,7);
+    const raised=[1,2,3,4].map(strip=>profile(strip,8));
+    const birth=profile(1,0).height,tail=profile(1,60).height,centreline=profile(0,8).height;
+    renderWakeRidges();
+    const active=U.uWakeRidgeArea.value.w,passes=renderer.renderCalls;
+    RP=1.1;S.psi=1.1;updateTrail(0);renderWakeRidges();
+    const held=profile(1,8),pausedPasses=renderer.renderCalls-passes;
+    const previous=trail[8].t;
+    for(let i=0;i<6;i++)sample(S.x,S.y-i*.25,1.1,-2);
+    const readPrevious=()=>profile(1,trail.findIndex(q=>q.t===previous));
+    const lingering=readPrevious().height;
+    const advanceTo=age=>{
+      while(T-previous<age)sample(S.x,S.y-.25,1.1,-2);
+      return readPrevious();
+    };
+    const late=advanceTo(27),vanishing=advanceTo(29);
+    renderWakeRidges();
+    const cleared=U.uWakeRidgeArea.value.w;
+    resetTrail();
+    return {raised,birth,tail,centreline,held,pausedPasses,active,lingering,late,vanishing,cleared,
+      reset:U.uWakeRidgeArea.value.w};
+  })()`);
+  assert.equal(result.active,1);
+  assert.deepEqual(result.raised.map(q=>q.side),[-1,1,-1,1]);
+  for(const ridge of result.raised){
+    ridge.foam.forEach((value,i)=>close(value,ridge.ridge[i],1e-5));
+    assert.ok(ridge.height>.2 && ridge.ridgeWidth>2*ridge.foamWidth);
+  }
+  assert.ok(result.raised[0].height>result.raised[2].height);
+  assert.equal(result.birth,0);
+  assert.equal(result.centreline,0);
+  assert.ok(result.tail<result.raised[0].height*.25);
+  assert.deepEqual(result.held,result.raised[0]);
+  assert.equal(result.pausedPasses,0);
+  assert.ok(result.lingering>0);
+  assert.ok(result.vanishing.foam[1]<result.late.foam[1]-.5, 'the recorded port wake keeps spreading as it fades');
+  assert.ok(result.vanishing.foamWidth>result.late.foamWidth);
+  assert.ok(result.vanishing.opacity>0 && result.vanishing.opacity<result.late.opacity);
+  assert.equal(result.cleared,0);
+  assert.equal(result.reset,0);
+});
+
 test('foam uses thirty field updates per second at any render rate and skips an empty field', t => {
   const h = createGameHarness(); t.after(() => h.close());
   for (const rate of [30, 60, 120, 144]) {

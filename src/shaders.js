@@ -182,18 +182,38 @@ float landY(vec2 p){float r=length(p),a=atan(p.y,p.x);if(r<1100.||r>2700.)return
     float lip=smoothstep(-22.,-4.,c)*(1.-smoothstep(-2.,6.,c))*exp(-SQ((f-1.)/2.2));
     return vec3(lift,bore*m,lip*m);}
 `;
-export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16];uniform float uLandN;`+WATER_GLSL+HULL_GLSL+REEF_GLSL+`varying vec3 vP;varying vec2 vQ;varying vec4 vSternShape;
+// The crest atlas and white ribbons share the undisplaced water coordinates.
+const WAKE_RIDGE_GLSL=`
+uniform sampler2D tWakeRidge;
+uniform vec4 uWakeRidgeArea,uWakeRidgeBounds;
+bool wakeRidgeContains(vec2 p){
+  return uWakeRidgeArea.w>.5&&all(greaterThanEqual(p,uWakeRidgeBounds.xy))&&all(lessThanEqual(p,uWakeRidgeBounds.zw));
+}
+float wakeRidgeHeight(vec2 p){
+  if(!wakeRidgeContains(p))return 0.;
+  vec2 uv=(p-uWakeRidgeArea.xy)*uWakeRidgeArea.z+.5;
+  vec2 edge=min(uv,1.-uv);
+  float fade=smoothstep(0.,.025,min(edge.x,edge.y));
+  if(fade<=0.)return 0.;
+  vec2 height=texture2D(tWakeRidge,uv).rg;
+  return clamp(height.r-height.g,-.24,.78)*fade;
+}`;
+export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16];uniform float uLandN;`+WATER_GLSL+HULL_GLSL+REEF_GLSL+WAKE_RIDGE_GLSL+`varying vec3 vP;varying vec2 vQ;varying vec4 vSternShape;varying float vWakeRidge;
   void main(){
     vec2 p=uCtr+position.xy;
     vec3 o,tx,tz;waterSurface(p,o,tx,tz);o.y+=hullH(o.xz)+reefBreak(p).x;o.y=sternCap(o.xz,o.y);
-    vSternShape=sternSurface(o.xz,o.y);o.y+=vSternShape.x;
+    vSternShape=sternSurface(o.xz,o.y);
+    vWakeRidge=wakeRidgeHeight(p)*(1.-vSternShape.y);
+    o.y+=vSternShape.x+vWakeRidge;
     for(int i=0;i<16;i++){if(float(i)>=uLandN)break;vec4 r=uLand[i];if(o.x>r.x&&o.x<r.z&&o.z>r.y&&o.z<r.w)o.y=min(o.y,1.1);} /* waves never show through land */
     vP=o;vQ=p;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);
   }`;
 // All foam uses the same linear colour and lighting, including the crests raised beside the hull.
 const FOAM_COLOR_GLSL=`vec3 foamC(vec3 n){return vec3(.78,.85,.87)*(1.-.66*uNight)*(.78+.22*max(dot(n,uSun),0.));}`;
-export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32],uLand[16];uniform float uLandN;uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
+export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WAKE_RIDGE_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32],uLand[16];uniform float uLandN;uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
   varying vec4 vSternShape;
+  varying float vWakeRidge;
+  uniform float uWakeRidgeTexel;
   vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
   uniform sampler2D tThrustWash;
   uniform vec4 uThrustWashArea,uThrustWashBounds;
@@ -254,12 +274,24 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
       g+=(vec2(sternCap(p+vec2(e,0.),stepY.x),sternCap(p+vec2(0.,e),stepY.y))-stepY-deflected)/e;
       hh+=deflected;}
     vec2 alongDX=dFdx(p),alongDY=dFdy(p),wakeSlope=vec2(dFdx(vSternShape.x),dFdy(vSternShape.x));
+    vec2 ridgeSlope=vec2(dFdx(vWakeRidge),dFdy(vWakeRidge));
     float wakeDet=alongDX.x*alongDY.y-alongDX.y*alongDY.x,hollow=vSternShape.y;
     if(abs(wakeDet)>1e-6){
       vec2 meshSlope=vec2(wakeSlope.x*alongDY.y-wakeSlope.y*alongDX.y,alongDX.x*wakeSlope.y-alongDY.x*wakeSlope.x)/wakeDet;
       g+=mix(meshSlope,vSternShape.zw,.86*(1.-smoothstep(.01,.23,hollow)));
+      vec2 ridgeMesh=vec2(ridgeSlope.x*alongDY.y-ridgeSlope.y*alongDX.y,alongDX.x*ridgeSlope.y-alongDY.x*ridgeSlope.x)/wakeDet;
+      if(wakeRidgeContains(vQ)&&abs(vWakeRidge)+length(ridgeSlope)>.001){
+        // Light the curved profile between sea vertices with the atlas slope.
+        float e=max(.1,uWakeRidgeTexel);
+        vec2 dx=vec2(e,0.),dz=vec2(0.,e);
+        vec2 dg=vec2(wakeRidgeHeight(vQ+dx)-wakeRidgeHeight(vQ-dx),
+          wakeRidgeHeight(vQ+dz)-wakeRidgeHeight(vQ-dz))/(2.*e);
+        vec2 ridgeWorld=vec2(tz.z*dg.x-tx.z*dg.y,tx.x*dg.y-tz.x*dg.x)/max(baseNormal.y,.0001);
+        ridgeMesh=mix(ridgeMesh,clamp(ridgeWorld,vec2(-.60),vec2(.60))*(1.-hollow),.7*(1.-smoothstep(.01,.23,hollow)));
+      }
+      g+=ridgeMesh;
     }
-    hh+=vSternShape.x;
+    hh+=vSternShape.x+vWakeRidge;
     vec2 sd=p-uShip.xy;float slx=dot(sd,uShip.zw),sly=dot(sd,vec2(-uShip.w,uShip.z));
     // swell running into the hull bounces back off it as a short train of ripples, strongest on the weather side
     // distance to the hull's actual waterline outline: fine bow, parallel sides, and a transom with rounded corners
@@ -563,6 +595,27 @@ export const TRAIL_FOAM_FRAG=`uniform sampler2D map;uniform float uW,uL;varying 
     }
     float density=foam*vA*uW;
     gl_FragColor=vec4(density,0.,density*vWake,1.);
+  }`;
+
+// Stamp a rounded crest on the Kelvin foam centre, plus a shallow inboard trough.
+export const WAKE_RIDGE_VERT=`attribute vec4 aWakeRidge;
+  uniform vec3 uC;
+  varying vec3 vRidge;
+  void main(){
+    vec2 p=position.xz+aWakeRidge.xy;
+    vRidge=vec3(2.*uv.y-1.,aWakeRidge.z,aWakeRidge.w);
+    gl_Position=vec4((p-uC.xy)/(uC.z*.5),0.,1.);
+  }`;
+export const WAKE_RIDGE_FRAG=`varying vec3 vRidge;
+  float wakeDome(float x){
+    float lobe=max(0.,1.-x*x);
+    return lobe*lobe;
+  }
+  void main(){
+    if(vRidge.y<=0.)discard;
+    float across=vRidge.x*vRidge.z;
+    float crest=wakeDome(across/.76),trough=.26*wakeDome((across+.66)/.34);
+    gl_FragColor=vec4(vRidge.y*vec2(crest,trough),0.,1.);
   }`;
 
 export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis,aSurface;attribute vec3 aFlow;
