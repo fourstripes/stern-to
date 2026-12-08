@@ -2,9 +2,9 @@ import * as T3 from '../vendor/three.module.min.js?v=20261208-gow-model';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
 import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261208-yacht-balance';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261208-offshore-swell';
+import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261208-mission-rollers';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261208-gow-berth-fit';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261208-clearer-water';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261208-mission-rollers';
 
 export function startGame(lifecycle = {}) {
 let candidate=null;
@@ -335,8 +335,13 @@ function setMissionOcean(stage){
   env.oAmp=stops?(approach?MISSION_APPROACH_OFFSHORE:MISSION_SMALL_OFFSHORE):undefined;
   // The first leg has a full sea offshore and the existing smaller swell in the pass.
   const innerScale=approach?MISSION_SMALL_OFFSHORE/MISSION_APPROACH_OFFSHORE:1;
-  if(waterSettings.ocean)waterSettings.ocean.innerScale=innerScale;
+  env.oFarGain=approach?MISSION_FAR_OCEAN_GAIN:0;
+  if(waterSettings.ocean){
+    waterSettings.ocean.innerScale=innerScale;
+    waterSettings.ocean.farGain=env.oFarGain;
+  }
   U.uOceanInnerScale.value=innerScale;
+  U.uOceanFarGain.value=env.oFarGain;
 }
 function buildLevel(i){
   lvI=i;LV=LEVELS[i];const G=GEO;buoys=[];slip={...LV.slip,x:LV.slip.x*G,y:LV.slip.y*G,len:LV.slip.len*G,wid:LV.slip.wid*G,h:LV.slip.h*D2R};obstacles=[];let n=0;
@@ -787,6 +792,9 @@ function step(dt){
      through, with a slow drift in the way the swell runs. Where the deep-water swell runs onto the shallows at the
      reef's outer edge it shoals, steepening and pushing harder, strongest right at the edge and in the mouth of the pass */
   if(worldEdge&&waterSettings.ocean){const ow=WV[6],oc=waterSettings.ocean,od=Math.hypot(S.x-oc.x,S.y-oc.z),ex=oceanExposure(waterSettings,S.x,S.y,oceanForceExposure).value;
+    if(oc.farGain&&ex>=2&&!S.offshoreRollersSaid){
+      S.offshoreRollersSaid=true;toast('Put a lid on your coffee',2800);
+    }
     if(ow&&ex>0)for(const w of [ow,WV[7]]){if(!w)continue;const wr=oceanWrap(waterSettings,w.dx,w.dz,S.x,S.y,_owr),oph=w.k*wr.s-w.ph,shoal=1+.9*Math.exp(-(((od-1430)/110)**2)),A=w.amp*ex*shoal,mg=physics.mx*9.81;
       const of=-.18*mg*A*w.k*Math.cos(oph)+.004*mg*A*A*w.k,ou=wr.gx*cs+wr.gz*sn,ov=-wr.gx*sn+wr.gz*cs; /* pushed along the swell's own, bent, line of travel */
       X+=of*ou;Y+=of*ov;N+=.15*mg*A*w.k*LEN*Math.sin(oph)*ou*ov;}}
@@ -1090,7 +1098,7 @@ const waterCoarse=matchMedia('(pointer: coarse)').matches||innerWidth<600;
 let waterTier=waterQuality(waterCoarse,false);
 const WV=buildWaves(env);
 const uW=WV.map(()=>new T3.Vector4()),uPh=WV.map(()=>0);
-let waveWFrom,waveSFrom,waveKn,waveLength,waveHeight,waveOceanFrom,waveOceanLength,waveOceanHeight;
+let waveWFrom,waveSFrom,waveKn,waveLength,waveHeight,waveOceanFrom,waveOceanLength,waveOceanHeight,waveOceanFarGain;
 /* Each wave carries its own running phase, advanced by its own frequency as time passes. Working the phase out as
    frequency x total time made the swell race (or run backwards) whenever a building or easing sea changed its
    wavelength late in a long run, because every small change was multiplied by the whole elapsed time. */
@@ -1103,9 +1111,9 @@ function syncWavePhase(){
 function setWaves(){
   syncWavePhase();
   if(waveWFrom===env.wFrom&&waveSFrom===env.sFrom&&waveKn===env.wk&&waveLength===env.lam&&waveHeight===env.sh&&
-    waveOceanFrom===env.oFrom&&waveOceanLength===env.oLam&&waveOceanHeight===env.oAmp)return;
+    waveOceanFrom===env.oFrom&&waveOceanLength===env.oLam&&waveOceanHeight===env.oAmp&&waveOceanFarGain===env.oFarGain)return;
   waveWFrom=env.wFrom;waveSFrom=env.sFrom;waveKn=env.wk;waveLength=env.lam;waveHeight=env.sh;
-  waveOceanFrom=env.oFrom;waveOceanLength=env.oLam;waveOceanHeight=env.oAmp;
+  waveOceanFrom=env.oFrom;waveOceanLength=env.oLam;waveOceanHeight=env.oAmp;waveOceanFarGain=env.oFarGain;
   const px=S?.x??0,pz=S?.y??0;
   const spatialPhase=w=>w.k*(w.ocean?oceanWrap(waterSettings,w.dx,w.dz,px,pz,_owr).s:w.dx*px+w.dz*pz);
   const old=WV.map(spatialPhase);
@@ -1129,7 +1137,7 @@ function waveSampleAt(x,z){
   return sampleWater(WV,waterSettings,x,z,T,waterProbe,1e-3); /* a millimetre is far finer than anything on screen, and saves an iteration or two on every sample */
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uOceanInnerScale:{value:1},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uOceanInnerScale:{value:1},uOceanFarGain:{value:0},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 U.uPreviewHull={value:new T3.Vector4()};U.uPreviewHullWidths={value:new Float32Array(64)};
 U.tThrustWash={value:null};U.uThrustWashArea={value:new T3.Vector4(0,0,0,0)};U.uThrustWashBounds={value:new T3.Vector4()};
 // A short geometric wake uses the newest transom positions from the foam trail.
@@ -2144,7 +2152,7 @@ function updateSmoke(dt){
     for(const q of puffs)if(q.life===q.max)q.s*=k;
   }
   const wd=windTo(),wsA=windSpd(),ws=wsA*.6,wvx=wd[0]*wsA,wvz=wd[1]*wsA;
-  let waterCeiling=KW.on?KW.A:0;for(const wave of WV)waterCeiling+=wave.amp;
+  let waterCeiling=KW.on?KW.A:0;for(const wave of WV)waterCeiling+=wave.amp*(wave.ocean?WV.oceanMaxExposure:1);
   puffLive=0;for(const q of puffs){if(q.life<=0)continue;q.life-=dt;if(q.life<=0){q.sp.visible=false;continue;}puffLive++;
     if(q.spray){const dr=q.dr||0,age=q.max-q.life,impact=q.bowImpact;
       q.vy-=(q.g||9.8)*dt;q.vx+=(wvx-q.vx)*dr*dt;q.vz+=(wvz-q.vz)*dr*dt;

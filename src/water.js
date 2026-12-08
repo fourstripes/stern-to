@@ -9,6 +9,8 @@ const WRAP_INNER = 130, WRAP_OUTER = 420, WRAP_STRENGTH = .65, WRAP_REACH = 500;
 const WRAP_SPAN = WRAP_INNER + WRAP_OUTER;
 const MAX_WRAP_GRADIENT = 1 + 1.875 * WRAP_STRENGTH * WRAP_REACH / WRAP_SPAN;
 const INNER_OCEAN_RECOVERY_SPAN = 300, OFFSHORE_GROWTH_SPAN = 1000, OFFSHORE_HEIGHT_GAIN = .32;
+const FAR_OCEAN_SPAN = 1150, FAR_OCEAN_START = WRAP_OUTER + OFFSHORE_GROWTH_SPAN;
+export const MISSION_FAR_OCEAN_GAIN = 1;
 const MAX_INNER_OCEAN_GRADIENT = 1.5 / INNER_OCEAN_RECOVERY_SPAN;
 const MAX_OFFSHORE_GRADIENT = 1.5 * OFFSHORE_HEIGHT_GAIN / OFFSHORE_GROWTH_SPAN;
 const MAX_OCEAN_STEEPNESS = .32;
@@ -17,6 +19,7 @@ export const OCEAN_PACE = .78, SWELL_PACE = .88;
 const KING_SLOPE = Math.SQRT2 * Math.exp(-.5) / 11;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
+const farOceanGain = gain => clamp(finite(gain, 0), 0, MISSION_FAR_OCEAN_GAIN);
 
 export function buildWaves(env, out = []) {
   const wind = (finite(env.wFrom, 270) + 180) * Math.PI / 180;
@@ -64,7 +67,10 @@ export function buildWaves(env, out = []) {
   // multiplier and maximum amplitude gradient have their own bound.
   const wrappedSteepness = oceanSteepness * MAX_WRAP_GRADIENT ** 2 + oceanAmplitude * MAX_WRAP_GRADIENT * MAX_INNER_OCEAN_GRADIENT;
   const offshoreSteepness = (1 + OFFSHORE_HEIGHT_GAIN) * oceanSteepness + oceanAmplitude * MAX_OFFSHORE_GRADIENT;
-  out.oceanChop = Math.min(out.chop, MAX_OCEAN_STEEPNESS / Math.max(wrappedSteepness, offshoreSteepness, 1e-9));
+  const farGain = farOceanGain(env.oFarGain);
+  out.oceanMaxExposure = 1 + OFFSHORE_HEIGHT_GAIN + farGain;
+  const farSteepness = out.oceanMaxExposure * oceanSteepness + 1.5 * oceanAmplitude * farGain / FAR_OCEAN_SPAN;
+  out.oceanChop = Math.min(out.chop, MAX_OCEAN_STEEPNESS / Math.max(wrappedSteepness, offshoreSteepness, farSteepness, 1e-9));
   return out;
 }
 
@@ -78,7 +84,10 @@ export function oceanExposure(settings, x, z, out = {}) {
   if (radius <= ocean.r0) return out;
   const innerScale = clamp(finite(ocean.innerScale, 1), 0, 1);
   let start = ocean.r0, span = ocean.r1 - ocean.r0, base = 0, gain = innerScale;
-  if (radius >= ocean.r1 + INNER_OCEAN_RECOVERY_SPAN) {
+  if (radius >= ocean.r1 + FAR_OCEAN_START) {
+    start = ocean.r1 + FAR_OCEAN_START; span = FAR_OCEAN_SPAN;
+    base = 1 + OFFSHORE_HEIGHT_GAIN; gain = farOceanGain(ocean.farGain);
+  } else if (radius >= ocean.r1 + INNER_OCEAN_RECOVERY_SPAN) {
     start = ocean.r1 + WRAP_OUTER; span = OFFSHORE_GROWTH_SPAN;
     base = 1; gain = OFFSHORE_HEIGHT_GAIN;
   } else if (radius >= ocean.r1) {
@@ -253,7 +262,7 @@ export function waterQuality(coarse, low) {
 // each consuming shader. Both vertex displacement and fragment normals use this
 // function; small lighting-only ripples are added separately by the fragment shader.
 export const WATER_GLSL = `
-uniform vec4 uW[${WAVE_COUNT}];uniform float uPh[${WAVE_COUNT}],uChop,uOceanChop,uOceanInnerScale;
+uniform vec4 uW[${WAVE_COUNT}];uniform float uPh[${WAVE_COUNT}],uChop,uOceanChop,uOceanInnerScale,uOceanFarGain;
 uniform vec3 uSlip;uniform vec4 uKing,uOcean;
 vec3 waterShelter(vec2 p){
   vec2 d=p-uSlip.xy;float r=length(d),s=max(.25,uSlip.z),t=clamp((r-45.*s)/(165.*s),0.,1.);
@@ -266,7 +275,10 @@ vec3 waterOcean(vec2 p){
   if(r<=uOcean.z)return vec3(0.);
   float innerScale=clamp(uOceanInnerScale,0.,1.);
   float start=uOcean.z,span=uOcean.w-uOcean.z,base=0.,gain=innerScale;
-  if(r>=uOcean.w+${INNER_OCEAN_RECOVERY_SPAN}.){
+  if(r>=uOcean.w+${FAR_OCEAN_START}.){
+    start=uOcean.w+${FAR_OCEAN_START}.;span=${FAR_OCEAN_SPAN}.;
+    base=1.+${OFFSHORE_HEIGHT_GAIN};gain=clamp(uOceanFarGain,0.,${MISSION_FAR_OCEAN_GAIN.toFixed(1)});
+  }else if(r>=uOcean.w+${INNER_OCEAN_RECOVERY_SPAN}.){
     start=uOcean.w+${WRAP_OUTER}.;span=${OFFSHORE_GROWTH_SPAN}.;
     base=1.;gain=${OFFSHORE_HEIGHT_GAIN};
   }else if(r>=uOcean.w){

@@ -96,6 +96,39 @@ test('all three yachts start afloat and handle the approach and far offshore swe
   }
 });
 
+test('all three yachts stay controllable in the mission rollers', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  for (const ship of ['super', 'ls', 'gow']) {
+    const result = h.read(`(() => {
+      setShip('${ship}');pick(3);start();
+      const run=(heading,power,rudder)=>{
+        reset();
+        Object.assign(S,{x:0,y:4450,psi:heading,lever:[power,power],rud:rudder});
+        pose(own,ownDyn,S.x,S.y,S.psi,LEN,BEAM,0,0,0,1,true);
+        let low=ownDyn.y,high=low,roll=0,pitch=0,topSpeed=0;
+        for(let i=0;i<40/FIXED_STEP;i++){
+          T+=FIXED_STEP;step(FIXED_STEP);physGuard();parts.length=0;
+          pose(own,ownDyn,S.x,S.y,S.psi,LEN,BEAM,S.roll*.6,0,FIXED_STEP);
+          low=Math.min(low,ownDyn.y);high=Math.max(high,ownDyn.y);
+          roll=Math.max(roll,Math.abs(ownDyn.rx));pitch=Math.max(pitch,Math.abs(ownDyn.rz));
+          topSpeed=Math.max(topSpeed,Math.hypot(S.u,S.v));
+        }
+        return {heave:high-low,roll,pitch,topSpeed,heading:S.psi,damage:S.damage};
+      };
+      return {beam:run(0,0,0),straight:run(-Math.PI/2,.85,0),turn:run(-Math.PI/2,.85,24)};
+    })()`);
+    for (const [run, motion] of Object.entries(result)) {
+      assert.ok(Object.values(motion).every(Number.isFinite) && motion.damage === 0, `${ship} remains afloat at ${run}`);
+      assert.ok(motion.heave > 3 && motion.heave < 11, `${ship} heave range at ${run}: ${motion.heave} m`);
+      assert.ok(motion.roll < .19 && motion.pitch < .17, `${ship} stays upright at ${run}`);
+    }
+    assert.ok(result.beam.topSpeed < 1.4, `${ship} drifts without an excessive push`);
+    assert.ok(result.turn.topSpeed > 2 && result.turn.topSpeed < 11, `${ship} still picks up way`);
+    assert.ok(result.turn.heading - result.straight.heading > .08, `${ship} still answers the rudder`);
+  }
+  assert.deepEqual(h.warnings, []);
+});
+
 test('the flared bow gains support deeper in a crest and loses it as the bilge emerges', t => {
   const h = createGameHarness(); t.after(() => h.close());
   const {calm, bowDeep, midshipsDeep, bowEmerging, midshipsEmerging} = h.read(`(() => {

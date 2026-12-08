@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OCEAN_PACE, SWELL_PACE, buildWaves, evaluateWater, oceanExposure, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from '../src/water.js';
+import { MISSION_FAR_OCEAN_GAIN, OCEAN_PACE, SWELL_PACE, buildWaves, evaluateWater, oceanExposure, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from '../src/water.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
 const environment = { wk: 18, wFrom: 250, sFrom: 190, sh: 1.2, lam: 48 };
@@ -87,6 +87,32 @@ test('a sheltered mission approach blends into full swell beyond the reef with a
     close(sample.dx, 0);
     close((exposureAt(radius + e).value - exposureAt(radius - e).value) / (2 * e), sample.dz);
     if (radius !== 1330 && radius !== 1630 && radius !== 2400) close(sample.dz, 0);
+  }
+});
+
+test('the mission rollers build beyond the regular swell without changing the approach', () => {
+  const standard = {...settings, ocean: {x: 90, z: -70, r0: 1180, r1: 1480, innerScale: .15}};
+  const rollers = {...standard, ocean: {...standard.ocean, farGain: MISSION_FAR_OCEAN_GAIN}};
+  const exposureAt = (sea, radius) => oceanExposure(sea, 90 + .6 * radius, -70 + .8 * radius);
+  for (const radius of [1100, 1330, 1480, 1740, 1905, 2450, 2900]) {
+    assert.deepEqual(exposureAt(rollers, radius), exposureAt(standard, radius));
+  }
+  for (const [radius, value] of [[2900, 1.32], [3475, 1.82], [4050, 2.32], [6200, 2.32]]) {
+    const exposure = exposureAt(rollers, radius);
+    const e = .002;
+    close(exposure.value, value);
+    close((exposureAt(rollers, radius + e).value - exposureAt(rollers, radius - e).value) / (2 * e),
+      .6 * exposure.dx + .8 * exposure.dz, 1e-8);
+  }
+
+  const waves = buildWaves({...environment, oAmp: 1.75, oFarGain: MISSION_FAR_OCEAN_GAIN});
+  close(waves.oceanMaxExposure, 2.32);
+  for (const radius of [2900, 3100, 3490, 4049, 4200]) {
+    for (const angle of [.2, 1.4, 2.8, -2.4]) for (const t of [0, 5.6, 11, 19]) {
+      const water = evaluateWater(waves, rollers, 90 + Math.cos(angle) * radius, -70 + Math.sin(angle) * radius, t);
+      assert.ok(water.determinant > .6, 'the stronger swell cannot fold the water surface');
+      close(sampleWater(waves, rollers, water.x, water.z, t).height, water.height, 2e-7);
+    }
   }
 });
 
@@ -556,12 +582,18 @@ test('the Mission starts in long offshore swell, shelters its early stops and ke
     const first = h.read('({stage:S.stage, local:env.sh, offshore:WV[6].amp, setting:selectedWeather.sh, king:KW.on})');
     assert.deepEqual(first, {stage, local:.3, offshore:stage===0?1.75:.26, setting:1.5, king:false});
     close(h.read('U.uOceanInnerScale.value'), h.read('waterSettings.ocean.innerScale'));
+    close(h.read('U.uOceanFarGain.value'), stage===0 ? MISSION_FAR_OCEAN_GAIN : 0);
+    close(h.read('U.uOceanFarGain.value'), h.read('waterSettings.ocean.farGain'));
+    close(h.read('oceanExposure(waterSettings,0,4050).value'), stage===0 ? 2.32 : 1.32);
     close(h.read('WV[6].amp*oceanExposure(waterSettings,0,1480).value'), .26, 1e-6);
     assert.equal(h.read('oceanExposure(waterSettings,slip.x,slip.y).value'), 0, 'long swell never reaches the mission stops');
     if (stage === 0) {
       assert.ok(h.read('oceanExposure(waterSettings,S.x,S.y).value') >= 1, 'the opening pose is in the full offshore swell');
       close(h.read('2*Math.PI/WV[6].k'), 250);
+      h.run('S.x=0;S.y=3800;step(FIXED_STEP)');
+      assert.equal(h.read('S.offshoreRollersSaid'), true, 'the surprise is discovered out at sea');
       h.run('S.stage=1;setStop(1);setWaves()');
+      close(h.read('oceanExposure(waterSettings,0,4050).value'), 1.32);
       assert.deepEqual(h.read('[env.sh,WV[6].amp]'), [.3,.26], 'advancing to the shipyard restores the sheltered mission weather');
     }
     if (stage < 3) h.click('menuBtn');
