@@ -77,7 +77,7 @@ test('a throttle grip reaches each end of its housing and disables the covered b
   h.pointer(engine,'pointerup',{pointerId:2,clientY:304});h.frame();
   assert.equal(h.read('S.lever[0]'),-1);assert.equal(engine.querySelector('.knob').style.top,'97px');
   assert.equal(ahead.disabled,false);assert.equal(astern.disabled,true);
-  assert.equal(engine.querySelector('.knob-value').textContent,'100%');
+  assert.equal(track.getAttribute('aria-valuenow'),'-100');
 });
 
 test('empty tracks and single stationary grip taps leave all five sliders unchanged',t=>{

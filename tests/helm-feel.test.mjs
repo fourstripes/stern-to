@@ -71,6 +71,11 @@ test('a hard quay strike cuts both engines, releases their inputs and allows del
   h.run("S.rpm=[.4,.4];S.gear=[1,1];S.clutch=[.16,.27];S.shiftTarget=[1,1];obstacles=[{kind:'quay',p:[[-120,7],[120,7],[120,20],[-120,20]],cx:0,cy:13.5,r:121}];collide()");
   assert.ok(h.read('S.damage') > 0);
   assert.deepEqual(h.read('[...S.lever,...S.rpm,...S.gear,...S.clutch,...S.shiftTarget]'), Array(10).fill(0));
+  h.run('hudFast()');
+  for(const engine of ['lvP','lvS']){
+    assert.equal(h.element('#'+engine+' .knob-value').textContent,'0%');
+    assert.equal(h.element('#'+engine+' .rpm').style.height,'0px');
+  }
   assert.deepEqual(h.read('[S.thr,S.sternThr,S.rud]'), [.35,-.24,12]);
   assert.equal(h.element('lvP').hasPointerCapture(1), false);
   assert.equal(h.element(starboardBump).hasPointerCapture(2), false);
@@ -183,6 +188,46 @@ test('a keyboard nudge inside the neutral detent leaves the shaft and display at
   assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0]);
   h.run('hudFast()');
   assert.equal(h.element('#lvP .knob-value').textContent, '0%');
+});
+
+test('synced AHD and AST digits and bars follow shaft speed through dwell, reversal and rundown', t => {
+  const h = play(t);
+  h.click('syncBtn');
+  const ahead = '#lvP [data-d="1"]', astern = '#lvS [data-d="-1"]';
+  const check = () => {
+    h.run('hudFast()');
+    const shaft = h.read('S.rpm');
+    for(const [i,engine] of ['lvP','lvS'].entries()){
+      const lever = h.element(engine),track=lever.querySelector('.track');
+      const grip = lever.querySelector('.knob'),bar=track.querySelector('.rpm');
+      const percent = Math.round(Math.abs(shaft[i])*100);
+      const height = (track.offsetHeight-grip.offsetHeight)*percent/200;
+      const top = track.offsetHeight/2-(shaft[i]>0?height:0);
+      assert.equal(grip.textContent,`${percent}%`);
+      assert.ok(Math.abs(parseFloat(bar.style.height)-height)<1e-7);
+      assert.ok(Math.abs(parseFloat(bar.style.top)-top)<1e-7);
+    }
+    return shaft;
+  };
+  h.pointer(ahead,'pointerdown');
+  advanceHelm(h,5);
+  assert.deepEqual(check(),[0,0]);
+  assert.equal(h.element('#lvP .track').getAttribute('aria-valuetext'),'Idle ahead');
+  advanceHelm(h,42);
+  assert.ok(check().every(value=>value>.35));
+
+  h.pointer(ahead,'pointerup');
+  h.pointer(astern,'pointerdown');
+  advanceHelm(h,5);
+  assert.ok(check().every(value=>value>0),'The bar still reads ahead during the initial rundown');
+  advanceHelm(h,70);
+  assert.ok(check().every(value=>value<-.4));
+  h.pointer(astern,'pointerup');
+  advanceHelm(h,5);
+  assert.ok(check().every(value=>value<0),'Shaft speed remains visible after the lever centres');
+  assert.equal(h.element('#lvS .track').getAttribute('aria-valuenow'),'0');
+  advanceHelm(h,60);
+  assert.deepEqual(check(),[0,0]);
 });
 
 test('a docking bump spools promptly and alternating bumps pass through neutral', t => {

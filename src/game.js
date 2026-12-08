@@ -3091,7 +3091,8 @@ function measureThrottle(track,i){
 }
 let hudKey='',throttleGeometry=[];
 function hudFast(){
-  const key=[shipId,S.lever[0],S.lever[1],S.rpm[0].toFixed(3),S.rpm[1].toFixed(3),S.thr,S.sternThr,S.rud,sync].join('|');
+  const shaftPercent=S.rpm.map(n=>sgn(n)*Math.round(Math.abs(n)*100));
+  const key=[shipId,...S.lever,...S.bumpOwned,...shaftPercent,S.thr,S.sternThr,S.rud,sync].join('|');
   if(key===hudKey)return;hudKey=key;
   const stern=THRUSTERS[1],hasStern=shipId==='gow';
   if(stern.row.hidden===hasStern){
@@ -3099,16 +3100,17 @@ function hudFast(){
     $('dock').classList.toggle('has-stern',hasStern);invalidateLayout();
   }
   for(let i=0;i<2;i++){
-    const l=engineOrder(S.lever[i]),n=S.rpm[i],el=lv[i],percent=Math.round(Math.abs(l)*100);
+    const l=engineOrder(S.lever[i]),el=lv[i],orderPercent=Math.round(Math.abs(l)*100);
     const {grip,travel,ahead,astern}=throttleGeometry[i]??measureThrottle(LV_TRACK[i],i);
-    const position=grip/2+(1-l)*travel/2;
+    const halfTravel=travel/2,center=grip/2+halfTravel,position=center-l*halfTravel;
     LV_K[i].style.top=position+'px';el.classList.toggle('neutral',l===0);
     LV_CAPS[i][0].disabled=!S.bumpOwned[i]&&l>0&&position-grip/2<=ahead;
     LV_CAPS[i][1].disabled=!S.bumpOwned[i]&&l<0&&position+grip/2>=astern;
-    const r=LV_R[i];r.style.height=Math.abs(n)*50+'%';r.style.top=n>=0?(50-Math.abs(n)*50)+'%':'50%';
-    LV_V[i].textContent=percent+'%';
+    const actual=shaftPercent[i],fill=Math.abs(actual)*halfTravel/100,r=LV_R[i];
+    r.style.height=fill+'px';r.style.top=(actual>0?center-fill:center)+'px';
+    LV_V[i].textContent=Math.abs(actual)+'%';
     LV_TRACK[i].setAttribute('aria-valuenow',Math.round(l*100));
-    LV_TRACK[i].setAttribute('aria-valuetext',l===0?'Neutral':l>0&&l<=.05?'Idle ahead':(l>0?'Ahead ':'Astern ')+percent+' percent');
+    LV_TRACK[i].setAttribute('aria-valuetext',l===0?'Neutral':l>0&&l<=.05?'Idle ahead':(l>0?'Ahead ':'Astern ')+orderPercent+' percent');
   }
   for(const [{input,row,readout},value] of [[THRUSTERS[0],S.thr],[stern,S.sternThr]]){
     const percent=Math.round(value*100);
