@@ -3940,7 +3940,7 @@ $('rKeep').onclick=()=>{
 };
 $('helpBtn').onclick=openHelp;$('helpClose').onclick=closeHelp;
 $('go').onclick=start;$('resume').onclick=resume;$('pauseBtn').onclick=togglePause;$('secureBtn').onclick=allSecure;
-{const b=$('minBtn'),setMini=m=>{app.classList.toggle('mini',m);b.setAttribute('aria-pressed',m);b.textContent='Mirroring mode · '+(m?'on':'off');try{localStorage.setItem('sternto-mini',m?'1':'0');}catch(e){}};
+{const b=$('minBtn'),setMini=m=>{app.classList.toggle('mini',m);b.setAttribute('aria-pressed',m);b.textContent='Mirroring · '+(m?'on':'off');try{localStorage.setItem('sternto-mini',m?'1':'0');}catch(e){}};
  try{if(localStorage.getItem('sternto-mini')==='1')setMini(true);}catch(e){}
  b.onclick=()=>setMini(!app.classList.contains('mini'));}
 {const b=$('gfxBtn'),label=()=>{b.textContent='Graphics · '+gfx[0].toUpperCase()+gfx.slice(1);b.setAttribute('aria-label','Graphics quality: '+gfx+'. Tap to change');};

@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261208-gow-zilla">
+<link rel="stylesheet" href="assets/game.css?v=20261208-readable-text">
 <link rel="stylesheet" href="assets/helm.css?v=20261208-shaft-readout">
 </head>
 <body>
@@ -46,8 +46,8 @@
     <div class="berth"><span id="bName">Fuel quay</span><span class="t" id="bTime">0:00</span><span class="dmgl">Hull</span><div class="dmg" role="meter" aria-label="Hull condition" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="dmgBar"></i></div></div>
     <dl class="inst">
       <div class="sog"><dt><abbr title="Speed over ground">SOG</abbr></dt><dd id="iSpd">0.0<small>kn</small></dd></div>
-      <div><dt>Bow</dt><dd id="iBow">0.0</dd></div>
-      <div><dt>Stern</dt><dd id="iStern">0.0</dd></div>
+      <div class="lateral"><dt>Bow</dt><dd id="iBow">0.0</dd></div>
+      <div class="lateral"><dt>Stern</dt><dd id="iStern">0.0</dd></div>
       <div><dt>Heading · N<span id="nMark">↑</span></dt><dd id="iHdg">000°</dd></div>
       <div class="opt"><dt>Rudder</dt><dd><span id="rudN">▲</span> <span id="iRud">0°</span></dd></div>
       <div><dt>Wind</dt><dd><span id="wArrow">↑</span> <span id="iWind">0</span><small>kn</small></dd></div>
@@ -200,7 +200,7 @@
       </div>
       <ul class="touchhint">
         <li>AHD · hold idle ahead, release to coast</li>
-        <li>Engine percentages and side bars show live shaft speed</li>
+        <li>Engine grips and bars show shaft speed</li>
         <li>↑ bow · ↓ stern on M/Y Gow-zilla</li>
         <li>Thruster sliders hold their setting</li>
         <li>Drag a grip to change its setting</li>
@@ -209,7 +209,7 @@
         <li>Drag · orbit · pinch · zoom</li>
         <li>Top-right icons · anchors, lines, fenders</li>
       </ul>
-      <div class="help-opts"><button class="btn" id="minBtn" aria-pressed="false">Mirroring mode · off</button><button class="btn" id="gfxBtn" aria-label="Graphics quality">Graphics · Auto</button></div>
+      <div class="help-opts"><button class="btn" id="minBtn" aria-pressed="false">Mirroring · off</button><button class="btn" id="gfxBtn" aria-label="Graphics quality">Graphics · Auto</button></div>
       <button class="btn hot go" id="helpClose">Back</button>
     </div>
   </div>
@@ -229,7 +229,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261208-wake-crests"></script>
+<script type="module" src="src/main.js?v=20261208-readable-text"></script>
 
 
 </body>
