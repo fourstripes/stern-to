@@ -1164,7 +1164,6 @@ const YG=[
  [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[slabG(rrD(-7,-2.4,12.5,4.8,2),10.6,10.45),'s2'],
  [slabG(rrShape(-21.5,-1.5,3.2,3,.5),3.43,3.3),'pool'],
  [new T3.CylinderGeometry(.42,.56,2.1,16).scale(1,1,.72).rotateZ(.2).translate(-.7,11.6,0),'trim'],[new T3.SphereGeometry(.62,14,10).translate(-3.6,11.32,1.45),'s2'],[new T3.SphereGeometry(.62,14,10).translate(-3.6,11.32,-1.45),'s2'],[new T3.CylinderGeometry(.22,.28,.5,10).translate(-3.6,10.85,1.45),'s3'],[new T3.CylinderGeometry(.22,.28,.5,10).translate(-3.6,10.85,-1.45),'s3'],[new T3.CylinderGeometry(.08,.12,.6,8).translate(2.6,10.9,0),'s2']];
-const YG_TOP=YG.length; /* the hull is YG[0..2]; the rest of the list above is the stock superstructure */
 // sheer: the deck line sweeps up toward the bow, about a metre at the stem
 const SHEER=x=>{const t=Math.max(0,Math.min(1,(x-5)/20)),a=Math.max(0,Math.min(1,(-6-x)/19));return FORM.bow*t*t-FORM.aft*a*a;};
 const RADAR_G=new T3.BoxGeometry(2.3,.13,.3);
@@ -1321,11 +1320,7 @@ teakTex.wrapS=teakTex.wrapT=1000;teakTex.colorSpace=T3.SRGBColorSpace;teakTex.an
 const YG_DRAW=(()=>{const byKey=new Map(),out=[];
   for(const [g,key] of YG){if(anchorPocketGeometries.includes(g)||g.userData.keep){out.push([g,key]);continue;}if(!byKey.has(key))byKey.set(key,[]);byKey.get(key).push(g);}
   for(const [key,list] of byKey)out.push([list.length>1?mergeGeometries(list):list[0],key]);return out;})();
-/* the hull alone (hull, boot stripe, deck, rim, pool): for a yacht that brings her own superstructure */
-const YG_HULL_DRAW=(()=>{const byKey=new Map(),out=[];
-  YG.forEach(([g,key],i)=>{if(i>=3&&i<YG_TOP&&key!=='pool')return;if(anchorPocketGeometries.includes(g)||g.userData.keep){out.push([g,key]);return;}if(!byKey.has(key))byKey.set(key,[]);byKey.get(key).push(g);});
-  for(const [key,list] of byKey)out.push([list.length>1?mergeGeometries(list):list[0],key]);return out;})();
-const sharedGeometries=new Set([...YG.map(([geometry])=>geometry),...YG_DRAW.map(([geometry])=>geometry),...YG_HULL_DRAW.map(([geometry])=>geometry),...hullFittingBatches.flat(),RADAR_G]);
+const sharedGeometries=new Set([...YG.map(([geometry])=>geometry),...YG_DRAW.map(([geometry])=>geometry),...hullFittingBatches.flat(),RADAR_G]);
 // The fleet reuses yacht geometry and cached materials; only dispose resources owned by this group.
 function disposeTransientGroup(group){
   const geometries=new Set(),materials=new Set();
@@ -1367,59 +1362,6 @@ function makeGow(){
   radar.position.y+=.78;
   return g;
 }
-/* The 86 m flagship, traced from her general arrangement drawing (profile and deck plans, 86.0 m LOA, 14.2 m beam).
-   The shared hull carries her (so she handles and throws spray like the others), painted navy as drawn; everything
-   above it is built here in real metres from the drawing: heights above the waterline, lengths from midships.
-     upper deck house    deck to 9.0 m, glazing 6.75-8.15 m, -21 to +23.5 m, roof plate sweeping forward to a point
-     bridge deck house   9.2-11.85 m, glazing 10.0-11.0 m, -15 to +16 m, sun deck plate over it
-     hardtop             a low swept roof peaking at 13.4 m, the grey raked mast rising aft of it to 21 m
-     hull                main deck glazing 4.1-5.2 m let into the navy topsides, lower deck portholes, helideck forward
-   Detail too small to read at game scale (rails, furniture, tenders, the helicopter) is left out. */
-const HELI_LOOK={hull:'#1d2c63',rim:'#1d2c63',side:'#142048',trim:'#b8372d',deck:'#c8a878',s1:'#f3f5f6',s2:'#fafbfb',s3:'#eef1f3',wall:'#c3ccd2'};
-let helipadTex=null;
-function makeHeli(){
-  const g=makeYacht(HELI_LOOK,LEN,false,YG_HULL_DRAW,false),m=new T3.Group();m.scale.set(1/SL,1/SL,1/SB);g.add(m); /* built in metres */
-  const white=M('#f4f6f7',.42),white2=M('#fafbfb',.38),glass=Object.assign(M('#06090c',.32),{side:T3.DoubleSide}),grey=M('#9aa3a9',.45),teak=Object.assign(M(HELI_LOOK.deck,.85),{side:T3.DoubleSide,map:teakTex}); /* black glazing bands, as drawn */
-  const halfM=x=>HULL_SIDE(clamp(x/SL,-25,BOW_TIP))*SB;
-  /* a deck level in plan: the hull's own outline drawn in by `inset`, sweeping to a soft point over `nose` metres forward and
-     rounding off over `aft` metres at the back, as the drawing's decks do */
-  const W=(x,x0,x1,inset,nose,aft)=>{let v=Math.max(.5,halfM(x)-inset);const u=(x-(x1-nose))/nose;if(u>0)v*=Math.pow(Math.max(0,1-Math.pow(u,1.7)),.62);
-    const a=(x0+aft-x)/aft;if(a>0)v*=Math.pow(Math.max(0,1-a**4),.25);return v;};
-  const plan=(x0,x1,inset,nose,aft)=>{const N=110,xs=[];for(let i=0;i<=N;i++)xs.push(x0+(x1-x0)*i/N);const sh=new T3.Shape();
-    xs.forEach((x,i)=>{const z=W(x,x0,x1,inset,nose,aft);i?sh.lineTo(x,z):sh.moveTo(x,z);});for(let i=N-1;i>0;i--)sh.lineTo(xs[i],-W(xs[i],x0,x1,inset,nose,aft));return sh;};
-  const slab=(x0,x1,inset,nose,aft,top,bot,mat)=>{const geo=slabG(plan(x0,x1,inset,nose,aft),top,bot);geo.computeVertexNormals();m.add(new T3.Mesh(geo,mat));return geo;};
-  /* upper deck: house, its glazing band, and the roof plate that is the bridge deck */
-  slab(-21,23.5,1.3,9,2.5,9.0,5.0,white);
-  slab(-21.06,23.56,1.24,9,2.5,8.15,6.75,glass);
-  slab(-23.2,24.6,.25,14,2,9.2,8.98,white2);
-  /* bridge deck: house, glazing and the sun deck plate */
-  slab(-15,16,2.2,8,2.2,11.85,9.2,white);
-  slab(-15.06,16.06,2.14,8,2.2,11.0,10.0,glass);
-  slab(-16,14.2,1.8,9,2.4,12.0,11.8,white2);
-  slab(-23,-15.2,.5,1,1.8,9.23,9.18,teak); /* the bridge deck's open aft end is laid in teak */
-  /* hardtop: low and swept, rising to its peak just forward of the mast and falling away forward */
-  {const geo=slabG(plan(-12,12.5,3.4,7,2.2),12.25,11.95),pa=geo.attributes.position,roof=x=>x<-2.4?12.3+1.1*ssm(-12,-2.4,x):13.4-1.2*ssm(-2.4,12.5,x);
-    for(let k=0;k<pa.count;k++)if(pa.getY(k)>12.2)pa.setY(k,roof(pa.getX(k)));pa.needsUpdate=true;geo.computeVertexNormals();m.add(new T3.Mesh(geo,white2));}
-  /* the grey mast: a raked fin aft of the hardtop, with a crossbar carrying two domes and the radar at its head */
-  {const sh=polyShape([[-11.4,12.2],[-2.6,12.2],[-3.4,13.3],[-6.2,16],[-7.7,21.2],[-8.7,21.2],[-9.7,17.6]]);
-    m.add(new T3.Mesh(new T3.ExtrudeGeometry(sh,{depth:.8,bevelEnabled:false}).translate(0,0,-.4),grey));
-    m.add(new T3.Mesh(new T3.BoxGeometry(.5,.28,3.4).translate(-10.3,16.4,0),grey));
-    for(const sd of [-1,1]){m.add(new T3.Mesh(new T3.SphereGeometry(.85,16,12).translate(-10.3,17.25,sd*1.45),white2));m.add(new T3.Mesh(new T3.CylinderGeometry(.22,.26,.5,10).translate(-10.3,16.7,sd*1.45),grey));}
-    m.add(new T3.Mesh(new T3.SphereGeometry(.95,16,12).translate(7.2,13.75,0),white2));m.add(new T3.Mesh(new T3.CylinderGeometry(.3,.36,.6,10).translate(7.2,13.1,0),white));
-    const rd=new T3.Mesh(RADAR_G,white2);rd.scale.set(1.8,1.4,1.4);rd.position.set(-8.4,19.4,0);rd.rotation.y=Math.random()*6;m.add(rd);g.userData.radar=rd;}
-  /* the grey band the drawing carries down her side from the mast, on each deck's wall */
-  for(const sd of [-1,1])for(const [x0,x1,inset,nose,aft,y0,y1] of [[-21,23.5,1.3,9,2.5,6.1,8.98],[-15,16,2.2,8,2.2,9.2,11.8]]){const z=W(-2.2,x0,x1,inset,nose,aft)+.03;
-    m.add(new T3.Mesh(new T3.BoxGeometry(1,y1-y0,.06).translate(-2.2,(y0+y1)/2,sd*z),grey));}
-  /* main deck glazing let into the navy topsides, rising a little forward with the sheer */
-  {const pos=[],idx=[];for(const sd of [-1,1]){const b=pos.length/3;let n=0;for(let x=-20;x<=27.01;x+=.5,n++){const z=sd*(halfM(x)+.03),y0=4.12+.006*(x+20),y1=5.2+.004*(x+20);pos.push(x,y0,z,x,y1,z);if(n){const a=b+2*(n-1);idx.push(a,a+2,a+1,a+1,a+2,a+3);}}}
-    const geo=new T3.BufferGeometry();geo.setAttribute('position',new T3.Float32BufferAttribute(pos,3));geo.setIndex(idx);geo.computeVertexNormals();m.add(new T3.Mesh(geo,glass));}
-  /* helideck on the foredeck: a dark touchdown circle, yellow ring and white H, lying on the sheer */
-  {if(!helipadTex){helipadTex=new T3.CanvasTexture(((draw)=>{const n=256,cv=document.createElement('canvas');cv.width=cv.height=n;draw(cv.getContext('2d'),n);return cv;})((c,n)=>{c.fillStyle='rgba(40,46,52,.92)';c.beginPath();c.arc(n/2,n/2,n*.48,0,7);c.fill();
-      c.strokeStyle='#f0c419';c.lineWidth=n*.05;c.beginPath();c.arc(n/2,n/2,n*.36,0,7);c.stroke();c.fillStyle='#f4f6f7';const u=n/16;c.fillRect(n/2-3.2*u,n/2-4*u,1.6*u,8*u);c.fillRect(n/2+1.6*u,n/2-4*u,1.6*u,8*u);c.fillRect(n/2-1.6*u,n/2-.7*u,3.2*u,1.4*u);}));helipadTex.colorSpace=T3.SRGBColorSpace;}
-    const xc=32.5,dk=x=>(3.38+SHEER(x/SL))*SL,r=Math.min(3.4,halfM(xc)*.85),pad=new T3.Mesh(new T3.PlaneGeometry(2*r,2*r),new T3.MeshStandardMaterial({map:helipadTex,transparent:true,roughness:.7,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,depthWrite:false}));
-    pad.position.set(xc,dk(xc)+.03,0);pad.rotation.set(-Math.PI/2,0,0);pad.rotateOnWorldAxis(new T3.Vector3(0,0,1),Math.atan2(dk(xc+1)-dk(xc-1),2));m.add(pad);}
-  return g;
-}
 /* portholes at a real-world size and spacing, so a bigger yacht shows more of them (one cached strip per length) */
 const portholeCache=new Map();
 /* every yacht's bottom is black antifoul below the waterline stripe: it shows when she rolls or pitches in a big sea */
@@ -1432,13 +1374,13 @@ function antifoul(hex){if(antifoulC.has(hex))return antifoulC.get(hex);
 function portholeGeo(L){const key=Math.round(L);if(portholeCache.has(key))return portholeCache.get(key);
   const k=50/L,step=2.4*k,list=[];for(let x=-12;x<=12.01;x+=step)for(const sd of [-1,1])list.push(new T3.CylinderGeometry(.5,.5,.06,10).rotateX(Math.PI/2).scale(.38*k*1.3,.3*k*1.3,1).translate(x,1.75,sd*(HULL_SIDE(x)+.015)));
   const g=mergeGeometries(list);portholeCache.set(key,g);sharedGeometries.add(g);return g;}
-function makeYacht(k,L=50,band=false,draw=YG_DRAW,radar=true){
+function makeYacht(k,L=50,band=false){
   const g=new T3.Group(),mats={hull:antifoul(k.hull),rim:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide,map:teakTex}),deckEdge:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
-  for(const [geo,key] of draw)g.add(new T3.Mesh(geo,mats[key]));
+  for(const [geo,key] of YG_DRAW)g.add(new T3.Mesh(geo,mats[key]));
   const [fittingFaces,fittingRims]=hullFittingBatches[band?1:0];
   g.add(new T3.Mesh(fittingFaces,mats.pocket),new T3.Mesh(fittingRims,M('#3c464e',.55)));
   g.add(new T3.Mesh(portholeGeo(L),mats.pocket));
-  if(radar){const rd=new T3.Mesh(RADAR_G,mats.s2);rd.position.set(...formPoint(2.6,11.27,0));rd.rotation.y=Math.random()*6;g.add(rd);g.userData.radar=rd;}
+  const rd=new T3.Mesh(RADAR_G,mats.s2);rd.position.set(...formPoint(2.6,11.27,0));rd.rotation.y=Math.random()*6;g.add(rd);g.userData.radar=rd;
   return g;
 }
 function makeFigure(shirt){
@@ -1726,7 +1668,7 @@ let ownModel=null,deckY=3.38
 function buildOwn(){
   if(ownModel)disposeTransientGroup(ownModel);
   const hs=SL;
-  ownModel=shipId==='gow'?makeGow():shipId==='heli'?makeHeli():shipId==='ls'?makeLS():makeYacht(OWN,LEN);ownModel.scale.set(SL,hs,SB);{const gl=M('#0c1821',.12,'#1c2633');ownModel.children.forEach(m=>{if(m.material===gl)m.material=ownGlass;});}
+  ownModel=shipId==='gow'?makeGow():shipId==='ls'?makeLS():makeYacht(OWN,LEN);ownModel.scale.set(SL,hs,SB);{const gl=M('#0c1821',.12,'#1c2633');ownModel.children.forEach(m=>{if(m.material===gl)m.material=ownGlass;});}
   own.add(ownModel);deckY=3.38*hs;
   crew.forEach(f=>{f.scale.setScalar(.7);f.visible=true;});
   crew[1].position.set(-22.5*SL,deckY,-2.8*SB);crew[2].position.set(-22.5*SL,deckY,2.8*SB);
@@ -1736,7 +1678,6 @@ function buildOwn(){
   anchorHawse[0].position.set(hx,hy,-hz);anchorHawse[1].position.set(hx,hy,hz);
   lampP.scale.setScalar(1);lampS.scale.setScalar(1);lampM.scale.setScalar(1);lampA.scale.setScalar(1);
   {const fm=formPoint(2.6,11.75,0),fa=formPoint(-17.15,5.95,0);lampM.position.set(fm[0]*SL,fm[1]*hs,0);lampA.position.set(fa[0]*SL,fa[1]*hs,0);} /* stern light on the aft edge of the first deck level */anchMast.position.set(-8*SL,10.65*hs,0);anchMast.scale.x=anchMast.scale.z=1;
-  if(shipId==='heli'){lampP.position.set(15.2,10.5,-4.2);lampS.position.set(15.2,10.5,4.2);lampM.position.set(-8.2,21.45,0);lampA.position.set(-23,9.35,0);anchMast.position.set(-1,13.3,0);} /* her lights where the drawing puts them: bridge wings, masthead, aft end of the bridge deck */
   while(fenderG.children.length){const ch=fenderG.children[0];fenderG.remove(ch);ch.geometry.dispose();}
   // long fenders hanging from the rail to the waterline, so they sit between hull and quay
   const fr=.42,fl=2.3;FEND_D=fr*1.8;

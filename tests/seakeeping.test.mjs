@@ -66,7 +66,7 @@ test('wind chop alone barely lifts a yacht, while an offshore swell still carrie
 
 test('all three yachts start afloat and handle the approach and far offshore swell', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  for (const ship of ['super', 'ls', 'heli', 'gow']) {
+  for (const ship of ['super', 'ls', 'gow']) {
     const result = h.read(`(() => {
       setShip('${ship}');pick(3);start();
       const launchOffset = Math.abs(ownDyn.y-waveH(S.x,S.y));
