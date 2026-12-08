@@ -15,9 +15,10 @@ vec3 sky(vec3 d,float fine){
   float m=smoothstep(.36,.7,cl)*smoothstep(.02,.3,h);
   float sd=max(dot(d,uSun),0.);
   vec3 cloud=mix(vec3(.62,.66,.67),vec3(.05,.065,.08),smoothstep(.42,.8,cl));
-  cloud+=vec3(1.,.93,.8)*pow(sd,5.)*(fine>.5?.55:.2)*(1.-smoothstep(.5,.85,cl));
+  // Tone down sunlit clouds and the warm halo when reflected by the water.
+  cloud+=vec3(1.,.93,.8)*pow(sd,5.)*(fine>.5?.55:.14)*(1.-smoothstep(.5,.85,cl));
   c=mix(c,cloud,m*.92);
-  c+=vec3(1.,.95,.86)*(pow(sd,9.)*(fine>.5?.35:.1)+pow(sd,80.)*(fine>.5?1.8:.9))*(1.-m*.7);
+  c+=vec3(1.,.95,.86)*(pow(sd,9.)*(fine>.5?.35:.07)+pow(sd,80.)*(fine>.5?1.8:.55))*(1.-m*.7);
   if(uNight>0.){ // moonlit night: dark blue sky, stars, a milky moon
     vec3 nc=c*vec3(.14,.17,.26);
     if(d.y>0.){vec2 sp=d.xz/(d.y+.25)*70.;float st=step(.9965,hash(floor(sp)))*smoothstep(.02,.35,d.y)*(1.-m*.9);nc+=vec3(.85,.9,1.)*st*(.6+.4*sin(uT*3.+hash(floor(sp))*40.));}
@@ -397,8 +398,10 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+`u
     }
     c*=1.-.15*uCloud*(1.-uNight)*smoothstep(.5,.78,noise(p*.0032+vec2(uT*.005,uT*.0032))); /* slow cloud shadows drifting across the sea */
     c=mix(c,c*vec3(.3,.36,.5),uNight);
-    float sp=max(dot(R,uSun),0.);
-    c+=vec3(1.,.95,.85)*(pow(sp,500.)*10.+pow(sp,60.)*.1);
+    // Keep the glints broken and local so they don't wash out the fairway.
+    float sp=max(dot(R,Ls),0.);
+    float glint=pow(sp,620.)*1.35+pow(sp,74.)*.065;
+    c+=vec3(1.,.95,.85)*glint*sunUp;
     // Individual parcels leave a small cap of bubbles at the surface before the older foam drifts away.
     if(surfacedWash>.007){
       vec2 q=rot(p,.52)+vec2(.15*uT,-.21*uT);
