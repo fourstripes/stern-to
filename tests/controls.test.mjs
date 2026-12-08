@@ -27,10 +27,11 @@ test('native rudder input updates simulation steering and its accessible value',
 
 test('bow thruster latches after drag and temporary keyboard orders restore it',t=>{
   const h=fixture(t);play(h);
-  const bow=h.element('bowThr'),centre=bow.getBoundingClientRect().left+125;
-  h.pointer('bowThrRow','pointerdown',{clientX:centre});
-  h.pointer('bowThrRow','pointermove',{clientX:centre+24.48});
-  h.pointer('bowThrRow','pointerup',{clientX:centre+24.48});
+  const bow=h.element('bowThr'),grip='#bowThrRow .helm-grip',x=bow.getBoundingClientRect().left+134;
+  h.pointer(grip,'pointerdown',{clientX:x});
+  assert.equal(h.read('S.thr'),0);
+  h.pointer('bowThrRow','pointermove',{clientX:x+24.48});
+  h.pointer('bowThrRow','pointerup',{clientX:x+24.48});
   h.frame();
   assert.equal(h.read('S.thr'),.24);assert.equal(h.element('bowThrPct').textContent,'24%');
   assert.equal(h.element('bowThrRow').dataset.side,'starboard');assert.equal(bow.getAttribute('aria-valuetext'),'24 percent starboard');
@@ -71,12 +72,26 @@ test('a throttle grip reaches each end of its housing and disables the covered b
   h.key('keydown','End',{target:track});h.frame();
   assert.equal(engine.querySelector('.knob').style.top,'13px');assert.equal(ahead.disabled,true);assert.equal(astern.disabled,false);
   h.pointer(ahead,'pointerdown');assert.equal(h.read('S.lever[0]'),1);
-  h.pointer(track,'pointerdown',{pointerId:2,clientY:220});
+  h.pointer('#lvP .knob','pointerdown',{pointerId:2,clientY:220});
   h.pointer(engine,'pointermove',{pointerId:2,clientY:304});
   h.pointer(engine,'pointerup',{pointerId:2,clientY:304});h.frame();
   assert.equal(h.read('S.lever[0]'),-1);assert.equal(engine.querySelector('.knob').style.top,'97px');
   assert.equal(ahead.disabled,false);assert.equal(astern.disabled,true);
   assert.equal(engine.querySelector('.knob-value').textContent,'100%');
+});
+
+test('empty tracks and single stationary grip taps leave all five sliders unchanged',t=>{
+  const h=fixture(t);h.run("setShip('gow')");play(h);h.frame();
+  h.run('S.lever=[.4,-.6];S.thrSet=.2;S.sternThr=.3;setRud(14);applyHeldInputs()');
+  const controls=[['#lvP .track','#lvP .knob'],['#lvS .track','#lvS .knob'],...['bowThrRow','sternThrRow','rudRow'].map(row=>[`#${row}`,`#${row} .helm-grip`])];
+  for(const [track,grip] of controls){
+    h.pointer(track,'pointerdown',{clientX:100,clientY:100});
+    h.pointer(track,'pointermove',{clientX:200,clientY:200});
+    h.pointer(track,'pointerup',{clientX:200,clientY:200});
+    h.pointer(grip,'pointerdown',{clientX:140,clientY:140});
+    h.pointer(grip,'pointerup',{clientX:140,clientY:140});
+  }
+  assert.deepEqual(h.read('[...S.lever,S.thr,S.sternThr,S.rud]'),[.4,-.6,.2,.3,14]);
 });
 
 test('double-tapping a helm slider centres its order and respects Sync and held overrides',t=>{
@@ -85,7 +100,7 @@ test('double-tapping a helm slider centres its order and respects Sync and held 
     const point={clientX:160,clientY:180,pointerType};
     h.pointer(target,'pointerdown',point);h.pointer(release,'pointerup',point);
   };
-  const port=h.element('lvP').querySelector('.track');
+  const port='#lvP .knob';
   h.run('S.lever=[.4,-.6];S.sternThr=.3;setRud(14)');
   tap(port,'lvP','mouse');tap(port,'lvP','mouse');
   assert.deepEqual(h.read('S.lever'),[0,-.6]);
@@ -94,25 +109,29 @@ test('double-tapping a helm slider centres its order and respects Sync and held 
   assert.deepEqual(h.read('S.lever'),[0,0]);
 
   h.key('keydown','d',{target:'gl'});
-  tap('bowThrRow');tap('bowThrRow');
+  tap('#bowThrRow .helm-grip');tap('#bowThrRow .helm-grip');
   assert.deepEqual(h.read('[S.thrSet,S.thr,S.sternThr,S.rud]'),[0,1,.3,14]);
   h.key('keyup','d',{target:'gl'});
   assert.equal(h.read('S.thr'),0);
-  tap('sternThrRow');tap('sternThrRow');
+  tap('#sternThrRow .helm-grip');tap('#sternThrRow .helm-grip');
   assert.deepEqual(h.read('[S.sternThr,S.rud]'),[0,14]);
-  tap('rudRow');tap('rudRow');
+  tap('#rudRow .helm-grip');tap('#rudRow .helm-grip');
   assert.equal(h.read('S.rud'),0);
 });
 
 test('a drag or cancelled tap cannot complete a slider reset',t=>{
   const h=fixture(t);play(h);
-  const down=clientX=>h.pointer('bowThrRow','pointerdown',{clientX});
+  const down=clientX=>h.pointer('#bowThrRow .helm-grip','pointerdown',{clientX});
   const up=clientX=>h.pointer('bowThrRow','pointerup',{clientX});
   const move=clientX=>h.pointer('bowThrRow','pointermove',{clientX});
   const value=()=>h.read('S.thrSet');
   down(175);move(200);up(200);
   down(200);up(200);
   assert.notEqual(value(),0);
+  const before=value();
+  down(200);move(203);up(203);
+  assert.ok(value()>before,'A small real drag immediately after a tap still changes the setting');
+  down(200);up(200);
   down(200);h.pointer('bowThrRow','pointercancel',{clientX:200});
   down(200);up(200);
   assert.notEqual(value(),0);

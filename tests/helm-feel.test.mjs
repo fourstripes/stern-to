@@ -30,7 +30,7 @@ test('releasing and pressing an engine key between simulation ticks clears the n
 
 test('All stop clears engine and thruster orders, cancels a drag, and preserves rudder angle', t => {
   const h = play(t);
-  const portTrack = '#lvP .track';
+  const portGrip = '#lvP .knob';
   h.run("setShip('gow');start();");
   h.frame();
   const stern = h.element('sternThr');
@@ -38,7 +38,7 @@ test('All stop clears engine and thruster orders, cancels a drag, and preserves 
   stern.dispatchEvent(new h.window.Event('input', { bubbles: true }));
   h.key('keydown', 'a');
   h.run('setRud(12)');
-  h.pointer(portTrack, 'pointerdown', { clientY: 200 });
+  h.pointer(portGrip, 'pointerdown', { clientY: 200 });
   h.pointer('lvP', 'pointermove', { clientY: 170 });
   assert.ok(h.read('S.lever[0]') > 0);
 
@@ -52,7 +52,7 @@ test('All stop clears engine and thruster orders, cancels a drag, and preserves 
   h.key('keydown', 'a');
   assert.equal(h.read('S.thr'), -1);
 
-  h.pointer(portTrack, 'pointerdown', { pointerId: 2, clientY: 200 });
+  h.pointer(portGrip, 'pointerdown', { pointerId: 2, clientY: 200 });
   h.pointer('lvP', 'pointermove', { pointerId: 2, clientY: 170 });
   assert.ok(h.read('S.lever[0]') > 0);
 });
@@ -60,7 +60,7 @@ test('All stop clears engine and thruster orders, cancels a drag, and preserves 
 test('after dragging a lever astern the arrow keys steer again', t => {
   const h = play(t);
   const track = '#lvP .track';
-  h.pointer(track, 'pointerdown', { clientY: 200 });
+  h.pointer('#lvP .knob', 'pointerdown', { clientY: 200 });
   h.pointer('lvP', 'pointermove', { clientY: 230 });
   h.pointer('lvP', 'pointerup', { clientY: 230 });
   const astern = h.read('S.lever[0]');
@@ -232,14 +232,17 @@ test('the focused rudder keeps native range keys and permits gameplay shortcuts'
 test('a second touch on the rudder cannot take over the active drag', t => {
   const h = play(t);
   const rudder = h.element('rud').parentElement;
-  h.pointer(rudder, 'pointerdown', { clientX: 540 });
+  const grip = rudder.querySelector('.helm-grip');
+  h.pointer(grip, 'pointerdown', { clientX: 640 });
+  h.pointer(rudder, 'pointermove', { clientX: 540 });
   const initial = h.read('S.rud');
   assert.ok(initial < 0);
-  h.pointer(rudder, 'pointerdown', { pointerId: 2, clientX: 740 });
+  h.pointer(grip, 'pointerdown', { pointerId: 2, clientX: 740 });
   h.pointer(rudder, 'pointermove', { pointerId: 2, clientX: 760 });
   assert.equal(h.read('S.rud'), initial);
   h.pointer(rudder, 'pointercancel', { clientX: 540 });
-  h.pointer(rudder, 'pointerdown', { pointerId: 3, clientX: 740 });
+  h.pointer(grip, 'pointerdown', { pointerId: 3, clientX: 540 });
+  h.pointer(rudder, 'pointermove', { pointerId: 3, clientX: 740 });
   assert.ok(h.read('S.rud') > 0);
 });
 

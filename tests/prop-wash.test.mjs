@@ -114,6 +114,35 @@ test('Gow-zilla emits simultaneous subsurface plumes at separate bow and stern t
   assert.ok(result.bothSurfaced);
 });
 
+test('both tunnels leave shallower, smaller and lighter wash than the main screws', t => {
+  const h = play(t);
+  const result = h.read(`(() => {
+    setShip('gow');
+    const power=.86,tick=()=>updateThrustWash([0,0],FIXED_STEP,0,0);
+    Object.assign(S,{x:0,y:0,psi:0,thrAct:power,sternThrAct:-power});
+    updateThrustWash([power,power],FIXED_STEP,0,0);
+    const depth=S.thrustWash.map(q=>q.depth),surface=[];
+    S.thrAct=S.sternThrAct=0;
+    for(let i=0;i<150;i++){
+      tick();
+      for(const q of S.thrustWash){
+        if(q.surfaceAge>=.8&&!surface[q.source])surface[q.source]={radius:q.surfaceRadius,strength:q.surfaceStrength};
+      }
+    }
+    const water=S.thrustWash.map(q=>({radius:q.radius,strength:q.strength}));
+    return {depth,water,surface};
+  })()`);
+  assert.equal(result.water.length, 4);
+  assert.equal(result.surface.filter(Boolean).length, 4);
+  for (const tunnel of [2, 3]) for (const screw of [0, 1]) {
+    assert.ok(result.depth[tunnel] < .7 * result.depth[screw]);
+    assert.ok(result.water[tunnel].radius < .8 * result.water[screw].radius);
+    assert.ok(result.water[tunnel].strength < .9 * result.water[screw].strength);
+    assert.ok(result.surface[tunnel].radius < .85 * result.surface[screw].radius);
+    assert.ok(result.surface[tunnel].strength < .9 * result.surface[screw].strength);
+  }
+});
+
 test('a released plume broadens, feeds surface bubbles and fades as the same wash drifts away', t => {
   const h = play(t);
   const plume = h.read(`(() => {

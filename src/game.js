@@ -484,13 +484,14 @@ function shedThrustBubbles(q,scale,side){
   const spread=q.surfaceRadius*.42*side;
   const patch=spawn(1,q.surfaceX-q.ay*spread,q.surfaceY+q.ax*spread,
     q.surfaceVX-q.ay*.21*side,q.surfaceVY+q.ax*.21*side,(.25+.17*q.power)*scale,rnd(1.9,3.1),.08);
-  if(patch){patch.jet=true;patch.weight=.38+.24*q.power;patch.sw=q.spin*.19;}
+  if(patch){patch.jet=true;patch.weight=(.38+.24*q.power)*(q.source>=2?.8:1);patch.sw=q.spin*.19;}
 }
 function updateThrustWash(jets,dt,currentX,currentY){
   const wash=S.thrustWash??=[],clocks=S.thrustWashClocks??=[0,0,0,0],orders=S.thrustWashOrders??=[0,0,0,0];
   const scale=Math.sqrt(SL),cx=Math.cos(S.psi),sx=Math.sin(S.psi);
   for(let i=wash.length-1;i>=0;i--){
-    const q=wash[i];
+    const q=wash[i],tunnel=q.source>=2;
+    const plumeScale=scale*(tunnel?.67:1),surfaceScale=scale*(tunnel?.78:1);
     q.age+=dt;
     const life=6.6+q.power*1.20;
     if(q.age>=life){
@@ -510,26 +511,26 @@ function updateThrustWash(jets,dt,currentX,currentY){
 
     // The jet grows from a compact core into a rolling cap as it entrains still water.
     q.phase+=q.spin*dt/(1+.72*q.age);
-    const roll=(.065+(1.03+.60*q.power)*spread)*scale;
+    const roll=(.065+(1.03+.60*q.power)*spread)*plumeScale;
     const across=roll*Math.sin(q.phase);
     q.x=q.cx-q.ay*across;
     q.y=q.cy+q.ax*across;
-    q.radius=q.initialRadius+(1.17+.87*q.power)*spread*scale;
+    q.radius=q.initialRadius+(1.17+.87*q.power)*spread*plumeScale;
     q.spread=spread;
     q.strength=q.density*(.67+.33*ssm(0,.23,q.age))*Math.exp(-q.age/4.75)*(1-ssm(life-2.5,life,q.age));
     // Air rises out of an upper lobe. The turbulent water still moves below that lobe after it vents.
-    q.level=Math.max(.42*scale,q.level-(.39+.65*q.power+.40*ssm(.13,.88,q.age))*scale*dt);
-    q.depth=Math.max(.23*scale,q.level-.43*roll*Math.cos(q.phase));
+    q.level=Math.max(.42*plumeScale,q.level-(.39+.65*q.power+.40*ssm(.13,.88,q.age))*scale*dt);
+    q.depth=Math.max(.23*plumeScale,q.level-.43*roll*Math.cos(q.phase));
 
     if(q.surfaceAge>=0){
       q.surfaceAge+=dt;
       const slow=Math.exp(-dt*(.67+.61*ssm(0,2.8,q.surfaceAge)));
       q.surfaceVX*=slow;q.surfaceVY*=slow;
       q.surfaceX+=(q.surfaceVX+currentX)*dt;q.surfaceY+=(q.surfaceVY+currentY)*dt;
-      q.surfaceRadius=(.52+(.31+.19*q.power)*ssm(0,1.9,q.surfaceAge))*scale;
-      q.surfaceStrength=(.15+.31*q.power)*ssm(0,.43,q.surfaceAge)*(1-ssm(1.2,3.85,q.surfaceAge));
+      q.surfaceRadius=(.52+(.31+.19*q.power)*ssm(0,1.9,q.surfaceAge))*surfaceScale;
+      q.surfaceStrength=(.15+.31*q.power)*ssm(0,.43,q.surfaceAge)*(1-ssm(1.2,3.85,q.surfaceAge))*(tunnel?.8:1);
       if(q.power>.44&&q.surfaceAge>=q.shedAgainAt){
-        shedThrustBubbles(q,scale,-q.ventSide);
+        shedThrustBubbles(q,surfaceScale,-q.ventSide);
         q.shedAgainAt=Infinity;
       }
       continue;
@@ -543,8 +544,8 @@ function updateThrustWash(jets,dt,currentX,currentY){
     q.surfaceX=airX;q.surfaceY=airY;
     q.surfaceVX=q.vx*.64-q.ay*q.ventSide*.45*scale;
     q.surfaceVY=q.vy*.64+q.ax*q.ventSide*.45*scale;
-    q.surfaceAge=0;q.surfaceRadius=.52*scale;
-    shedThrustBubbles(q,scale,q.ventSide);
+    q.surfaceAge=0;q.surfaceRadius=.52*surfaceScale;
+    shedThrustBubbles(q,surfaceScale,q.ventSide);
   }
 
   const tunnelAuthority=clamp(1-Math.abs(S.u)/4,0,1),hasSternThruster=physics.sternThrusterForce>0;
@@ -563,17 +564,19 @@ function updateThrustWash(jets,dt,currentX,currentY){
     const bend=tunnel?rnd(-.25,.25):order>0?-.78*(.72+.28*power)*S.rud/35+side*.082:side*.59;
     const ax=Math.cos(heading),ay=Math.sin(heading);
     const x=S.x+along*cx-lateral*sx,y=S.y+along*sx+lateral*cx;
-    const depth=(tunnel?rnd(.94,1.15):rnd(1.39,1.71))*scale,initialRadius=rnd(.27,.36)*scale;
-    const speed=(tunnel?2.45+4.5*power:2.+5.05*power)*rnd(.85,1.14);
+    // Tunnel wash starts shallower and entrains a narrower column of water.
+    const depth=(tunnel?rnd(.75,.91):rnd(1.39,1.71))*scale,initialRadius=rnd(.27,.36)*scale*(tunnel?.82:1);
+    const speed=(tunnel?1.95+3.60*power:2.+5.05*power)*rnd(.85,1.14);
+    const densityScale=tunnel?.84:1;
     const sway=(S.v+S.r*along)*.23,carry=S.u*.27;
     const spin=(tunnel?-order:-side*order)*rnd(2.15,3.14);
     const ventSide=Math.random()<.5?-1:1;
     wash.push({x,y,cx:x,cy:y,ax,ay,vx:ax*speed,vy:ay*speed,heading,bend,spin,
       phase:rnd(0,TAU),power,speed,driftX:carry*cx-sway*sx,driftY:carry*sx+sway*cx,
-      level:depth,depth,initialRadius,radius:initialRadius,spread:0,density:.45+1.45*power,strength:.30+.96*power,
+      level:depth,depth,initialRadius,radius:initialRadius,spread:0,density:(.45+1.45*power)*densityScale,strength:(.30+.96*power)*densityScale,
       source:i,order,age:0,ventSide,ventAfter:rnd(.48,.73),shedAgainAt:rnd(.35,.67),
       surfaceAge:-1,surfaceStrength:0});
-    clocks[i]+=rnd(.86,1.14)/(5.7+(tunnel?5.2:4.4)*power);
+    clocks[i]+=rnd(.86,1.14)/(5.7+(tunnel?3.9:4.4)*power);
   }
 }
 const FIRST_GEAR_ORDER = .02;
@@ -3444,19 +3447,14 @@ function sliderNeutralGesture(reset){
     begin(e){
       second=!!tap&&tap.pointerType===e.pointerType&&e.timeStamp-tap.timeStamp<=400&&near(tap,e,18);
       down=e;tap=null;moved=false;
-      return second;
     },
-    move(e){
-      moved||=!near(down,e,8);
-      return !second||moved;
-    },
+    move(e,changed){moved||=changed||!near(down,e,8);},
     end(e){
       const short=!moved&&e.timeStamp-down.timeStamp<=350&&near(down,e,8);
       down=null;
       if(short){
         if(second)reset();else tap=e;
       }
-      return second&&!short&&!moved;
     },
     cancel(){down=tap=null;}
   };
@@ -3464,12 +3462,10 @@ function sliderNeutralGesture(reset){
 lv.forEach((el,i)=>{
   const tr=LV_TRACK[i];
   const neutral=sliderNeutralGesture(()=>setLever(i,0));
-  // grab anywhere on the track and slide: the lever moves by how far you drag, it never jumps to where you touched
   let g0=null;
-  const set=e=>setLever(i,g0.v-2*(e.clientY-g0.y)/g0.travel);
   const cancelDrag=()=>{neutral.cancel();if(!g0)return;const {id}=g0;g0=null;forgetPointer(el,id);if(el.hasPointerCapture(id))el.releasePointerCapture(id);};
   inputResetters.push(cancelDrag);propulsionInputResetters.push(cancelDrag);
-  tr.addEventListener('pointerdown',e=>{
+  LV_K[i].addEventListener('pointerdown',e=>{
     if(e.button!==0||!canDrive()||g0)return;
     const {travel,scale}=measureThrottle(tr,i);
     capturePointer(el,e.pointerId);g0={id:e.pointerId,y:e.clientY,v:S.lever[i],travel:travel*scale};neutral.begin(e);
@@ -3487,7 +3483,12 @@ lv.forEach((el,i)=>{
   });
   // bump: hold for a nudge at dead slow in gear, let go and she drops back to neutral
   LV_CAPS[i].forEach(b=>bindHoldButton(b,{kind:'bump',engine:i,direction:+b.dataset.d},()=>!g0));
-  el.addEventListener('pointermove',e=>{if(canDrive()&&g0&&g0.id===e.pointerId&&el.hasPointerCapture(e.pointerId)){neutral.move(e);set(e);}});
+  el.addEventListener('pointermove',e=>{
+    if(!canDrive()||g0?.id!==e.pointerId||!el.hasPointerCapture(e.pointerId))return;
+    const before=S.lever[i];
+    setLever(i,g0.v-2*(e.clientY-g0.y)/g0.travel);
+    neutral.move(e,S.lever[i]!==before);
+  });
   tr.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const delta={ArrowUp:.05,ArrowRight:.05,ArrowDown:-.05,ArrowLeft:-.05,PageUp:.2,PageDown:-.2}[e.key];
@@ -3498,37 +3499,37 @@ lv.forEach((el,i)=>{
 const setRud=v=>{S.rud=clamp(v,-35,35);RUD.value=S.rud;};
 function bindHelmRail(input,read,write){
   const row=input.parentElement,usable=()=>canDrive()&&!input.disabled&&!row.closest('[hidden],[inert]');
+  const grip=row.querySelector('.helm-grip'),min=+input.min,max=+input.max;
   const set=value=>{write(value);input.value=read();};
   const neutral=sliderNeutralGesture(()=>set(0));
-  let pointer=null;
-  const grip=()=>row.querySelector('.helm-grip')?.offsetWidth||46;
-  const setAt=e=>{
-    const {left,width}=input.getBoundingClientRect(),thumb=grip()*width/Math.max(1,input.offsetWidth);
-    const fraction=clamp((e.clientX-left-thumb/2)/Math.max(1,width-thumb),0,1);
-    const value=Math.round(+input.min+(input.max-input.min)*fraction);
-    set(Math.abs(value)<=1?0:value);
-  };
+  let drag=null;
   const release=()=>{
-    const id=pointer;pointer=null;forgetPointer(row,id);
-    if(id!==null&&row.hasPointerCapture(id))row.releasePointerCapture(id);
+    if(!drag)return;
+    const {id}=drag;drag=null;forgetPointer(row,id);
+    if(row.hasPointerCapture(id))row.releasePointerCapture(id);
   };
   const cancel=()=>{neutral.cancel();release();};
   inputResetters.push(cancel);
-  row.addEventListener('pointerdown',e=>{
-    if(e.button!==0||!usable()||pointer!==null)return;
-    pointer=e.pointerId;capturePointer(row,pointer);
-    // A possible second tap centres the slider without issuing another command first.
-    if(!neutral.begin(e))setAt(e);
+  grip.addEventListener('pointerdown',e=>{
+    if(e.button!==0||!usable()||drag)return;
+    const v=read(),travel=Math.max(1,input.getBoundingClientRect().width-grip.getBoundingClientRect().width);
+    capturePointer(row,e.pointerId);drag={id:e.pointerId,x:e.clientX,v,last:v,travel};neutral.begin(e);
     input.focus({preventScroll:true});e.preventDefault();
   });
-  row.addEventListener('pointermove',e=>{if(usable()&&pointer===e.pointerId&&row.hasPointerCapture(pointer)&&neutral.move(e))setAt(e);});
+  row.addEventListener('pointermove',e=>{
+    if(!usable()||drag?.id!==e.pointerId||!row.hasPointerCapture(e.pointerId))return;
+    const value=Math.round(clamp(drag.v+(max-min)*(e.clientX-drag.x)/drag.travel,min,max));
+    const changed=value!==drag.last;
+    neutral.move(e,changed);
+    if(changed){drag.last=value;set(value);}
+  });
   row.addEventListener('pointerup',e=>{
-    if(pointer!==e.pointerId)return;
+    if(drag?.id!==e.pointerId)return;
     if(!usable()){cancel();return;}
-    if(neutral.end(e))setAt(e);
+    neutral.end(e);
     release();
   });
-  for(const event of ['pointercancel','lostpointercapture'])row.addEventListener(event,e=>{if(pointer===e.pointerId)cancel();});
+  for(const event of ['pointercancel','lostpointercapture'])row.addEventListener(event,e=>{if(drag?.id===e.pointerId)cancel();});
   input.addEventListener('input',()=>{if(usable())write(+input.value);else input.value=read();});
   row.addEventListener('click',e=>e.preventDefault());
   return cancel;
