@@ -76,6 +76,41 @@ test('Gow-zilla clears the width of the reef pass with its full hull in either d
   assert.ok(clearance > 9, `closest reef clearance ${clearance} m`);
 });
 
+test('the inward and outward HUD courses guide the full yacht around the central reef', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const runs = h.read(`(() => {
+    const results = [];
+    for(const ship of ['super','ls','gow'])for(const outbound of [false,true]){
+      setShip(ship);pick(3,outbound?'reef':false);start();
+      const launch=[S.x,S.y],limit=outbound?1580:760;
+      let clearance=Infinity,passed=false;
+      for(let i=0;i<1200;i++){
+        updateNavigation(0);
+        const [x,y]=target(),course=Math.atan2(y-S.y,x-S.x);
+        const turn=Math.atan2(Math.sin(course-S.psi),Math.cos(course-S.psi));
+        S.psi+=clamp(turn,-.05,.05);
+        const hull=poly(S.x,S.y,S.psi,LEN,BEAM);
+        for(let k=0;k<hull.length;k++){
+          const a=hull[k],b=hull[(k+1)%hull.length];
+          for(let j=0;j<1;j+=.1)clearance=Math.min(clearance,-reefD(a[0]+(b[0]-a[0])*j,a[1]+(b[1]-a[1])*j));
+        }
+        S.x+=2*Math.cos(S.psi);S.y+=2*Math.sin(S.psi);
+        if(outbound?S.y>limit:S.y<limit){passed=true;break;}
+      }
+      S.x=-30;S.y=MID_Y;updateNavigation(0);
+      results.push({ship,outbound,launch,clearance,passed,west:target()[0]});
+    }
+    return results;
+  })()`);
+  for(const {ship,outbound,launch,clearance,passed,west} of runs){
+    const [x,y]=outbound?[250,770]:[0,1905];
+    assert.ok(Math.hypot(launch[0]-x,launch[1]-y)<1e-8,`${ship}: reef start is fixed in world coordinates`);
+    assert.ok(passed&&clearance>8,`${ship}: ${outbound?'outbound':'inbound'} guide clearance ${clearance} m`);
+    assert.ok(west < -20,`${ship}: the guide respects the western passage`);
+  }
+  assert.deepEqual(h.errors,[]);
+});
+
 test('the reef run: the tide runs along the pass, and driving through every ring out to sea finishes the run', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.run("document.querySelector('#berths .bc.reefrun').click();");
@@ -128,4 +163,27 @@ test('changing offshore weather preserves crest phase at the yacht', t => {
   assert.ok(Math.abs(result.phaseError) < 1e-10);
   assert.equal(result.amp, 2.8);
   assert.equal(result.uniform, 2.8);
+});
+
+test('Mission guidance rejoins the pass without cutting across the outer ridge', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const results = h.read(`(() => {
+    setShip('gow');pick(3);start();
+    return [[3800,0],[-3700,-850],[0,-3400]].map(([x,y])=>{
+      S.x=x;S.y=y;
+      let grounded=false,joined=false;
+      for(let i=0;i<1000;i++){
+        updateNavigation(1/60);
+        const [tx,ty]=target();
+        if(S.y>1440&&S.y<1535&&Math.abs(S.x)<20){joined=true;break;}
+        const d=Math.hypot(tx-S.x,ty-S.y),heading=Math.atan2(ty-S.y,tx-S.x);
+        if(d<1)break;
+        const travel=Math.min(14,d);
+        S.x+=Math.cos(heading)*travel;S.y+=Math.sin(heading)*travel;
+        grounded ||= poly(S.x,S.y,heading,LEN,BEAM).some(([x,y])=>LAND.some(land=>land.on(Math.atan2(y,x),Math.hypot(x,y))));
+      }
+      return {grounded,joined};
+    });
+  })()`);
+  for (const result of results) assert.deepEqual(result, {grounded:false,joined:true});
 });

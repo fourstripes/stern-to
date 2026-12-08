@@ -308,3 +308,28 @@ test('spray droplets never pass through or out of the hull below the deck', t =>
   assert.equal(inside, 0);
   assert.deepEqual(h.errors.map(String), []);
 });
+
+test('larger harbour routes receive a transit allowance without changing the elapsed clock', t => {
+  const h = game(t);
+  const results = h.read(`(() => {
+    const rows=[];
+    for(const id of ['super','ls','gow']){
+      setShip(id);pick(0);start();
+      const time=scoredLegTime(false), departure=scoredLegTime(true);
+      S.t=200;finish(true);
+      const score=+$('rScore').textContent, clock=$('rTime').textContent;
+      pick(3);start();
+      rows.push({time,departure,score,clock,mission:scoredLegTime(false)});
+    }
+    return rows;
+  })()`);
+  assert.deepEqual(results.map(row => row.clock), ['3:20','3:20','3:20']);
+  assert.equal(results[0].time, 170);
+  assert.equal(results[0].departure, 120);
+  assert.equal(results[0].mission, 1600);
+  assert.equal(results[0].score, 96);
+  assert.equal(results[2].score, 100);
+  for(const field of ['time','departure','mission']){
+    assert.ok(results[0][field] < results[1][field] && results[1][field] < results[2][field], field);
+  }
+});

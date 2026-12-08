@@ -25,14 +25,18 @@ test('line names remain readable as their status and individual selection change
 });
 
 test('short landscape separates equipment from the helm and restores the normal layout on close or rotation',t=>{
-  const h=fixture(t,{width:844,height:320});
+  const h=fixture(t,{width:568,height:320});
   assert.equal(h.element('app').classList.contains('mooring-split'),false);
   for(const section of ['anchors','lines','fenders']){
     h.click(section+'T');assert.equal(h.element('app').classList.contains('mooring-wide'),true);
     assert.equal(h.element('app').classList.contains('mooring-split'),true);
   }
   h.click('fendersT');assert.equal(h.element('app').classList.contains('mooring-split'),false);
-  h.click('anchorsT');h.setRect('app',{width:390,height:700});h.resize();h.frame();
+  h.click('anchorsT');h.setRect('app',{width:550,height:320});h.resize();h.frame();
+  assert.equal(h.element('app').classList.contains('mooring-split'),false);
+  h.setRect('app',{width:568,height:320});h.resize();h.frame();
+  assert.equal(h.element('app').classList.contains('mooring-split'),true);
+  h.setRect('app',{width:390,height:700});h.resize();h.frame();
   assert.equal(h.element('app').classList.contains('mooring-wide'),false);
   assert.equal(h.element('app').classList.contains('mooring-split'),false);
   assert.equal(h.element('anchorsT').getAttribute('aria-expanded'),'true');assert.deepEqual(h.errors,[]);

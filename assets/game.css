@@ -676,6 +676,11 @@ html #app.mooring-split .dock{max-width:470px}
 #menu .berths .bc em{font-size:clamp(7px,2.4cqi,11.5px);text-wrap:balance}
 #menu .berths .bc .cond{font-size:clamp(7px,2.4cqi,12px)}
 #menu .mstart,#menu .mstart .btn{font-size:clamp(8px,2.6cqi,11px)}
+@media (max-width:360px), (orientation:landscape) and (max-height:560px) and (max-width:620px){
+  #menu .mstart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+  #menu .mstart>span{grid-column:1/-1}
+  #menu .mstart .btn{padding-inline:4px}
+}
 #menu .conds label{font-size:clamp(8px,2.6cqi,12px)}
 #menu .conds b{font-size:clamp(11px,3.6cqi,16px)}
 #menu .acts .btn{font-size:clamp(10px,3.6cqi,16px);white-space:nowrap}

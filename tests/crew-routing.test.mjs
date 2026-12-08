@@ -113,3 +113,34 @@ test('Gow-zilla crew stay on the imported deck during fender and anchor work', a
   assert.deepEqual(result, {offDeck:0, stepJumps:0, deployed:[6,6], stowed:[0,0],
     anchors:2, bowAtWork:true, bowReturned:true, rejected:true});
 });
+
+test('quay contact follows Gow-zilla’s flare and grounding excludes rigged fenders', async t => {
+  const model = await localGowModel();
+  const h = createGameHarness();
+  t.after(() => h.close());
+  h.window.testGowModel = model;
+  const result = h.read(`(() => {
+    candidate=testGowModel;
+    const grounding=[];
+    for(const id of ['super','ls','gow']){
+      setShip(id);start();Object.assign(S,{x:0,y:0,psi:0});
+      const unrigged=JSON.stringify(ownPoly(false));
+      S.fendN.fill(fenderStations().length);
+      grounding.push(JSON.stringify(ownPoly(false))===unrigged);
+    }
+    S.fendN.fill(0);
+    const hull=ownPoly(),waterline=ownPoly(false);
+    const falseBowContact=[[40,3],[41,3],[41,4],[40,4]];
+    const bowFlareContact=[[35,3.1],[36,3.1],[36,3.8],[35,3.8]];
+    return {
+      grounding,
+      clearsUnderRake:!sat(hull,falseBowContact),
+      contactsBowFlare:!!sat(hull,bowFlareContact),
+      waterlineBow:Math.max(...waterline.map(([x])=>x)),
+    };
+  })()`);
+  assert.deepEqual(result.grounding, [true,true,true]);
+  assert.equal(result.clearsUnderRake, true);
+  assert.equal(result.contactsBowFlare, true);
+  assert.ok(Math.abs(result.waterlineBow - model.waterline.bow) < 1e-6);
+});

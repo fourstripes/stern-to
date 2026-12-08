@@ -151,13 +151,6 @@ function forwardFenderAt(sd,x){
   }
   return false;
 }
-function contactHullHalfWidth(x){
-  for(let i=1;i<HULL.length&&HULL[i][1]>=0;i++){
-    const [high,wide]=HULL[i-1],[low,narrow]=HULL[i];
-    if(x>=low*SL)return SB*(narrow+(wide-narrow)*(x/SL-low)/(high-low));
-  }
-  return 0;
-}
 function convexOutline(points){
   const turn=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
   const edge=points=>{const chain=[];
@@ -167,19 +160,37 @@ function convexOutline(points){
   points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   return [...edge(points),...edge(points.reverse())];
 }
-function ownPoly(forwardFenders=true){
-  const cs=Math.cos(S.psi),sn=Math.sin(S.psi),pad=fenderRadius(0)*1.8;
-  const fp=sideFenders(0)?pad:0,fs=sideFenders(1)?pad:0;
-  let outline=HULL.map(([a,d])=>[a*SL,d*SB+(a<12?(d>0?fs:d<0?-fp:0):0)]);
-  if(forwardFenders&&previewHull()){
-    const pads=[];
-    for(let i=FENDX.length;i<GOW_FENDX.length;i++)for(let sd=0;sd<2;sd++){
-      if(fenderOut(i,sd)){
-        const x=fenderX(i),reach=contactHullHalfWidth(x)+fenderRadius(i)*1.8;
-        pads.push([x,(sd?1:-1)*reach]);
+const sectionOutlines=new WeakMap();
+function sectionOutline(section){
+  let outline=sectionOutlines.get(section);
+  if(outline)return outline;
+  const {stern,bow,widths}=section,points=[];
+  // Reuse the sampled shell with fewer points for contact tests.
+  for(let i=0;i<widths.length;i+=3){
+    const x=stern+(bow-stern)*i/(widths.length-1),z=widths[i];
+    points.push([x,z],[x,-z]);
+  }
+  outline=convexOutline(points);
+  sectionOutlines.set(section,outline);
+  return outline;
+}
+function ownPoly(withFenders=true){
+  const cs=Math.cos(S.psi),sn=Math.sin(S.psi),model=previewHull();
+  const section=model&&(withFenders?model.flare:model.waterline);
+  let outline=section?sectionOutline(section):HULL.map(([a,d])=>[a*SL,d*SB]);
+  if(withFenders){
+    const pad=fenderRadius(0)*1.8,fp=sideFenders(0)?pad:0,fs=sideFenders(1)?pad:0;
+    if(fp||fs)outline=outline.map(([a,d])=>[a,d+(a<12*SL?(d>0?fs:d<0?-fp:0):0)]);
+    if(model){
+      const pads=[];
+      for(let i=FENDX.length;i<GOW_FENDX.length;i++)for(let sd=0;sd<2;sd++){
+        if(fenderOut(i,sd)){
+          const x=fenderX(i),reach=section.halfWidth(x)+fenderRadius(i)*1.8;
+          pads.push([x,(sd?1:-1)*reach]);
+        }
       }
+      if(fp||fs||pads.length)outline=convexOutline([...outline,...pads]);
     }
-    if(pads.length)outline=convexOutline([...outline,...pads]);
   }
   return outline.map(([x,z])=>[S.x+x*cs-z*sn,S.y+x*sn+z*cs]);
 }
@@ -258,10 +269,12 @@ function pickBol(ln){
       if(!spring&&side!==preferred)continue;
     }
     const from=lead(side),dx=q.x-from[0],dy=q.y-from[1],d=Math.hypot(dx,dy);
+    const al=dx*cs+dy*sn;
+    if(LV.med&&spring&&al*ln.kind>0)continue; // A reversed spring would lead through the yacht toward the quay.
     if(d>=60||!clear(from,q))continue;
     near=Math.min(near,d);
     if(d>(spring?30:24))continue;
-    const al=dx*cs+dy*sn;let sc=d;
+    let sc=d;
     if(ln.kind===1&&al<bowLead)sc+=(bowLead-al)*1.5;else if(ln.kind===-1&&al>2)sc+=(al-2)*1.5;
     else if(ln.kind===2)sc+=al>-7?(al+7)*3:0;else if(ln.kind===-2)sc+=al<7?(7-al)*3:0;
     if(sc<bs){bs=sc;bd=d;best=q;bestSide=side;}
@@ -458,11 +471,34 @@ const playerContact=()=>{
 };
 const trafficContact=o=>({id:o.tr.id,x:o.x,y:o.y,heading:o.psi,length:o.l,beam:o.b,speed:o.tr.st==='go'?o.tr.v:0});
 const inHarbour=(x,y)=>(LV.harbourZones||[]).some(([x0,y0,x1,y1])=>x>=x0*GEO&&x<=x1*GEO&&y>=y0*GEO&&y<=y1*GEO);
+const offshoreRejoinRadius=2250;
+const outsideIslandRing=()=>Math.hypot(S.x,S.y)>=offshoreRejoinRadius-85;
+function reefGuide(direction){
+  if(direction<0&&outsideIslandRing()){
+    const bearing=Math.atan2(S.y,S.x);
+    const turn=Math.atan2(Math.sin(EXIT_A-bearing),Math.cos(EXIT_A-bearing));
+    // Stay outside the ridges until the yacht lines up with the southern entrance.
+    if(Math.abs(turn)>.12){
+      const next=bearing+clamp(turn,-.16,.16);
+      return [Math.cos(next)*offshoreRejoinRadius,Math.sin(next)*offshoreRejoinRadius];
+    }
+  }
+  const ahead=S.y+28*direction;
+  if(direction>0&&ahead>=1515)return runFin().slice(0,2);
+  if(direction<0&&ahead<800)return [0,700];
+  const y=clamp(ahead,800,1515);
+  // Ease along the bends so the bow and stern stay clear. Keep the western
+  // passage available when the player is already on that side of the cardinal marks.
+  const side=S.y>1215&&S.y<1460&&S.x< -10?-1:1;
+  const bend=44*Math.exp(-(((y-1080)/95)**2));
+  const coral=33*Math.exp(-(((y-MID_Y)/85)**2))*ssm(1180,1240,y);
+  return [bend+side*coral,y];
+}
 function updateNavigation(dt=0){
   if(!S||explore)return;
-  if(reefRun){const nx=REEF_CH.filter(q=>q[1]!==MID_Y).find(q=>q[1]>S.y+25),f=runFin();navCache.path=[nx||[f[0],f[1]]];navCache.index=0;navCache.key='reef';return;}
+  if(reefRun){navCache.path=[reefGuide(1)];navCache.index=0;navCache.key='reef';return;}
   /* coming in from sea on the mission: follow the marked pass, then across the lagoon to the fuel dock */
-  if(stops&&S.stage===0&&S.mode!=='depart'&&S.y>760){const nx=[...REEF_CH].reverse().filter(q=>q[1]!==MID_Y).find(q=>q[1]<S.y-25);navCache.path=[nx||[0,700]];navCache.index=0;navCache.key='reefin';navCache.finalTarget=[slip.x,slip.y];return;}
+  if(stops&&S.stage===0&&S.mode!=='depart'&&(S.y>760||outsideIslandRing())){navCache.path=[reefGuide(-1)];navCache.index=0;navCache.key='reefin';navCache.finalTarget=[slip.x,slip.y];return;}
   const mz=S.mode!=='depart'&&!S.anchors.length&&!S.anchorCmd?medZone():null;
   const goal=S.mode==='depart'?[LV.start[0]*GEO,LV.start[1]*GEO]:mz?[mz.x,mz.y]:[slip.x,slip.y],key=lvI+'|'+shipId+'|'+S.stage+'|'+S.mode+'|'+(mz?'z':'b');
   const here=[S.x,S.y],clearance=BEAM*.5+.6*GEO;
@@ -842,7 +878,8 @@ function step(dt){
       ln.strain=ln.ten>60e3*LK&&forcing?(ln.strain||0)+dt:Math.max(0,(ln.strain||0)-dt*1.5);
       if(ln.strain>2.2){
         ln.state='stowed';ln.strain=0;if(sel===ln.i){releaseMooringInputs('haul');sel=-1;}
-        S.snap={ax:fx,ay:fy,bx:ln.bol.x,by:ln.bol.y,top:ln.bol.top||1.6,a:ln.a,b:ln.b,t:0};
+        if(!ln.side)lineSide(ln);
+        S.snap={ax:fx,ay:fy,bx:ln.bol.x,by:ln.bol.y,top:ln.bol.top||1.6,a:ln.a,side:ln.side,cross:ln.cross,t:0};
         S.shake=1;S.kick=1.6;S.damage=Math.min(100,S.damage+4);toast(ln.name.toUpperCase()+' LINE PARTED',2400);
         for(let i=0;i<28;i++){const q=Math.random();spawn(1,fx+dx*q+rnd(-1,1),fy+dy*q+rnd(-1,1),rnd(-3,3),rnd(-3,3),rnd(.6,1.2),rnd(1.2,2.8),.7);}
         wakeDrop(fx+dx*.5,fy+dy*.5,1.4);
@@ -1012,12 +1049,34 @@ let banner='';
 function allSecure(){if(state!=='play'||!S.secureReady||S.done)return;if(reefRun){S.done=true;S.secureReady=false;finish('reef');return;}S.done=true;S.secureReady=false;finish(true);}
 function medAnchors(){const cs=Math.cos(S.psi),sn=Math.sin(S.psi);
   return S.anchors.filter(a=>a.held&&!a.paying&&!a.weighing&&!a.drag&&(a.x-S.x)*cs+(a.y-S.y)*sn>LEN*.45).length;}
+function routeDistance(x,y,legs){
+  let metres=0;
+  for(const leg of legs){
+    metres+=Math.hypot(leg.x-x,leg.y-y);
+    x=leg.x;y=leg.y;
+  }
+  return metres;
+}
+function scoredLegTime(departure){
+  const base=departure?120:LV.par;
+  if(GEO===1)return base;
+  // Allow for the extra transit at six knots. Berthing and service retain their original allowance.
+  let extra;
+  if(stops&&!departure){
+    const [x,y]=REEF_CH[0];
+    extra=routeDistance(x,y,allSlips)-routeDistance(x,y,LV.stops.map(stop=>stop.slip));
+  }else{
+    extra=(GEO-1)*Math.hypot(LV.start[0]-LV.slip.x,LV.start[1]-LV.slip.y);
+  }
+  return base+Math.max(0,extra)*KN/6;
+}
 function finish(won){
   banner=won==='dep'?'dep':won==='mission'?'mission':won==='reef'?'reef':won?'won':'lost';
 
   const t=(banner==='won'&&S.secureT!=null?S.secureT:S.t)-S.legT0,hits=S.hits-S.legHits0; /* the clock stops when she is first made fast; trimming after is free */
   const medN=medZone()&&banner==='won'?medAnchors():-1,medAdj=medN<0?0:medN>=2?8:medN===1?0:-12;
-  const score=banner==='lost'?0:banner==='mission'?Math.max(0,Math.round(100-(S.dmgBank+S.damage)*.8-hits*5-Math.max(0,t-LV.par)*.05)):Math.min(100,Math.max(0,Math.round(100-S.damage*1.5-hits*6-Math.max(0,t-(banner==='dep'?120:LV.par))*.15+medAdj)));
+  const overdue=Math.max(0,t-scoredLegTime(banner==='dep'));
+  const score=banner==='lost'?0:banner==='mission'?Math.max(0,Math.round(100-(S.dmgBank+S.damage)*.8-hits*5-overdue*.05)):Math.min(100,Math.max(0,Math.round(100-S.damage*1.5-hits*6-overdue*.15+medAdj)));
   let best=0;if(banner==='won')try{const b=JSON.parse(localStorage.getItem('sternto-best')||'{}');best=b[lvI]||0;if(score>best){b[lvI]=score;localStorage.setItem('sternto-best',JSON.stringify(b));}}catch(e){}
   $('rEyebrow').textContent=banner==='mission'?'Mission complete · fuel, yard, owner, anchorage':(banner==='dep'?'Departure · ':banner==='won'?'Lines ashore · ':'Out of service · ')+LV.name;
   $('rTitle').textContent=banner==='mission'?(score>=85?'Owner delighted':score>=60?'Owner aboard':'Owner has notes'):banner==='lost'?'Call the yard':banner==='dep'?(score>=85?'Clear away':'Away, more or less'):score>=90?'Made fast':score>=70?'Alongside':'Paint owed';
@@ -1409,6 +1468,10 @@ const anchorPocketGeometries=hawseFittings.map(([face])=>face);
 const hawseSocketX=HAWSE.x+HAWSE.seat[0],hawseSocketY=HAWSE.y+HAWSE.seat[1];
 const hawseSocketZ=fittingHull(hawseSocketX,hawseSocketY)+FITTING_FACE;
 const FAIRLEAD_AFT=-23.5,fairleadHeight=x=>2.92+SHEER(x);
+function stockFairlead(x,side,sl,sb,surface=fittingHull){
+  const y=fairleadHeight(x);
+  return [rakeX(x,y)*sl,y*sl,side*(surface(x,y)+FITTING_FACE)*sb];
+}
 const WET_OUTLET={x:-19,y:.46};
 const wetOutletX=rakeX(WET_OUTLET.x,WET_OUTLET.y),wetOutletZ=fittingHull(WET_OUTLET.x,WET_OUTLET.y)+FITTING_FACE;
 const exhaustFittings=[-1,1].map(sd=>hullFitting(WET_OUTLET.x,WET_OUTLET.y,.95,.29,.12,sd,fittingHull));
@@ -2597,10 +2660,35 @@ const ML_N=12,ML_R=5;
 function updateMooringLines(){
   if(!mooringLines)return;const pos=mooringLines.geometry.attributes.position.array;let k=0;
   for(const o of obstacles){if(!o.lines)continue;o.mesh.updateMatrixWorld();const sc=o.l/50;
-    for(const l of o.lines){const [lx,lz,b]=l,y=3.1+SHEER(lx);v3a.set(rakeX(lx,y),y,lz).applyMatrix4(o.mesh.matrixWorld);v3b.set(b.x,(b.top||1.6)+.55,b.y);
+    for(const l of o.lines){const [socket,b]=l;v3a.set(...socket).applyMatrix4(o.mesh.matrixWorld);v3b.set(b.x,(b.top||1.6)+.55,b.y);
       const d=v3a.distanceTo(v3b);if(!l.L0)l.L0=d*1.03;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(.2,v3c.y-Math.min(3,Math.sqrt(Math.max(0,l.L0-d)*d)*.35));
       tubeFill(pos,k*(ML_N+1)*ML_R,v3a,v3c,v3b,ropeRad(.035*Math.max(.8,sc),v3c),ML_N,ML_R);k++;}}
   mooringLines.geometry.attributes.position.needsUpdate=true;
+}
+function sceneryMooring(boat){
+  const cs=Math.cos(boat.psi),sn=Math.sin(boat.psi),sl=boat.l/50,sb=boat.b/9.4;
+  const nearSide=side=>{
+    const z=(boat.b/2+3)*side,x=boat.x-sn*z,y=boat.y+cs*z;
+    return shoreCrewArea(x,y);
+  };
+  const side=nearSide(1)?1:nearSide(-1)?-1:0;
+  if(!side)return [];
+  const blockers=obstacles.filter(o=>o!==boat);
+  const leads=[[21,21*1.35],[FAIRLEAD_AFT,-24*1.35],[9,-3],[-11,2]];
+  return leads.flatMap(([x,target])=>{
+    const socket=stockFairlead(x,side,1,1);
+    const from=[boat.x+socket[0]*sl*cs-socket[2]*sb*sn,boat.y+socket[0]*sl*sn+socket[2]*sb*cs];
+    const tx=boat.x+cs*target*sl,ty=boat.y+sn*target*sl;
+    let best=null,distance=28;
+    for(const post of bollards){
+      const lateral=-(post.x-boat.x)*sn+(post.y-boat.y)*cs;
+      if((lateral-socket[2]*sb)*side<=0)continue;
+      const d=Math.hypot(post.x-tx,post.y-ty);
+      if(d>=distance||!segmentClear(from,[post.x,post.y],blockers.filter(o=>o!==post.dock).map(o=>o.p)))continue;
+      distance=d;best=post;
+    }
+    return best?[[socket,best]]:[];
+  });
 }
 function build3D(){
   if(lvG)disposeTransientGroup(lvG);
@@ -2609,12 +2697,7 @@ function build3D(){
   const blocks=[],parks=[]; /* empty town plots become small parks */
   for(const o of obstacles){
     if(o.kind==='boat'){const moored=!o.tr;o.mesh=makeYacht(o.look,o.l);o.mesh.scale.set(o.l/50,o.l/50,o.b/9.4);o.mesh.rotation.order='YZX';lvG.add(o.mesh);
-      if(moored){const c=Math.cos(o.psi),sn=Math.sin(o.psi),side=sd=>{const off=o.b/2+3,x=o.x-sn*sd*off,y=o.y+c*sd*off;return obstacles.some(q=>q.kind!=='boat'&&q.kind!=='isle'&&inside([x,y],q.p));};
-        const sd=side(1)?1:side(-1)?-1:0;o.quay=sd;
-        if(sd){
-          /* bow and stern lines to the nearest bollards ahead of the bow and astern of the stern */
-          const pick=(lx)=>{const tx=o.x+c*lx*o.l/50*1.35,ty=o.y+sn*lx*o.l/50*1.35;let best=null,bd=28;for(const q of bollards){const d=Math.hypot(q.x-tx,q.y-ty);if(d<bd){bd=d;best=q;}}return best;};
-          o.lines=[[21,1.9*sd,pick(21)],[-24,3.9*sd,pick(-24)],[9,4.1*sd,pick(-3/1.35)],[-11,4.2*sd,pick(2/1.35)]].filter(l=>l[2]);}} /* bow and stern lines, plus a forward and an aft spring crossing amidships */
+      if(moored)o.lines=sceneryMooring(o);
       continue;}
     if(o.kind==='isle'){ // sand shelving into the water, a grassy top
       const sg=new T3.CylinderGeometry(o.ir*.86,o.ir*1.12,3.4,32),gg=new T3.CylinderGeometry(o.ir*.55,o.ir*.7,.5,32);
@@ -2942,15 +3025,20 @@ function physGuard(){
 const hullHW=xm=>{if(previewHull())return wetBeam(xm);const x=xm/SL,P=[[25,0],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3]];if(x>=25)return 0;if(x<=-25)return 4.3*SB;
   for(let i=0;i<P.length-1;i++)if(x<=P[i][0]&&x>=P[i+1][0]){const t=(P[i][0]-x)/(P[i][0]-P[i+1][0]);return (P[i][1]+(P[i+1][1]-P[i][1])*t)*SB;}return 4.5*SB;};
 // Render the lines from the fairlead faces while keeping their force application points in the simulation.
-const fairPt=(xm,sd)=>{
+const fairPt=(xm,sd,cross=false)=>{
   const model=previewHull();
   if(model){
-    const point=xm/SL>15?model.point(38.745,7.41,sd*2.45):xm/SL<-20?model.point(-41.875,1.52,sd*4.10)
+    const point=xm/SL>15?model.point(38.745,7.41,sd*2.80):xm/SL<-20?model.point(-41.875,1.52,sd*4.10)
       :[xm,3.70,sd*(model.flare.halfWidth(xm)+.05)];
     return v3a.set(...point).applyMatrix4(own.matrixWorld);
   }
-  const x=xm/SL<-20?FAIRLEAD_AFT:xm/SL,y=fairleadHeight(x),surface=shipId==='ls'?fittingBand:fittingHull;
-  return v3a.set(rakeX(x,y)*SL,y*SL,sd*(surface(x,y)+FITTING_FACE)*SB).applyMatrix4(own.matrixWorld);
+  // Crossed stern lines exit from the transom face, clear of the sloped quarter.
+  if(cross){
+    const y=2.60;
+    return v3a.set((rakeX(-25,y)-.16)*SL,y*SL,sd*3.15*SB).applyMatrix4(own.matrixWorld);
+  }
+  const x=xm/SL<-20?FAIRLEAD_AFT:xm/SL,surface=shipId==='ls'?fittingBand:fittingHull;
+  return v3a.set(...stockFairlead(x,sd,SL,SB,surface)).applyMatrix4(own.matrixWorld);
 };
 // Weather and mission clocks advance with the simulation, including during frame catch-up.
 const ANCHORAGE_REVEAL_TIME=4.5;
@@ -3440,7 +3528,7 @@ function sync3D(dt){
   lines.forEach((ln,i)=>{
     const r=ropes[i],ld=leads[i],st=ln.state;r.visible=st==='haul'||st==='fast';ld.visible=st==='throw'||st==='haul';
     if(!r.visible&&!ld.visible)return;
-    {if(!ln.side)lineSide(ln);fairPt(ln.a,ln.side);}v3b.set(ln.bol.x,(ln.bol.top||1.6)+.5,ln.bol.y);
+    {if(!ln.side)lineSide(ln);fairPt(ln.a,ln.side,ln.cross);}v3b.set(ln.bol.x,(ln.bol.top||1.6)+.5,ln.bol.y);
     if(st==='throw'){
       if(!ln.good){const d=ln.dist||1;v3b.set(ln.fx+(ln.bol.x-ln.fx)/d*ln.reach,.2,ln.fy+(ln.bol.y-ln.fy)/d*ln.reach);}
       const t=Math.min(1,ln.t),arc=Math.sin(Math.PI*t)*5;v3b.lerpVectors(v3a,v3b,t);v3b.y+=arc*.4;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y+=arc;
@@ -3459,7 +3547,7 @@ function sync3D(dt){
   // a parted line whips back from both ends
   if(S.snap){const sn=S.snap;sn.t+=dt;const q=sn.t/1.1;whip[0].visible=whip[1].visible=q<1;
     if(q<1){const e=1-q,w=Math.sin(sn.t*16)*7*e,mx=(sn.ax+sn.bx)/2,mz=(sn.ay+sn.by)/2;
-      v3a.set(sn.a,deckY+.15,sn.b).applyMatrix4(own.matrixWorld);
+      fairPt(sn.a,sn.side,sn.cross);
       v3b.set(v3a.x+(mx-v3a.x)*e+w*.5,v3a.y+2+6*e*Math.abs(Math.sin(sn.t*11)),v3a.z+(mz-v3a.z)*e-w*.5);v3c.set((v3a.x+v3b.x)/2-w,v3a.y+5*e,(v3a.z+v3b.z)/2+w);setTube(whip[0],v3a,v3c,v3b,.13);
       v3a.set(sn.bx,sn.top+.5,sn.by);v3b.set(sn.bx+(mx-sn.bx)*e-w*.5,sn.top+1+6*e*Math.abs(Math.cos(sn.t*11)),sn.by+(mz-sn.by)*e+w*.5);v3c.set((v3a.x+v3b.x)/2+w,sn.top+5*e,(v3a.z+v3b.z)/2-w);setTube(whip[1],v3a,v3c,v3b,.13);}
     else S.snap=null;}
@@ -3638,7 +3726,7 @@ function invalidateFrame(){
 }
 function invalidateLayout(){layoutDirty=true;invalidateFrame();}
 function syncMooringLayout(){
-  const wide=!!mooringSection&&app.clientWidth>=640&&app.clientWidth>app.clientHeight&&app.clientHeight<=520;
+  const wide=!!mooringSection&&app.clientWidth>=560&&app.clientWidth>app.clientHeight&&app.clientHeight<=520;
   if(app.classList.contains('mooring-split')!==wide)releaseControls();
   app.classList.toggle('mooring-wide',wide);app.classList.toggle('mooring-split',wide);
 }

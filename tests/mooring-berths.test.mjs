@@ -82,3 +82,90 @@ test('Gow-zilla bow lines use the adjoining Inner Basin fingers when berthed bow
   assert.deepEqual(castLine(h, 0), { state: 'throw', pierX: 220, obstructions: [] });
   assert.deepEqual(castLine(h, 1), { state: 'throw', pierX: 252, obstructions: [] });
 });
+
+test('lines on neighbouring yachts leave their fairleads toward their own side of the pier', t => {
+  const h = createGameHarness();
+  t.after(() => h.close());
+  for (const level of [2, 3]) {
+    const result = h.read(`(() => {
+      pick(${level});start();sync3D(0);
+      let count=0, wrongSide=0, blocked=0, detached=0;
+      const positions=mooringLines.geometry.attributes.position.array;
+      for(const boat of obstacles.filter(o=>o.lines?.length)){
+        const cs=Math.cos(boat.psi),sn=Math.sin(boat.psi);
+        for(const [socket,post] of boat.lines){
+          const otherSide=-(post.x-boat.x)*sn+(post.y-boat.y)*cs;
+          if(otherSide*socket[2]<=0)wrongSide++;
+          const start=new T3.Vector3(...socket).applyMatrix4(boat.mesh.matrixWorld);
+          if(!segmentClear([start.x,start.z],[post.x,post.y],
+              obstacles.filter(o=>o!==boat&&o!==post.dock).map(o=>o.p)))blocked++;
+          const ring=new T3.Vector3();
+          for(let j=0;j<ML_R;j++)ring.add(new T3.Vector3().fromArray(positions,(count*(ML_N+1)*ML_R+j)*3));
+          if(ring.multiplyScalar(1/ML_R).distanceTo(start)>.001)detached++;
+          count++;
+        }
+      }
+      return {count,wrongSide,blocked,detached};
+    })()`);
+    assert.ok(result.count >= 20);
+    assert.deepEqual({wrongSide:result.wrongSide,blocked:result.blocked,detached:result.detached},
+      {wrongSide:0,blocked:0,detached:0});
+  }
+});
+
+test('a parted line still whips from the fairlead where it was fast', t => {
+  const h = createGameHarness();
+  t.after(() => h.close());
+  placeYacht(h, { level: 0, x: 0, y: 0, heading: 0 });
+  castLine(h, 2);
+  const result = h.read(`(() => {
+    const line=lines[2];
+    const ringStart=mesh=>{
+      const {R}=mesh.geometry.userData.rope,position=mesh.geometry.attributes.position.array;
+      const center=new T3.Vector3();
+      for(let i=0;i<R;i++)center.add(new T3.Vector3().fromArray(position,3*i));
+      return own.worldToLocal(center.multiplyScalar(1/R));
+    };
+    line.state='fast';line.L0=.4;line.strain=2.25;S.u=.9;
+    sync3D(0);const fast=ringStart(ropes[2]);
+    step(1/60);sync3D(0);
+    return {parted:line.state==='stowed',visible:whip[0].visible,delta:ringStart(whip[0]).distanceTo(fast)};
+  })()`);
+  assert.equal(result.parted, true);
+  assert.equal(result.visible, true);
+  assert.ok(result.delta < .001, `the rope jumped ${result.delta} m at the fairlead`);
+});
+
+test('crossed stern lines clear both procedural transoms in the Med berth', t => {
+  const h = createGameHarness();
+  t.after(() => h.close());
+  for (const ship of ['super', 'ls']) {
+    placeYacht(h, { ship, level: 1, x: 0, y: 0, heading: 0 });
+    castLine(h, 2);
+    castLine(h, 3);
+    assert.equal(castLine(h, 5).state, 'stowed', 'an aft spring cannot run astern through the hull');
+    const result = h.read(`(() => {
+      for(const line of lines.slice(2,4)) { line.state='fast';line.L0=line.dist+2; }
+      RX=S.x;RY=S.y;RP=S.psi;
+      sync3D(0);
+      return lines.slice(2,4).map(line=>{
+        const geometry=ropes[line.i].geometry, {N,R}=geometry.userData.rope;
+        const positions=geometry.attributes.position.array;
+        let previous=null, hits=0;
+        for(let i=0;i<=N;i++){
+          const center=new T3.Vector3();
+          for(let j=0;j<R;j++)center.add(new T3.Vector3().fromArray(positions,(i*R+j)*3));
+          center.multiplyScalar(1/R);
+          if(previous){
+            const delta=center.clone().sub(previous);
+            const ray=new T3.Raycaster(previous,delta.clone().normalize(),0,delta.length());
+            hits+=ray.intersectObject(ownModel,true).length;
+          }
+          previous=center;
+        }
+        return [line.cross,hits];
+      });
+    })()`);
+    assert.deepEqual(result, [[true, 0], [true, 0]]);
+  }
+});
