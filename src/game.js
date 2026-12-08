@@ -3429,21 +3429,48 @@ function heldKeys(dt){
   drive(0,'w','s');if(!sync||!(held.w||held.s))drive(1,'ArrowUp','ArrowDown');
   const rd=(held.ArrowRight?1:0)-(held.ArrowLeft?1:0);if(rd)setRud(S.rud+rd*22*dt);
 }
+function sliderNeutralGesture(reset){
+  // Pointer capture can retarget clicks. Detect the same gesture for mouse and touch.
+  const near=(a,b,distance)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)<=distance;
+  let down=null,tap=null,moved=false,second=false;
+  return {
+    begin(e){
+      second=!!tap&&tap.pointerType===e.pointerType&&e.timeStamp-tap.timeStamp<=400&&near(tap,e,18);
+      down=e;tap=null;moved=false;
+      return second;
+    },
+    move(e){
+      moved||=!near(down,e,8);
+      return !second||moved;
+    },
+    end(e){
+      const short=!moved&&e.timeStamp-down.timeStamp<=350&&near(down,e,8);
+      down=null;
+      if(short){
+        if(second)reset();else tap=e;
+      }
+      return second&&!short&&!moved;
+    },
+    cancel(){down=tap=null;}
+  };
+}
 lv.forEach((el,i)=>{
   const tr=LV_TRACK[i];
+  const neutral=sliderNeutralGesture(()=>setLever(i,0));
   // grab anywhere on the track and slide: the lever moves by how far you drag, it never jumps to where you touched
   let g0=null;
   const set=e=>setLever(i,g0.v-2*(e.clientY-g0.y)/g0.travel);
-  const cancelDrag=()=>{if(!g0)return;const {id}=g0;g0=null;forgetPointer(el,id);if(el.hasPointerCapture(id))el.releasePointerCapture(id);};
+  const cancelDrag=()=>{neutral.cancel();if(!g0)return;const {id}=g0;g0=null;forgetPointer(el,id);if(el.hasPointerCapture(id))el.releasePointerCapture(id);};
   inputResetters.push(cancelDrag);propulsionInputResetters.push(cancelDrag);
   tr.addEventListener('pointerdown',e=>{
     if(e.button!==0||!canDrive()||g0)return;
     const {travel,scale}=measureThrottle(tr,i);
-    capturePointer(el,e.pointerId);g0={id:e.pointerId,y:e.clientY,v:S.lever[i],travel:travel*scale};
+    capturePointer(el,e.pointerId);g0={id:e.pointerId,y:e.clientY,v:S.lever[i],travel:travel*scale};neutral.begin(e);
     tr.focus({preventScroll:true});e.preventDefault();
   });
   for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{
     if(g0?.id===e.pointerId){
+      if(event==='pointerup'&&canDrive())neutral.end(e);else neutral.cancel();
       g0=null;
       // After a pointer drag, Left/Right are helm shortcuts again. A
       // track reached by Tab still supports its accessible slider keys.
@@ -3453,8 +3480,7 @@ lv.forEach((el,i)=>{
   });
   // bump: hold for a nudge at dead slow in gear, let go and she drops back to neutral
   LV_CAPS[i].forEach(b=>bindHoldButton(b,{kind:'bump',engine:i,direction:+b.dataset.d},()=>!g0));
-  el.addEventListener('pointermove',e=>{if(canDrive()&&g0&&g0.id===e.pointerId&&el.hasPointerCapture(e.pointerId))set(e);});
-  tr.addEventListener('dblclick',()=>{if(canDrive())setLever(i,0);});
+  el.addEventListener('pointermove',e=>{if(canDrive()&&g0&&g0.id===e.pointerId&&el.hasPointerCapture(e.pointerId)){neutral.move(e);set(e);}});
   tr.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const delta={ArrowUp:.05,ArrowRight:.05,ArrowDown:-.05,ArrowLeft:-.05,PageUp:.2,PageDown:-.2}[e.key];
@@ -3465,25 +3491,37 @@ lv.forEach((el,i)=>{
 const setRud=v=>{S.rud=clamp(v,-35,35);RUD.value=S.rud;};
 function bindHelmRail(input,read,write){
   const row=input.parentElement,usable=()=>canDrive()&&!input.disabled&&!row.closest('[hidden],[inert]');
+  const set=value=>{write(value);input.value=read();};
+  const neutral=sliderNeutralGesture(()=>set(0));
   let pointer=null;
   const grip=()=>row.querySelector('.helm-grip')?.offsetWidth||46;
   const setAt=e=>{
     const {left,width}=input.getBoundingClientRect(),thumb=grip()*width/Math.max(1,input.offsetWidth);
     const fraction=clamp((e.clientX-left-thumb/2)/Math.max(1,width-thumb),0,1);
     const value=Math.round(+input.min+(input.max-input.min)*fraction);
-    write(Math.abs(value)<=1?0:value);input.value=read();
+    set(Math.abs(value)<=1?0:value);
   };
-  const cancel=()=>{
+  const release=()=>{
     const id=pointer;pointer=null;forgetPointer(row,id);
     if(id!==null&&row.hasPointerCapture(id))row.releasePointerCapture(id);
   };
+  const cancel=()=>{neutral.cancel();release();};
   inputResetters.push(cancel);
   row.addEventListener('pointerdown',e=>{
     if(e.button!==0||!usable()||pointer!==null)return;
-    pointer=e.pointerId;capturePointer(row,pointer);setAt(e);input.focus({preventScroll:true});e.preventDefault();
+    pointer=e.pointerId;capturePointer(row,pointer);
+    // A possible second tap centres the slider without issuing another command first.
+    if(!neutral.begin(e))setAt(e);
+    input.focus({preventScroll:true});e.preventDefault();
   });
-  row.addEventListener('pointermove',e=>{if(usable()&&pointer===e.pointerId&&row.hasPointerCapture(pointer))setAt(e);});
-  for(const event of ['pointerup','pointercancel','lostpointercapture'])row.addEventListener(event,e=>{if(pointer===e.pointerId)cancel();});
+  row.addEventListener('pointermove',e=>{if(usable()&&pointer===e.pointerId&&row.hasPointerCapture(pointer)&&neutral.move(e))setAt(e);});
+  row.addEventListener('pointerup',e=>{
+    if(pointer!==e.pointerId)return;
+    if(!usable()){cancel();return;}
+    if(neutral.end(e))setAt(e);
+    release();
+  });
+  for(const event of ['pointercancel','lostpointercapture'])row.addEventListener(event,e=>{if(pointer===e.pointerId)cancel();});
   input.addEventListener('input',()=>{if(usable())write(+input.value);else input.value=read();});
   row.addEventListener('click',e=>e.preventDefault());
   return cancel;

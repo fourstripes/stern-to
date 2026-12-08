@@ -79,6 +79,50 @@ test('a throttle grip reaches each end of its housing and disables the covered b
   assert.equal(engine.querySelector('.knob-value').textContent,'100%');
 });
 
+test('double-tapping a helm slider centres its order and respects Sync and held overrides',t=>{
+  const h=fixture(t);h.run("setShip('gow')");play(h);h.frame();
+  const tap=(target,release=target,pointerType='touch')=>{
+    const point={clientX:160,clientY:180,pointerType};
+    h.pointer(target,'pointerdown',point);h.pointer(release,'pointerup',point);
+  };
+  const port=h.element('lvP').querySelector('.track');
+  h.run('S.lever=[.4,-.6];S.sternThr=.3;setRud(14)');
+  tap(port,'lvP','mouse');tap(port,'lvP','mouse');
+  assert.deepEqual(h.read('S.lever'),[0,-.6]);
+  h.click('syncBtn');
+  tap(port,'lvP');tap(port,'lvP');
+  assert.deepEqual(h.read('S.lever'),[0,0]);
+
+  h.key('keydown','d',{target:'gl'});
+  tap('bowThrRow');tap('bowThrRow');
+  assert.deepEqual(h.read('[S.thrSet,S.thr,S.sternThr,S.rud]'),[0,1,.3,14]);
+  h.key('keyup','d',{target:'gl'});
+  assert.equal(h.read('S.thr'),0);
+  tap('sternThrRow');tap('sternThrRow');
+  assert.deepEqual(h.read('[S.sternThr,S.rud]'),[0,14]);
+  tap('rudRow');tap('rudRow');
+  assert.equal(h.read('S.rud'),0);
+});
+
+test('a drag or cancelled tap cannot complete a slider reset',t=>{
+  const h=fixture(t);play(h);
+  const down=clientX=>h.pointer('bowThrRow','pointerdown',{clientX});
+  const up=clientX=>h.pointer('bowThrRow','pointerup',{clientX});
+  const move=clientX=>h.pointer('bowThrRow','pointermove',{clientX});
+  const value=()=>h.read('S.thrSet');
+  down(175);move(200);up(200);
+  down(200);up(200);
+  assert.notEqual(value(),0);
+  down(200);h.pointer('bowThrRow','pointercancel',{clientX:200});
+  down(200);up(200);
+  assert.notEqual(value(),0);
+  h.click('pauseBtn');h.click('pauseBtn');
+  down(200);up(200);
+  assert.notEqual(value(),0);
+  down(200);up(200);
+  assert.equal(value(),0);
+});
+
 test('Help Enter preserves the Back button action without starting gameplay',t=>{
   const h=fixture(t);h.click('helpBtn');
   const event=h.key('keydown','Enter',{target:'helpClose'});

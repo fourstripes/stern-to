@@ -36,7 +36,7 @@ function failed(error) {
 retry.addEventListener('click', () => location.reload());
 
 try {
-  const { startGame } = await import('./game.js?v=20261208-gow-zilla');
+  const { startGame } = await import('./game.js?v=20261208-helm-reset');
   startGame({
     onReady: ready,
     onError: failed,
