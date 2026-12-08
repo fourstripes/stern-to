@@ -112,7 +112,7 @@ function deckSampler(geometries) {
 const deckSurface = /^(Closed_main_aft_deck|Closed_forebody_deck|Closed_swim_platform|Recessed_timber_foredeck)/i;
 
 export async function loadGowPreview() {
-  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261208-gow-matching-domes', import.meta.url);
+  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261208-gow-mast-scale', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   const group = new T3.Group(), batches = new Map(), hull = [], decks = [], hawse = [];
   group.name = 'Gow-zilla • Y706 exterior';
@@ -151,6 +151,10 @@ export async function loadGowPreview() {
     triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
   }
   const point = (x, y, z) => [x * sx, y * sx, z * sz];
+  const mountPoint = (name, fallback) => {
+    const marker = scene.getObjectByName(name);
+    return marker ? marker.getWorldPosition(new T3.Vector3()).applyMatrix4(scale).toArray() : point(...fallback);
+  };
   const outletMaterial = new T3.MeshStandardMaterial({color:0x101b24,roughness:.52});
   for (const side of [-1,1]) {
     const outlet = new T3.Mesh(new T3.BoxGeometry(.60,.21,.045),outletMaterial);
@@ -159,6 +163,8 @@ export async function loadGowPreview() {
   }
   return {
     group, waterline, flare, hawseSection, glass, point, triangles,
+    mastheadLight: mountPoint('Masthead_light_mount', [-8.51, 25.04, 0]),
+    anchorPoleMount: mountPoint('Anchor_pole_mount', [-8.8, 17, 0]),
     ...deck,
     hawsePoint: side => hawse[side < 0 ? 0 : 1].toArray(),
     outletPoint: side => [outletX,outletHeight,side*(outletHalfWidth+.054)],

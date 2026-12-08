@@ -36,9 +36,9 @@ function failed(error) {
 retry.addEventListener('click', () => location.reload());
 
 try {
-  const { startGame } = await import('./game.js?v=20261208-mission-rollers');
+  const { startGame } = await import('./game.js?v=20261208-gow-mast-scale');
   startGame({
-    loadGowModel: async () => (await import('./gow-preview.js?v=20261208-gow-matching-domes')).loadGowPreview(),
+    loadGowModel: async () => (await import('./gow-preview.js?v=20261208-gow-mast-scale')).loadGowPreview(),
     onReady: ready,
     onError: failed,
     onContextLost: () => showStatus(

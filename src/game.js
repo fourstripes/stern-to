@@ -1858,7 +1858,7 @@ function buildOwn(){
   lampP.scale.setScalar(1);lampS.scale.setScalar(1);lampM.scale.setScalar(1);lampA.scale.setScalar(1);
   if(model){
     for(const [lamp,side] of [[lampP,-1],[lampS,1]])lamp.position.set(...model.point(11.445,10.57,side*5.529));
-    lampM.position.set(...model.point(-8.51,25.04,0));
+    lampM.position.set(...model.mastheadLight);
     lampA.position.set(...model.point(-38.28,3.29,0));lampA.scale.setScalar(.68);
     for(const [eye,side] of [[anchorHawse[0],-1],[anchorHawse[1],1]]){
       eye.position.set(...model.hawsePoint(side));eye.position.z+=side*.07;
@@ -1866,7 +1866,7 @@ function buildOwn(){
       const slope=(section.halfWidth(x+.25)-section.halfWidth(x-.25))/.5;
       eye.userData.yaw=-side*Math.atan(slope);
     }
-    anchMast.position.set(...model.point(-8.8,17,0));
+    anchMast.position.set(...model.anchorPoleMount);
   }else{
     const fp=formPoint(13,6.3,3.9);
     lampP.position.set(fp[0]*SL,fp[1]*hs,-fp[2]*SB);lampS.position.set(fp[0]*SL,fp[1]*hs,fp[2]*SB);
