@@ -1,9 +1,9 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261207-dead-slow';
+import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261208-gow-zilla';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261207-yard-exit';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261208-gow-zilla';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261207-yacht-lights';
 
 export function startGame(lifecycle = {}) {
@@ -19,7 +19,7 @@ const EX={lamps:1,buoyFlash:1,boatWindows:1,roofs:1,trees:1,cloudShadow:1,shallo
 // everything below scales from the 50 m boat: SL length, SB beam, MR mass, GEO the harbour, LK line strength
 let shipId='super',LEN,BEAM,SL,SB,MR,GEO,LK,physics;
 function setShipParams(id){
-  const q=SHIPS[id];shipId=id;LEN=q.L;BEAM=q.B;SL=LEN/50;SB=BEAM/9.4;MR=q.m/5e5;GEO=id==='ls'?1.45:1;LK=Math.pow(MR,.67); // the harbour grows to take the 74 m
+  const q=SHIPS[id];shipId=id;LEN=q.L;BEAM=q.B;SL=LEN/50;SB=BEAM/9.4;MR=q.m/5e5;GEO=q.geo??1;LK=Math.pow(MR,.67);
   physics=createVesselPhysics(q);
 }
 setShipParams('super');
@@ -245,7 +245,7 @@ function buildLevel(i){
     boat:(x,y,h,l,b)=>{x*=G;y*=G;l*=G;b*=G;add('boat',poly(x,y,h*D2R,l,b),{x,y,psi:h*D2R,l,b,look:LOOKS[n++%LOOKS.length]});},
     mover:(x,y,h,l,b,tr)=>{x*=G;y*=G;l*=G;b*=G;tr={...tr,id:'traffic-'+n,wp:tr.wp.map(q=>[q[0]*G,q[1]*G]),origin:{x,y,psi:h*D2R},st:'wait',i:1,v:0,stopT:0,memory:{}};add('boat',poly(x,y,h*D2R,l,b),{x,y,psi:h*D2R,l,b,look:LOOKS[n++%LOOKS.length],tr});},
     buoy:(x,y,t)=>{buoys.push({x:x*G,y:y*G,t});}
-  });
+  },SHIPS[shipId].missionIsland);
   for(const b of REEF_BUOYS)buoys.push({...b}); /* the reef channel is marked in every harbour */
   navigationPolygons=obstacles.filter(o=>!o.tr).map(o=>o.p);trafficPolygons=navigationPolygons;
   navigationJunctions=(LV.navigation||[]).map(p=>[p[0]*G,p[1]*G]);
@@ -284,7 +284,7 @@ function reset(){
   physGood=null;physWarned=false;
   const s=reefRun?[RUN_A[0]/GEO,RUN_A[1]/GEO,RUN_A[2]]:LV.mission&&!explore?[MISSION_A[0]/GEO,MISSION_A[1]/GEO,MISSION_A[2]]:LV.start; /* the reef sits at fixed world positions, whatever the harbour scale */ /* the reef run starts inside the mouth, heading for the pass */
   tideV=(Math.random()<.5?-1:1)*(.45+.5*Math.random()); /* each run its own tide, in or out, about 0.9 to 1.8 kn */
-  S={x:s[0]*GEO,y:s[1]*GEO,stage:0,svc:null,dmgBank:0,mode:'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:[0,0,0,0,0,0,0,0],boom:null,bowX:19.5,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:s[2]*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],shiftTarget:[0,0],bumpOwned:[false,false],thr:0,thrAct:0,rud:0,
+  S={x:s[0]*GEO,y:s[1]*GEO,stage:0,svc:null,dmgBank:0,mode:'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:[0,0,0,0,0,0,0,0],boom:null,bowX:19.5,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:s[2]*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],shiftTarget:[0,0],bumpOwned:[false,false],thr:0,thrSet:0,thrAct:0,sternThr:0,sternThrAct:0,rud:0,
      damage:0,hits:0,t:0,hold:0,inPos:false,lastTouch:-9,roll:0,shake:0};
   parts=[];$('rud').value=0;cam.x=S.x;cam.y=S.y;
   lines=LINE_DEF.map((d,i)=>({i,name:d[0],kind:d[3],a:d[1]*SL,b:d[2]*SB,state:'stowed',bol:null,L0:0,t:0,ten:0,strain:0,fx:S.x,fy:S.y,ready:false,dist:999,prog:0,reach:0,good:false}));S.bowY=0;sel=-1;haul=0;anchorHold=null;$('result').hidden=true;
@@ -479,7 +479,7 @@ function propellerJet(i){
   const bollard=rpm<0?physics.thrustAstern:physics.thrustAhead;
   return direction*Math.min(Math.abs(rpm),Math.sqrt(Math.max(0,thrust)/bollard));
 }
-const MAX_THRUST_WASH=256;
+const MAX_THRUST_WASH=352; // Allow both screws and both tunnel jets to maintain a full plume.
 function shedThrustBubbles(q,scale,side){
   const spread=q.surfaceRadius*.42*side;
   const patch=spawn(1,q.surfaceX-q.ay*spread,q.surfaceY+q.ax*spread,
@@ -487,7 +487,7 @@ function shedThrustBubbles(q,scale,side){
   if(patch){patch.jet=true;patch.weight=.38+.24*q.power;patch.sw=q.spin*.19;}
 }
 function updateThrustWash(jets,dt,currentX,currentY){
-  const wash=S.thrustWash??=[],clocks=S.thrustWashClocks??=[0,0,0],orders=S.thrustWashOrders??=[0,0,0];
+  const wash=S.thrustWash??=[],clocks=S.thrustWashClocks??=[0,0,0,0],orders=S.thrustWashOrders??=[0,0,0,0];
   const scale=Math.sqrt(SL),cx=Math.cos(S.psi),sx=Math.sin(S.psi);
   for(let i=wash.length-1;i>=0;i--){
     const q=wash[i];
@@ -547,31 +547,33 @@ function updateThrustWash(jets,dt,currentX,currentY){
     shedThrustBubbles(q,scale,q.ventSide);
   }
 
-  const thruster=S.thrAct*clamp(1-Math.abs(S.u)/4,0,1);
-  for(let i=0;i<3;i++){
-    const jet=i===2?thruster:jets[i],power=Math.abs(jet),order=power>.062?sgn(jet):0;
+  const tunnelAuthority=clamp(1-Math.abs(S.u)/4,0,1),hasSternThruster=physics.sternThrusterForce>0;
+  for(let i=0;i<(hasSternThruster?4:3);i++){
+    const tunnel=i>=2;
+    const jet=tunnel?(i===2?S.thrAct:S.sternThrAct)*tunnelAuthority:jets[i];
+    const power=Math.abs(jet),order=power>.062?sgn(jet):0;
     if(order!==orders[i]){orders[i]=order;clocks[i]=0;}
     if(!order)continue;
     clocks[i]-=dt;
     if(clocks[i]>0||wash.length>=MAX_THRUST_WASH)continue;
-    const bow=i===2,side=bow?-order:i===0?-1:1;
-    const along=(bow?20:order>0?-24.1:-22.2)*SL;
-    const lateral=side*(bow?HULL_WL(20)*SB+.10:3.2*SB);
-    const heading=S.psi+(bow?side*Math.PI/2:order>0?Math.PI:side*.13)+rnd(-.057,.057);
-    const bend=bow?rnd(-.25,.25):order>0?-.78*(.72+.28*power)*S.rud/35+side*.082:side*.59;
+    const side=tunnel?-order:i===0?-1:1;
+    const along=tunnel?(i===2?physics.thrusterArm:physics.sternThrusterArm):(order>0?-24.1:-22.2)*SL;
+    const lateral=side*(tunnel?HULL_WL(along/SL)*SB+.10:3.2*SB);
+    const heading=S.psi+(tunnel?side*Math.PI/2:order>0?Math.PI:side*.13)+rnd(-.057,.057);
+    const bend=tunnel?rnd(-.25,.25):order>0?-.78*(.72+.28*power)*S.rud/35+side*.082:side*.59;
     const ax=Math.cos(heading),ay=Math.sin(heading);
     const x=S.x+along*cx-lateral*sx,y=S.y+along*sx+lateral*cx;
-    const depth=(bow?rnd(.94,1.15):rnd(1.39,1.71))*scale,initialRadius=rnd(.27,.36)*scale;
-    const speed=(bow?2.45+4.5*power:2.+5.05*power)*rnd(.85,1.14);
+    const depth=(tunnel?rnd(.94,1.15):rnd(1.39,1.71))*scale,initialRadius=rnd(.27,.36)*scale;
+    const speed=(tunnel?2.45+4.5*power:2.+5.05*power)*rnd(.85,1.14);
     const sway=(S.v+S.r*along)*.23,carry=S.u*.27;
-    const spin=(bow?-order:-side*order)*rnd(2.15,3.14);
+    const spin=(tunnel?-order:-side*order)*rnd(2.15,3.14);
     const ventSide=Math.random()<.5?-1:1;
     wash.push({x,y,cx:x,cy:y,ax,ay,vx:ax*speed,vy:ay*speed,heading,bend,spin,
       phase:rnd(0,TAU),power,speed,driftX:carry*cx-sway*sx,driftY:carry*sx+sway*cx,
       level:depth,depth,initialRadius,radius:initialRadius,spread:0,density:.45+1.45*power,strength:.30+.96*power,
       source:i,order,age:0,ventSide,ventAfter:rnd(.48,.73),shedAgainAt:rnd(.35,.67),
       surfaceAge:-1,surfaceStrength:0});
-    clocks[i]+=rnd(.86,1.14)/(5.7+(bow?5.2:4.4)*power);
+    clocks[i]+=rnd(.86,1.14)/(5.7+(tunnel?5.2:4.4)*power);
   }
 }
 const engineOrder = lever => Math.abs(lever) < .02 ? 0 : lever;
@@ -610,10 +612,14 @@ function step(dt){
     const idle = .54 * order;
     const toIdle = dockingBump && Math.abs(S.rpm[i]) < Math.abs(idle);
     const target = toIdle ? idle : order;
-    const rate = dockingBump ? (toIdle ? 4 : 1.35) * Math.abs(order) : .5;
+    // Build ahead power gradually and use the quicker ramp for braking orders.
+    const buildingAhead = order > 0 && order > S.rpm[i];
+    const rate = dockingBump ? (toIdle ? 4 : 1.35) * Math.abs(order) : buildingAhead ? .38 : .5;
     S.rpm[i] = want ? S.rpm[i] + clamp(target - S.rpm[i], -rate * dt, rate * dt) : 0;
   }
   S.thrAct+=clamp(S.thr-S.thrAct,-2.5*dt,2.5*dt);
+  const sternActual=S.sternThrAct??0;
+  S.sternThrAct=physics.sternThrusterForce?sternActual+clamp((S.sternThr??0)-sternActual,-2.5*dt,2.5*dt):0;
   const cs=Math.cos(S.psi),sn=Math.sin(S.psi),u=S.u,v=S.v,r=S.r;
   const S2=SL*SL;
   let {X,Y,N}=vesselForces(physics,S);
@@ -676,7 +682,7 @@ function step(dt){
         const Fx=tn*dx/d,Fy=tn*dy/d,bx=Fx*cs+Fy*sn,by=-Fx*sn+Fy*cs;X+=bx;Y+=by;N+=ln.a*by-ln.b*bx;
       }
       // held near its limit a line goes red, then parts with a bang
-      const forcing=Math.abs(S.rpm[0])+Math.abs(S.rpm[1])>.3||Math.abs(S.thrAct)>.6||groundSpeed>.7;
+      const forcing=Math.abs(S.rpm[0])+Math.abs(S.rpm[1])>.3||Math.abs(S.thrAct)>.6||Math.abs(S.sternThrAct)>.6||groundSpeed>.7;
       ln.strain=ln.ten>60e3*LK&&forcing?(ln.strain||0)+dt:Math.max(0,(ln.strain||0)-dt*1.5);
       if(ln.strain>2.2){
         ln.state='stowed';ln.strain=0;if(sel===ln.i){releaseMooringInputs('haul');sel=-1;}
@@ -1301,6 +1307,20 @@ function makeLS(){
   const mast=new T3.Mesh(new T3.BoxGeometry(1.1,3.4,.7).translate(-1.6,12.3,0),dk);mast.rotation.z=.12;
   g.add(mast);return g;
 }
+const GOW_LOOK={...OWN,hull:'#132736',rim:'#dce5e8',trim:'#304a59',deck:'#bf9d6c',s1:'#e7ecee',s2:'#f7fafb',s3:'#d8e2e6'};
+function makeGow(){
+  const g=makeYacht(GOW_LOOK,LEN);
+  const radar=g.userData.radar,{x,y,z}=radar.position;
+  // The raised scanner has a tapered foot and two short angled braces.
+  const mastG=mergeGeometries([
+    new T3.CylinderGeometry(.11,.22,1.00,10).translate(x,y+.23,z),
+    new T3.CylinderGeometry(.045,.075,.92,8).rotateX(.28).translate(x,y+.07,z+.16),
+    new T3.CylinderGeometry(.045,.075,.92,8).rotateX(-.28).translate(x,y+.07,z-.16)
+  ]);
+  g.add(new T3.Mesh(mastG,M(GOW_LOOK.s3,.44)));
+  radar.position.y+=.78;
+  return g;
+}
 /* portholes at a real-world size and spacing, so a bigger yacht shows more of them (one cached strip per length) */
 const portholeCache=new Map();
 /* every yacht's bottom is black antifoul below the waterline stripe: it shows when she rolls or pitches in a big sea */
@@ -1580,7 +1600,7 @@ let ownModel=null,deckY=3.38
 function buildOwn(){
   if(ownModel)disposeTransientGroup(ownModel);
   const hs=SL;
-  ownModel=shipId==='ls'?makeLS():makeYacht(OWN,LEN);ownModel.scale.set(SL,hs,SB);{const gl=M('#0c1821',.12,'#1c2633');ownModel.children.forEach(m=>{if(m.material===gl)m.material=ownGlass;});}
+  ownModel=shipId==='gow'?makeGow():shipId==='ls'?makeLS():makeYacht(OWN,LEN);ownModel.scale.set(SL,hs,SB);{const gl=M('#0c1821',.12,'#1c2633');ownModel.children.forEach(m=>{if(m.material===gl)m.material=ownGlass;});}
   own.add(ownModel);deckY=3.38*hs;
   crew.forEach(f=>{f.scale.setScalar(.7);f.visible=true;});
   crew[1].position.set(-22.5*SL,deckY,-2.8*SB);crew[2].position.set(-22.5*SL,deckY,2.8*SB);
@@ -2541,7 +2561,7 @@ function physGuard(){
   if(ok){physGood={x:S.x,y:S.y,psi:S.psi};return;}
   if(!physWarned){physWarned=true;try{console.warn('Stern-To physics recovered',JSON.stringify({lines:lines.map(l=>[l.state,l.L0,l.tl,l.strain]),anchors:S.anchors,fend:[S.fend,S.fendN,S.fStress],rpm:S.rpm,thr:S.thrAct,rud:S.rud}));}catch(e){}}
   const g=physGood||{x:LV.start[0]*GEO,y:LV.start[1]*GEO,psi:LV.start[2]*D2R};
-  S.x=g.x;S.y=g.y;S.psi=g.psi;S.u=S.v=S.r=0;S.roll=0;S.thrAct=0;S.rpm=S.rpm.map(v=>isFinite(v)?v:0);
+  S.x=g.x;S.y=g.y;S.psi=g.psi;S.u=S.v=S.r=0;S.roll=0;S.thrAct=0;S.sternThrAct=0;S.rpm=S.rpm.map(v=>isFinite(v)?v:0);
   for(const l of lines){if(!isFinite(l.L0))l.L0=10;if(!isFinite(l.ten))l.ten=0;if(!isFinite(l.tl))l.tl=0;if(!isFinite(l.strain))l.strain=0;}
   S.anchors=S.anchors.filter(a=>isFinite(a.x+a.y+a.L0));
   toast('Steadied · something jumped in the physics',1600);
@@ -2583,7 +2603,7 @@ function advanceMissionEnvironment(dt){
     if(!S.cineView){
       S.cineView={pitch,zoomMul,rotv,topDown,chase,x:camOff.x,y:camOff.y,targetX:(slip.x-S.x)*.25,targetY:(slip.y-S.y)*.25};
       if(!reduceMotion){topDown=false;chase=false;}
-      releaseControls();S.lever=[0,0];refreshModalState();
+      allStop();releaseControls();refreshModalState();
       toast('Anchorage secured · mission complete',4500);
     }
     S.cineT+=dt;
@@ -3028,25 +3048,50 @@ function sync3D(dt){
 const PTS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const pt=d=>PTS[Math.round(d/22.5)%16];
 const lat=v=>Math.abs(v)<.05?'0.0':(v<0?'◀\uFE0E ':'')+Math.abs(v).toFixed(1)+(v>0?' ▶\uFE0E':'');
-const lv=[$('lvP'),$('lvS')],LV_TRACK=lv.map(e=>e.querySelector('.track')),LV_K=lv.map(e=>e.querySelector('.knob')),LV_R=lv.map(e=>e.querySelector('.rpm')),LV_V=lv.map(e=>e.querySelector('.val')),FEND_BTNS=[...document.querySelectorAll('[data-fender]')],ANCH_BTNS=[...document.querySelectorAll('[data-anchor]')],ACT_METER=$('actBox').querySelector('.meter'),RUD_G=document.querySelector('.dock .rudrow svg'),lnBtns=[...document.querySelectorAll('.ln')],hullMeter=document.querySelector('.dmg');
-let hudKey='';
+const lv=[$('lvP'),$('lvS')],LV_TRACK=lv.map(e=>e.querySelector('.track')),LV_K=lv.map(e=>e.querySelector('.knob')),LV_R=lv.map(e=>e.querySelector('.rpm')),LV_V=LV_K.map(e=>e.querySelector('.knob-value')),LV_CAPS=lv.map(e=>[e.querySelector('.bmp[data-d="1"]'),e.querySelector('.bmp[data-d="-1"]')]),FEND_BTNS=[...document.querySelectorAll('[data-fender]')],ANCH_BTNS=[...document.querySelectorAll('[data-anchor]')],ACT_METER=$('actBox').querySelector('.meter'),lnBtns=[...document.querySelectorAll('.ln')],hullMeter=document.querySelector('.dmg');
+const RUD=$('rud'),THRUSTERS=['bowThr','sternThr'].map(id=>({input:$(id),row:$(id+'Row'),readout:$(id+'Pct')}));
+const helmSide=value=>value<0?'port':value>0?'starboard':'neutral';
+function paintHelmRail(row,value){
+  row.dataset.side=helmSide(value);
+  row.style.setProperty('--helm-pos',(value+1)*50+'%');
+}
+function measureThrottle(track,i){
+  const {top,height}=track.getBoundingClientRect(),localHeight=track.offsetHeight,grip=LV_K[i].offsetHeight;
+  const scale=localHeight&&height?height/localHeight:1;
+  const [ahead,astern]=LV_CAPS[i].map(cap=>cap.getBoundingClientRect());
+  return {grip,scale,travel:Math.max(1,localHeight-grip),ahead:(ahead.bottom-top)/scale,astern:(astern.top-top)/scale};
+}
+let hudKey='',throttleGeometry=[];
 function hudFast(){
-  const key=S.lever[0]+'|'+S.lever[1]+'|'+S.rpm[0].toFixed(3)+'|'+S.rpm[1].toFixed(3)+'|'+S.thr+'|'+S.rud+'|'+sync;if(key===hudKey)return;hudKey=key;
-  for(let i=0;i<2;i++){
-    const l=engineOrder(S.lever[i]),n=S.rpm[i],el=lv[i];
-    LV_K[i].style.top=(1-l)*50+'%';el.classList.toggle('neutral',l===0);
-    const r=LV_R[i];r.style.height=Math.abs(n)*50+'%';r.style.top=n>=0?(50-Math.abs(n)*50)+'%':'50%';
-    LV_V[i].textContent=l===0?'STOP':(l>0?'AHD ':'AST ')+Math.round(Math.abs(l)*100);
-    LV_TRACK[i].setAttribute('aria-valuenow',Math.round(l*100));
-    LV_TRACK[i].setAttribute('aria-valuetext',l===0?'Neutral':(l>0?'Ahead ':'Astern ')+Math.round(Math.abs(l)*100)+' percent');
+  const key=[shipId,S.lever[0],S.lever[1],S.rpm[0].toFixed(3),S.rpm[1].toFixed(3),S.thr,S.sternThr,S.rud,sync].join('|');
+  if(key===hudKey)return;hudKey=key;
+  const stern=THRUSTERS[1],hasStern=shipId==='gow';
+  if(stern.row.hidden===hasStern){
+    stern.row.hidden=!hasStern;stern.input.disabled=!hasStern;
+    $('dock').classList.toggle('has-stern',hasStern);invalidateLayout();
   }
-  $('thL').classList.toggle('on',S.thr<0);$('thR').classList.toggle('on',S.thr>0);
+  for(let i=0;i<2;i++){
+    const l=engineOrder(S.lever[i]),n=S.rpm[i],el=lv[i],percent=Math.round(Math.abs(l)*100);
+    const {grip,travel,ahead,astern}=throttleGeometry[i]??measureThrottle(LV_TRACK[i],i);
+    const position=grip/2+(1-l)*travel/2;
+    LV_K[i].style.top=position+'px';el.classList.toggle('neutral',l===0);
+    LV_CAPS[i][0].disabled=!S.bumpOwned[i]&&l>0&&position-grip/2<=ahead;
+    LV_CAPS[i][1].disabled=!S.bumpOwned[i]&&l<0&&position+grip/2>=astern;
+    const r=LV_R[i];r.style.height=Math.abs(n)*50+'%';r.style.top=n>=0?(50-Math.abs(n)*50)+'%':'50%';
+    LV_V[i].textContent=percent+'%';
+    LV_TRACK[i].setAttribute('aria-valuenow',Math.round(l*100));
+    LV_TRACK[i].setAttribute('aria-valuetext',l===0?'Neutral':(l>0?'Ahead ':'Astern ')+percent+' percent');
+  }
+  for(const [{input,row,readout},value] of [[THRUSTERS[0],S.thr],[stern,S.sternThr]]){
+    const percent=Math.round(value*100);
+    input.value=percent;readout.textContent=Math.abs(percent)+'%';
+    input.setAttribute('aria-valuetext',percent===0?'Neutral':Math.abs(percent)+' percent '+helmSide(percent));
+    paintHelmRail(row,percent/100);
+  }
   $('rudG').style.transform='rotate('+S.rud+'deg)';
   $('syncBtn').classList.toggle('on',sync);$('syncBtn').setAttribute('aria-pressed',String(sync));
-  $('rud').setAttribute('aria-valuetext',S.rud===0?'Midships':Math.round(Math.abs(S.rud))+' degrees '+(S.rud<0?'port':'starboard'));
-  {const ri=$('rud'),md=Math.round(S.rud)===0,g=RUD_G;ri.classList.toggle('mid',md);ri.parentElement.classList.toggle('mid',md);
-   const t=(+ri.value+35)/70,a=Math.min(t,.5),b=Math.max(t,.5),pc=x=>'calc(17px + (100% - 34px) * '+x+')';
-   if(g)g.style.left=pc(t);ri.style.setProperty('--fa',pc(a));ri.style.setProperty('--fb',pc(b));}
+  RUD.setAttribute('aria-valuetext',S.rud===0?'Midships':Math.round(Math.abs(S.rud))+' degrees '+helmSide(S.rud));
+  paintHelmRail(RUD.parentElement,S.rud/35);
 }
 function updateAnchorageGoal(){
   const box=$('anchorGoal'),show=state==='play'&&stops&&stops[S.stage].anchor&&!S.done;
@@ -3116,16 +3161,17 @@ function updateMooringUI(){
     const release=selectedLine?'Let go selected line':'Let go all lines',releaseButton=$('lgBtn');
     if(releaseButton.getAttribute('aria-label')!==release){releaseButton.setAttribute('aria-label',release);releaseButton.title=release;}
     ACT_METER.hidden=false;
-    $('actFill').style.width=Math.min(100,tn/(67e3*LK)*100)+'%';$('actFill').style.background=lines.some(l=>l.strain>.35)?'var(--port)':'var(--amber)';const nm=$('actName');if(nm.textContent!==tx)nm.textContent=tx;
+    $('actFill').style.width=Math.min(100,tn/(67e3*LK)*100)+'%';$('actFill').style.background=lines.some(l=>l.strain>.35)?'var(--port)':'var(--accent)';const nm=$('actName');if(nm.textContent!==tx)nm.textContent=tx;
     $('hvBtn').classList.toggle('on',haul>0);$('slBtn').classList.toggle('on',haul<0);}
 }
 function hud(){
   {const sb=$('secureBtn'),lbl=reefRun?'Safe passage':'All secure';if(sb.textContent!==lbl)sb.textContent=lbl;const show=state==='play'&&!!S.secureReady&&!S.done&&S.mode!=='depart';if(sb.hidden===show){sb.hidden=!show;invalidateLayout&&invalidateLayout();}}
   hudFast();const now=performance.now();if(now-hudLast<1000/15)return;hudLast=now;
-  $('bTime').textContent=fmt(S.t);$('dmgBar').style.width=(100-S.damage)+'%';$('dmgBar').style.background=S.damage>60?'var(--port)':S.damage>25?'var(--amber)':'var(--stbd)';hullMeter.setAttribute('aria-valuenow',Math.round(100-S.damage));
-  const u=S.u*KN;$('iSpd').firstChild.nodeValue=(Math.abs(u)<.05?'0.0':(u<0?'▼ ':'')+Math.abs(u).toFixed(1));
+  $('bTime').textContent=fmt(S.t);$('dmgBar').style.width=(100-S.damage)+'%';$('dmgBar').style.background=S.damage>60?'var(--port)':S.damage>25?'var(--accent)':'var(--stbd)';hullMeter.setAttribute('aria-valuenow',Math.round(100-S.damage));
+  const {vx,vy}=playerContact();
+  $('iSpd').firstChild.nodeValue=(Math.hypot(vx,vy)*KN).toFixed(1);
   $('iBow').textContent=lat((S.v+S.r*20*SL)*KN);$('iStern').textContent=lat((S.v-S.r*22*SL)*KN);
-  $('iRud').textContent=Math.round(Math.abs(S.rud))+'°'+(S.rud<0?' P':S.rud>0?' S':'');$('rudN').style.transform='rotate('+S.rud+'deg)';
+  $('iRud').textContent=Math.round(Math.abs(S.rud))+'°'+(S.rud<0?' P':S.rud>0?' S':'');$('rudN').style.transform='rotate('+S.rud+'deg)';$('rudN').dataset.side=S.rud<0?'port':S.rud>0?'stbd':'';
   $('iHdg').textContent=String(Math.round((((S.psi/D2R+90)%360)+360)%360)%360).padStart(3,'0')+'°';
   $('iWind').textContent=Math.round(windSpd()*KN);$('wArrow').style.transform='rotate('+(env.wFrom+180+yawE/D2R)+'deg)';$('nMark').style.transform='rotate('+yawE/D2R+'deg)';
   $('iDist').firstChild.nodeValue=Math.round(Math.hypot(slip.x-S.x,slip.y-S.y));
@@ -3171,6 +3217,7 @@ function measureLayout(){
   // In short landscape, frame the boat over the helm side, clear of the open equipment card.
   viewOffsetX=app.classList.contains('mooring-split')?Math.round(app.clientWidth/2-(dr.left-ar.left+dr.width/2)):0;
   app.style.setProperty('--bot',botH+'px');app.style.setProperty('--top',topH+'px');resize();
+  throttleGeometry=LV_TRACK.map(measureThrottle);hudKey='';
 }
 function frame(now){
   rafId=0;if(document.hidden||contextUnavailable)return;
@@ -3286,13 +3333,13 @@ const hudEl=document.querySelector('.hud'),ptr=$('ptr');
 
 /* ---------- controls ---------- */
 let sync=false;const held=Object.create(null),engineDetents=new Set();
-const inputSources=new Map(),capturedPointers=new Map(),inputResetters=[],engineInputResetters=[],mooringBindings=[];
+const inputSources=new Map(),capturedPointers=new Map(),inputResetters=[],propulsionInputResetters=[],mooringBindings=[];
 let holdBinding=0;
 const canDrive=()=>state==='play'&&!hold&&!(S.cineT!=null&&!S.cineDone);
 function capturePointer(el,id){try{el.setPointerCapture(id);}catch(e){/* the pointer already ended */}capturedPointers.set(id,el);}
 function forgetPointer(el,id){if(capturedPointers.get(id)===el)capturedPointers.delete(id);}
 function applyHeldInputs(){
-  let thr=0,lineHaul=0,anchorInput=null;const bumps=[null,null];
+  let thr=S?.thrSet??0,lineHaul=0,anchorInput=null;const bumps=[null,null];
   for(const command of inputSources.values()){
     if(command.kind==='thruster')thr=command.direction;
     else if(command.kind==='haul')lineHaul=command.direction;
@@ -3322,7 +3369,7 @@ function bindHoldButton(button,command,before){
   const prefix='button:'+(holdBinding++)+':',active=new Set();
   const begin=source=>{if(!canDrive()||button.disabled||button.closest('[hidden],[inert]')||active.has(source)||before&&before()===false)return false;active.add(source);setHeldInput(source,command);button.classList.add('on');return true;};
   const end=source=>{if(!active.delete(source))return;setHeldInput(source,null);button.classList.toggle('on',active.size>0);};
-  const clear=()=>{for(const source of [...active])end(source);};inputResetters.push(clear);if(command.kind==='bump')engineInputResetters.push(clear);
+  const clear=()=>{for(const source of [...active])end(source);};inputResetters.push(clear);if(command.kind==='bump')propulsionInputResetters.push(clear);
   if(command.kind==='haul')mooringBindings.push({kind:'haul',button,clear});
   button.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive())return;e.preventDefault();e.stopPropagation();if(begin(prefix+'pointer:'+e.pointerId))capturePointer(button,e.pointerId);});
   for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,e=>{end(prefix+'pointer:'+e.pointerId);forgetPointer(button,e.pointerId);});
@@ -3368,10 +3415,10 @@ function releaseControls(){
   for(const key in held)delete held[key];engineDetents.clear();
   pts.clear();g2=null;
   for(const [id,el] of [...capturedPointers]){if(el.hasPointerCapture(id))el.releasePointerCapture(id);}capturedPointers.clear();
-  if(S)S.thr=0;haul=0;anchorHold=null;hudKey='';
+  haul=0;anchorHold=null;hudKey='';
 }
 const putLever=(i,v)=>{if(S.bumpOwned[i])return;if(sync)S.lever=[v,v];else S.lever[i]=v;};
-const setLever=(i,v)=>{v=clamp(v,-1,1);putLever(i,Math.abs(v)<.03?0:Math.round(v*20)/20);};
+const setLever=(i,v)=>{v=clamp(v,-1,1);putLever(i,Math.abs(v)<.02?0:Math.round(v*100)/100);};
 function toggleSync(){if(!canDrive())return;sync=!sync;if(sync&&S){const m=(S.lever[0]+S.lever[1])/2;S.lever=[m,m];}applyHeldInputs();toast(sync?'Engines synced · either lever moves both':'Engines independent',1300);}
 // keys are read every frame, so any number can be held together
 function heldKeys(dt){
@@ -3383,13 +3430,18 @@ function heldKeys(dt){
   const rd=(held.ArrowRight?1:0)-(held.ArrowLeft?1:0);if(rd)setRud(S.rud+rd*22*dt);
 }
 lv.forEach((el,i)=>{
-  const tr=el.querySelector('.track');
+  const tr=LV_TRACK[i];
   // grab anywhere on the track and slide: the lever moves by how far you drag, it never jumps to where you touched
-  let g0=null;const raw=v=>v===0?0:sgn(v)*(.13+.87*Math.abs(v)),notch=v=>Math.abs(v)<.13?0:sgn(v)*(Math.abs(v)-.13)/.87;
-  const set=e=>{if(!g0)return;const r=tr.getBoundingClientRect();setLever(i,notch(clamp(g0.v-2*(e.clientY-g0.y)/r.height,-1,1)));};
+  let g0=null;
+  const set=e=>setLever(i,g0.v-2*(e.clientY-g0.y)/g0.travel);
   const cancelDrag=()=>{if(!g0)return;const {id}=g0;g0=null;forgetPointer(el,id);if(el.hasPointerCapture(id))el.releasePointerCapture(id);};
-  inputResetters.push(cancelDrag);engineInputResetters.push(cancelDrag);
-  tr.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive()||g0)return;capturePointer(el,e.pointerId);g0={id:e.pointerId,y:e.clientY,v:raw(S.lever[i])};tr.focus({preventScroll:true});e.preventDefault();});
+  inputResetters.push(cancelDrag);propulsionInputResetters.push(cancelDrag);
+  tr.addEventListener('pointerdown',e=>{
+    if(e.button!==0||!canDrive()||g0)return;
+    const {travel,scale}=measureThrottle(tr,i);
+    capturePointer(el,e.pointerId);g0={id:e.pointerId,y:e.clientY,v:S.lever[i],travel:travel*scale};
+    tr.focus({preventScroll:true});e.preventDefault();
+  });
   for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{
     if(g0?.id===e.pointerId){
       g0=null;
@@ -3400,7 +3452,7 @@ lv.forEach((el,i)=>{
     forgetPointer(el,e.pointerId);
   });
   // bump: hold for a nudge at dead slow in gear, let go and she drops back to neutral
-  el.querySelectorAll('.bmp').forEach(b=>bindHoldButton(b,{kind:'bump',engine:i,direction:+b.dataset.d}));
+  LV_CAPS[i].forEach(b=>bindHoldButton(b,{kind:'bump',engine:i,direction:+b.dataset.d},()=>!g0));
   el.addEventListener('pointermove',e=>{if(canDrive()&&g0&&g0.id===e.pointerId&&el.hasPointerCapture(e.pointerId))set(e);});
   tr.addEventListener('dblclick',()=>{if(canDrive())setLever(i,0);});
   tr.addEventListener('keydown',e=>{
@@ -3410,21 +3462,46 @@ lv.forEach((el,i)=>{
     if(canDrive())setLever(i,e.key==='Home'?-1:e.key==='End'?1:S.lever[i]+delta);
   });
 });
-[['thL',-1],['thR',1]].forEach(([id,d])=>bindHoldButton($(id),{kind:'thruster',direction:d}));
-{const ri=$('rud'),box=ri.parentElement,setX=e=>{const r=ri.getBoundingClientRect();const t=clamp((e.clientX-r.left-17)/Math.max(1,r.width-34),0,1);let v=Math.round(t*70-35);if(Math.abs(v)<=1)v=0;setRud(v);};
- let rudderPointer=null;inputResetters.push(()=>rudderPointer=null);
- box.addEventListener('pointerdown',e=>{if(e.button!==0||!canDrive()||rudderPointer!==null)return;rudderPointer=e.pointerId;capturePointer(box,e.pointerId);setX(e);ri.focus({preventScroll:true});e.preventDefault();});
- box.addEventListener('pointermove',e=>{if(canDrive()&&rudderPointer===e.pointerId&&box.hasPointerCapture(e.pointerId))setX(e);});
- for(const event of ['pointerup','pointercancel','lostpointercapture'])box.addEventListener(event,e=>{if(rudderPointer===e.pointerId)rudderPointer=null;forgetPointer(box,e.pointerId);});
- ri.addEventListener('input',()=>{if(canDrive())setRud(+ri.value);else ri.value=S.rud;});
- box.addEventListener('click',e=>e.preventDefault());}
-const setRud=v=>{S.rud=clamp(v,-35,35);$('rud').value=S.rud;};
+const setRud=v=>{S.rud=clamp(v,-35,35);RUD.value=S.rud;};
+function bindHelmRail(input,read,write){
+  const row=input.parentElement,usable=()=>canDrive()&&!input.disabled&&!row.closest('[hidden],[inert]');
+  let pointer=null;
+  const grip=()=>row.querySelector('.helm-grip')?.offsetWidth||46;
+  const setAt=e=>{
+    const {left,width}=input.getBoundingClientRect(),thumb=grip()*width/Math.max(1,input.offsetWidth);
+    const fraction=clamp((e.clientX-left-thumb/2)/Math.max(1,width-thumb),0,1);
+    const value=Math.round(+input.min+(input.max-input.min)*fraction);
+    write(Math.abs(value)<=1?0:value);input.value=read();
+  };
+  const cancel=()=>{
+    const id=pointer;pointer=null;forgetPointer(row,id);
+    if(id!==null&&row.hasPointerCapture(id))row.releasePointerCapture(id);
+  };
+  inputResetters.push(cancel);
+  row.addEventListener('pointerdown',e=>{
+    if(e.button!==0||!usable()||pointer!==null)return;
+    pointer=e.pointerId;capturePointer(row,pointer);setAt(e);input.focus({preventScroll:true});e.preventDefault();
+  });
+  row.addEventListener('pointermove',e=>{if(usable()&&pointer===e.pointerId&&row.hasPointerCapture(pointer))setAt(e);});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])row.addEventListener(event,e=>{if(pointer===e.pointerId)cancel();});
+  input.addEventListener('input',()=>{if(usable())write(+input.value);else input.value=read();});
+  row.addEventListener('click',e=>e.preventDefault());
+  return cancel;
+}
+bindHelmRail(RUD,()=>S.rud,setRud);
+propulsionInputResetters.push(bindHelmRail(THRUSTERS[0].input,()=>Math.round(S.thr*100),value=>{
+  S.thrSet=value/100;applyHeldInputs();
+}));
+propulsionInputResetters.push(bindHelmRail(THRUSTERS[1].input,()=>Math.round(S.sternThr*100),value=>{
+  S.sternThr=value/100;
+}));
 const allStop=()=>{
   if(state!=='play')return;
   for(const key of ['w','s','ArrowUp','ArrowDown'])delete held[key];engineDetents.clear();
-  for(const clearEngineInput of engineInputResetters)clearEngineInput();
-  S.bumpOwned.fill(false);S.lever=[0,0];
-}; // engines only; the rudder stays where it is (Midships centres it)
+  for(const clearInput of propulsionInputResetters)clearInput();
+  for(const [source,command] of inputSources)if(command.kind==='thruster')inputSources.delete(source);
+  S.bumpOwned.fill(false);S.lever=[0,0];S.thrSet=S.sternThr=0;applyHeldInputs();
+};
 $('stop').onclick=allStop;$('syncBtn').onclick=toggleSync;
 FEND_BTNS.forEach(button=>button.onclick=()=>{const value=+button.dataset.fender;setFenders(value===1||value===2?S.fend^value:value);});
 ANCH_BTNS.forEach(button=>button.onclick=()=>setAnchorSelection(+button.dataset.anchor));

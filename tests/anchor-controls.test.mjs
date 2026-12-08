@@ -74,7 +74,7 @@ test('holding chain waits after its one-metre tap then continues at the physical
 
 test('changing selection cancels captured anchor work while line, engine and thruster owners remain',t=>{
   const h=fixture(t);rig(h);select(h,2);
-  h.key('keydown','h',{target:'gl'});h.pointer('thR','pointerdown',{pointerId:2});
+  h.key('keydown','h',{target:'gl'});h.key('keydown','d',{target:'gl'});
   const bump=h.element('lvP').querySelector('[data-d="1"]');h.pointer(bump,'pointerdown',{pointerId:3});
   h.pointer('chOut','pointerdown',{pointerId:4});select(h,1);
   assert.equal(h.read('anchorHold'),null);assert.equal(h.element('chOut').hasPointerCapture(4),false);

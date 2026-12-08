@@ -23,11 +23,11 @@ function finiteScene(h, label) {
   assert.deepEqual(h.warnings, [], `${label}: no recovery warnings`);
 }
 
-test('both yachts and four harbours build, simulate and reset with real Three.js objects', t => {
+test('all yachts and four harbours build, simulate and reset with real Three.js objects', t => {
   assert.equal(THREE.REVISION, '187');
   const h = game(t);
   assert.equal(h.readyCount, 1);
-  for (const ship of ['super', 'ls']) {
+  for (const ship of ['super', 'ls', 'gow']) {
     h.run(`openMenu();setShip(${JSON.stringify(ship)});`);
     for (let level = 0; level < 4; level++) {
       const label = `${ship}, harbour ${level}`;
@@ -63,7 +63,7 @@ test('rebuilding vessels and harbours disposes owned resources and keeps shared 
   });
   let warmed;
   for (let cycle = 0; cycle < 2; cycle++) {
-    for (const ship of ['super', 'ls']) {
+    for (const ship of ['super', 'ls', 'gow']) {
       h.run(`setShip(${JSON.stringify(ship)});`);
       for (let level = 0; level < 4; level++) {
         h.run(`pick(${level});invalidateFrame();`);
@@ -80,6 +80,39 @@ test('rebuilding vessels and harbours disposes owned resources and keeps shared 
     assert.ok(h.renderer.disposals[kind] > 0, `${kind}: outgoing resources emit disposal events`);
   }
   finiteScene(h, 'rebuilt harbour');
+});
+
+test('the 102 m yacht fits the berths and can reverse clear of the shipyard', t => {
+  const h = game(t);
+  const result = h.read(`(() => {
+    setShip('gow');
+    const obstructed = (x,y,heading) => {
+      const hull = poly(x,y,heading,LEN,BEAM);
+      return obstacles.some(o=>sat(hull,o.p)) || hull.some(([hx,hy]) =>
+        reefD(hx,hy) >= 0 || LAND.some(ridge=>ridge.on(Math.atan2(hy,hx),Math.hypot(hx,hy))));
+    };
+    const blocked = [];
+    for(let i=0;i<LEVELS.length;i++){
+      pick(i);
+      if(obstructed(S.x,S.y,S.psi))blocked.push(LV.name+' start');
+      for(const stop of stops || [{name:LV.name,slip}]){
+        const berth = stop.slip;
+        if(obstructed(berth.x,berth.y,berth.h))blocked.push(stop.name+' berth');
+        if(stop.yardExit){
+          const clearX = stop.yardExit.x*GEO+LEN/2;
+          for(let x=berth.x;x<=clearX;x+=2){
+            if(obstructed(x,berth.y,berth.h)){blocked.push('Shipyard exit');break;}
+          }
+        }
+      }
+    }
+    const island = obstacles.find(o=>o.kind==='isle');
+    const islandPoints = [[island.cx,island.cy],...island.p];
+    return {blocked,islandInWater:islandPoints.every(([x,y])=>reefD(x,y)<0
+      &&LAND.every(ridge=>!ridge.on(Math.atan2(y,x),Math.hypot(x,y))))};
+  })()`);
+  assert.deepEqual(result.blocked, []);
+  assert.equal(result.islandInWater, true);
 });
 
 test('restart clears transient wake, foam, smoke, ropes and vessel motion', t => {

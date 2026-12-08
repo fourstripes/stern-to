@@ -13,11 +13,13 @@ export function createVesselPhysics(ship) {
   const surgeQuadratic = (2 * thrustAtTop - surgeLinear * vMax) / (vMax * vMax);
   return Object.freeze({
     mass: ship.m, length: ship.L, beam: ship.B,
-    mx: 1.1 * ship.m, my: 1.6 * ship.m,
+    mx: 1.17 * ship.m, my: 1.6 * ship.m,
     iz: 1.45e8 * (ship.m / 5e5) * areaScale, // a big, heavy hull: slow to start a turn and slow to stop one
     thrustAhead: ship.tA, thrustAstern: ship.tS,
     propArm: 3.2 * beamScale,
     thrusterForce: ship.thr, thrusterArm: 20 * lengthScale,
+    sternThrusterForce: ship.sternThr ?? 0,
+    sternThrusterArm: -21 * lengthScale,
     surgeLinear,
     // Propeller thrust falls away as the boat gathers way (T = T0 n|n| - k |n| u). k and the quadratic hull drag are
     // fitted so that, at full power and the rated top speed, thrust times speed is a realistic 60% of the engines'
@@ -77,9 +79,11 @@ export function vesselForces(model, state) {
     N += model.rudderArm * lateralForce - offset * axialForce;
   }
 
-  const bowThrust = state.thrAct * model.thrusterForce * clamp(1 - Math.abs(u) / 4, 0, 1);
-  Y += bowThrust;
-  N += model.thrusterArm * bowThrust;
+  const tunnelAuthority = clamp(1 - Math.abs(u) / 4, 0, 1);
+  const bowThrust = state.thrAct * model.thrusterForce * tunnelAuthority;
+  const sternThrust = (state.sternThrAct ?? 0) * model.sternThrusterForce * tunnelAuthority;
+  Y += bowThrust + sternThrust;
+  N += model.thrusterArm * bowThrust + model.sternThrusterArm * sternThrust;
   return { X, Y, N };
 }
 

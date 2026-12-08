@@ -40,10 +40,10 @@ test('short landscape separates equipment from the helm and restores the normal 
 
 test('moving the helm for short-screen equipment releases momentary input without changing latched throttle',t=>{
   const h=fixture(t,{width:844,height:320}),bump=h.element('lvP').querySelector('[data-d="1"]');
-  h.run('S.lever[1]=.6');h.pointer(bump,'pointerdown',{pointerId:71});h.pointer('thR','pointerdown',{pointerId:72});
+  h.run('S.lever[1]=.6');h.pointer(bump,'pointerdown',{pointerId:71});h.key('keydown','d',{target:'gl'});
   h.click('linesT');
   assert.deepEqual(h.read('[...S.lever,S.thr]'),[0,.6,0]);
-  assert.equal(bump.hasPointerCapture(71),false);assert.equal(h.element('thR').hasPointerCapture(72),false);
+  assert.equal(bump.hasPointerCapture(71),false);assert.equal(h.read('inputSources.has("shortcut:d")'),false);
   assert.deepEqual(h.errors,[]);
 });
 

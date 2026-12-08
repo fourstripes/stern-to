@@ -96,6 +96,24 @@ test('ahead wash bends toward the rudder order while a released parcel keeps its
   assert.ok(result.every(q => Math.abs(q.roll) > .5 && q.emitted === 1));
 });
 
+test('Gow-zilla emits simultaneous subsurface plumes at separate bow and stern tunnels', t => {
+  const h = play(t);
+  const result = h.read(`(() => {
+    setShip('gow');
+    Object.assign(S,{x:0,y:0,psi:0,thrAct:.8,sternThrAct:-.8});
+    updateThrustWash([0,0],FIXED_STEP,0,0);
+    const first = S.thrustWash.map(({source,x,y,depth,surfaceAge})=>({source,x,y,depth,surfaceAge}));
+    S.thrAct=S.sternThrAct=0;
+    for(let i=0;i<120;i++)updateThrustWash([0,0],FIXED_STEP,0,0);
+    return {first,bothSurfaced:S.thrustWash.every(q=>q.surfaceAge>=0&&q.surfaceStrength>0)};
+  })()`);
+  assert.deepEqual(result.first.map(q => q.source), [2, 3]);
+  assert.ok(result.first[0].x > 35 && result.first[0].y < 0);
+  assert.ok(result.first[1].x < -35 && result.first[1].y > 0);
+  assert.ok(result.first.every(q => q.depth > 0 && q.surfaceAge < 0));
+  assert.ok(result.bothSurfaced);
+});
+
 test('a released plume broadens, feeds surface bubbles and fades as the same wash drifts away', t => {
   const h = play(t);
   const plume = h.read(`(() => {

@@ -76,7 +76,13 @@ export function createGameHarness(options = {}) {
     if (element.id === 'gl') return box(0, 31, width, height - 31);
     if (element.id === 'dock') return box(Math.max(0, (width - 460) / 2), height - 190, Math.min(width, 460), 180);
     if (element.classList?.contains('track')) return box(element.closest('#lvP') ? width / 2 - 205 : width / 2 + 165, height - 160, 40, 110);
-    if (element.id === 'rud' || element.classList?.contains('rud')) return box(width / 2 - 125, height - 100, 250, 40);
+    if (element.classList?.contains('knob')) return box(0, 0, 42, 26);
+    if (element.classList?.contains('bmp')) {
+      const track = rect(element.closest('#lvP,#lvS').querySelector('.track'));
+      return box(track.left, element.dataset.d === '1' ? track.top : track.bottom - 30, track.width, 30);
+    }
+    if (element.classList?.contains('helm-grip')) return box(0, 0, 46, 28);
+    if (['rud', 'bowThr', 'sternThr'].includes(element.id)) return box(width / 2 - 125, height - 100, 250, 40);
     return box(10, 10, 100, 40);
   }
   window.Element.prototype.getBoundingClientRect = function () { return rect(this); };

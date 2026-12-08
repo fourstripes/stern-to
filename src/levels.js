@@ -1,9 +1,12 @@
-/* Stern-To data: the hull outline, the two yachts, the moored yachts' colours and the four harbours.
+/* Stern-To data: the hull outline, the playable yachts, the moored yachts' colours and the harbours.
    Pure data, shared by the game and its tests. Harbour coordinates are for the 50 m yacht; GEO scales them. */
 export const HULL=[[24,0],[23.3,.8],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3],[-25,-4.3],[-5,-4.7],[10,-4.5],[19,-2.9],[23.3,-.8]]; /* the stem is rounded, so contact starts where the bow visibly is */
 export const SHIPS={
  super:{name:'Superyacht',spec:'50 m · 500 t · 2 × 1,200 kW · about 16 kn',L:50,B:9.4,m:5e5,tA:180e3,tS:125e3,thr:30e3,kW:1200,kn:16},
- ls:{name:'Megayacht',spec:'74 m · 1,500 t · 2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,kW:2000,kn:17}};
+ ls:{name:'Megayacht',spec:'74 m · 1,500 t · 2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,kW:2000,kn:17,geo:1.45},
+ // Gross tonnage describes enclosed volume. Displacement and engine power are game estimates.
+ gow:{name:'M/Y Gow-zilla',spec:'102 m · 4,014 GT · 2 × 3,200 kW · about 18 kn',L:102,B:15.4,m:3.25e6,tA:630e3,tS:420e3,thr:85e3,sternThr:60e3,kW:3200,kn:18,geo:2,missionIsland:[420,307.5]}
+};
 export const LOOKS=[
  {hull:'#f3f5f6',side:'#c3ccd2',trim:'#22394a',deck:'#c8a878',s1:'#e4e9ec',s2:'#f6f8f9',s3:'#d9e0e4',wall:'#aeb9c0'},
  {hull:'#2a455b',side:'#14283a',trim:'#0e1c27',deck:'#bfa074',s1:'#e9edf0',s2:'#f6f8f9',s3:'#dfe5e8',wall:'#aeb9c0'},
@@ -38,7 +41,7 @@ export const LEVELS=[
   slip:{x:-60,y:206.6,h:0,len:64,wid:13.5,either:true},
   navigation:[[-280,270],[-120,245],[80,245],[270,245],[290,110],[290,0],[260,0],[290,-110],[285,-250],[220,-275],[150,-275],[85,-275],[0,-275],[-70,-275],[-270,-370],[140,-370],[330,300]],
   harbourZones:[[-230,190,235,255],[160,-165,335,165],[-150,-350,240,-195]],
-  build(o){
+  build(o,[islandX,islandY]=[492,432]){
    o.land(-220,-200,150,200);
    o.land(150,-200,SHIPYARD_ENTRANCE.x,-SHIPYARD_ENTRANCE.halfWidth);
    o.land(150,SHIPYARD_ENTRANCE.halfWidth,SHIPYARD_ENTRANCE.x,200);        // the island, with the yard dock cut into its east side
@@ -47,13 +50,13 @@ export const LEVELS=[
    o.boat(-32,-220,-90,34,8);o.boat(-16,-221,-90,36,8.4);o.boat(16,-222,-90,38,8.6);
    o.boat(-135,205.2,0,38,8);o.boat(15,205.5,180,44,8.6);o.boat(110,205,0,30,7);     // along the fuel quay
    o.boat(225.5,-110,90,40,8.6);o.boat(225.2,120,-90,34,8);                          // alongside the east face
-   o.isle(492,432,36);
+   o.isle(islandX,islandY,36);
    // traffic: a boat crosses the yard entrance as you arrive, another comes into the north basin as you leave with the owner
    o.mover(272,-360,90,30,7,{wp:[[272,-360],[290,-110],[290,110],[280,360]],spd:4.2,stage:1,near:[181,0,190],name:'Coastal launch'});
    o.mover(440,-285,180,34,7.6,{wp:[[440,-285],[220,-285],[80,-285],[-80,-285]],spd:3.4,stage:3,leave:[0,-229.5,14],name:'Inbound launch'});
    // IALA region A lateral marks (red to port entering), plus an east cardinal off the island
    o.buoy(232,22,'red');o.buoy(232,-22,'green');
    o.buoy(110,-212,'red');o.buoy(110,-312,'green');o.buoy(170,-205,'red');o.buoy(170,-318,'green');
-   o.buoy(552,432,'east');o.buoy(-190,226,'red');o.buoy(-190,292,'green');o.buoy(240,-70,'east');                                                               // the little island off the south-east point
+   o.buoy(islandX+60,islandY,'east');o.buoy(-190,226,'red');o.buoy(-190,292,'green');o.buoy(240,-70,'east');
   }}
 ];

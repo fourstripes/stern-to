@@ -25,20 +25,58 @@ test('native rudder input updates simulation steering and its accessible value',
   assert.equal(h.read('S.rud'),12);assert.equal(h.element('rud').getAttribute('aria-valuetext'),'12 degrees starboard');
 });
 
-test('releasing one pointer restores the other held thruster',t=>{
+test('bow thruster latches after drag and temporary keyboard orders restore it',t=>{
   const h=fixture(t);play(h);
-  h.pointer('thL','pointerdown',{pointerId:1});h.pointer('thR','pointerdown',{pointerId:2});assert.equal(h.read('S.thr'),1);
-  h.pointer('thR','pointerup',{pointerId:2});assert.equal(h.read('S.thr'),-1);
-  h.pointer('thL','pointerup',{pointerId:1});assert.equal(h.read('S.thr'),0);
+  const bow=h.element('bowThr'),centre=bow.getBoundingClientRect().left+125;
+  h.pointer('bowThrRow','pointerdown',{clientX:centre});
+  h.pointer('bowThrRow','pointermove',{clientX:centre+24.48});
+  h.pointer('bowThrRow','pointerup',{clientX:centre+24.48});
+  h.frame();
+  assert.equal(h.read('S.thr'),.24);assert.equal(h.element('bowThrPct').textContent,'24%');
+  assert.equal(h.element('bowThrRow').dataset.side,'starboard');assert.equal(bow.getAttribute('aria-valuetext'),'24 percent starboard');
+  h.key('keydown','a',{target:'gl'});h.key('keydown','d',{target:'gl'});assert.equal(h.read('S.thr'),1);
+  h.key('keyup','d',{target:'gl'});assert.equal(h.read('S.thr'),-1);
+  h.key('keyup','a',{target:'gl'});assert.equal(h.read('S.thr'),.24);
+});
+
+test('Gow-zilla has independent thrusters and reset returns both to neutral',t=>{
+  const h=fixture(t);
+  assert.equal(h.element('sternThrRow').hidden,true);
+  h.run("setShip('gow')");play(h);h.frame();
+  assert.equal(h.element('sternThrRow').hidden,false);assert.equal(h.element('sternThr').disabled,false);
+  for(const [id,value] of [['bowThr',4],['sternThr',-24]]){
+    const input=h.element(id);input.value=value;input.dispatchEvent(new h.window.Event('input',{bubbles:true}));
+  }
+  h.frame();
+  assert.deepEqual(h.read('[S.thr,S.sternThr]'),[.04,-.24]);
+  assert.equal(h.element('bowThrPct').textContent,'4%');assert.equal(h.element('sternThrPct').textContent,'24%');
+  assert.equal(h.element('sternThrRow').dataset.side,'port');
+  h.key('keydown','r',{target:'gl'});h.frame();
+  assert.deepEqual(h.read('[S.thr,S.sternThr]'),[0,0]);
+  assert.equal(h.element('sternThrPct').textContent,'0%');
 });
 
 test('keyboard and pointer holds coexist; blur clears momentary inputs while preserving latched throttle',t=>{
   const h=fixture(t);play(h);h.run('S.lever[1]=.6');
-  h.key('keydown','a',{target:'gl'});h.key('keydown',' ',{target:'thR'});assert.equal(h.read('S.thr'),1);
-  h.key('keyup',' ',{target:'thR'});assert.equal(h.read('S.thr'),-1);
+  const bow=h.element('bowThr');bow.value=4;bow.dispatchEvent(new h.window.Event('input',{bubbles:true}));
+  h.key('keydown','a',{target:'gl'});assert.equal(h.read('S.thr'),-1);
   h.pointer(h.element('lvP').querySelector('[data-d="1"]'),'pointerdown',{pointerId:3});assert.equal(h.read('S.lever[0]'),.37);
   h.window.dispatchEvent(new h.window.Event('blur'));
-  assert.equal(h.read('S.thr'),0);assert.equal(h.read('S.lever[0]'),0);assert.equal(h.read('S.lever[1]'),.6);
+  assert.equal(h.read('S.thr'),.04);assert.equal(h.read('S.lever[0]'),0);assert.equal(h.read('S.lever[1]'),.6);
+});
+
+test('a throttle grip reaches each end of its housing and disables the covered bump',t=>{
+  const h=fixture(t);play(h);
+  const engine=h.element('lvP'),track=engine.querySelector('.track'),ahead=engine.querySelector('[data-d="1"]'),astern=engine.querySelector('[data-d="-1"]');
+  h.key('keydown','End',{target:track});h.frame();
+  assert.equal(engine.querySelector('.knob').style.top,'13px');assert.equal(ahead.disabled,true);assert.equal(astern.disabled,false);
+  h.pointer(ahead,'pointerdown');assert.equal(h.read('S.lever[0]'),1);
+  h.pointer(track,'pointerdown',{pointerId:2,clientY:220});
+  h.pointer(engine,'pointermove',{pointerId:2,clientY:304});
+  h.pointer(engine,'pointerup',{pointerId:2,clientY:304});h.frame();
+  assert.equal(h.read('S.lever[0]'),-1);assert.equal(engine.querySelector('.knob').style.top,'97px');
+  assert.equal(ahead.disabled,false);assert.equal(astern.disabled,true);
+  assert.equal(engine.querySelector('.knob-value').textContent,'100%');
 });
 
 test('Help Enter preserves the Back button action without starting gameplay',t=>{

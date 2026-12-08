@@ -1,0 +1,387 @@
+/* The same three-column helm in port, starboard and compact landscape positions.
+   The bow-only centre is a row shorter. Engine levers span the entire housing. */
+#app #dock {
+  --helm-deck: var(--panel-solid);
+  --helm-recess: var(--panel-recess);
+  --helm-surface: var(--panel-raised);
+  --helm-edge: var(--line);
+  --helm-track: var(--pressed);
+  --helm-metal: #586a78;
+  --helm-ink: var(--ink);
+  --helm-muted: var(--dim);
+  --helm-port: #a0504f;
+  --helm-starboard: #397458;
+  --helm-port-accent: var(--port);
+  --helm-starboard-accent: var(--stbd);
+  --helm-column: 50px;
+  --helm-gap: 4px;
+  --helm-row: 46px;
+  --helm-end-row: 44px;
+  --helm-grip-width: 46px;
+  --helm-grip-height: 26px;
+  --helm-lever-width: min(42px, calc(var(--helm-column) - 6px));
+  --helm-rail-overhang: 16px;
+  --helm-face-inset: calc(var(--helm-grip-width) / 2 - var(--helm-rail-overhang));
+  --helm-action-bleed: 0px;
+  grid-template-columns: var(--helm-column) minmax(0, 1fr) var(--helm-column);
+  grid-template-areas: "port mid stbd";
+  align-items: stretch;
+  gap: var(--helm-gap);
+  width: min(412px, calc(100% - 16px));
+  max-width: calc(100% - 16px);
+  padding: 7px 6px;
+  border: 1px solid var(--helm-edge);
+  border-radius: 14px;
+  background: var(--helm-deck);
+  color: var(--helm-ink);
+  font: 500 13px/1.2 system-ui, sans-serif;
+}
+
+#app #dock.has-stern {
+  --helm-row: 44px;
+  --helm-grip-height: 24px;
+}
+
+#app #dock .g-mid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--helm-end-row) calc(var(--helm-row) + 30px) var(--helm-end-row);
+  align-items: center;
+  padding: 0;
+  gap: var(--helm-gap);
+}
+
+#app #dock.has-stern .g-mid {
+  grid-template-rows: calc(2 * var(--helm-end-row) + var(--helm-gap)) var(--helm-row) var(--helm-end-row);
+}
+
+#app #dock .lever {
+  position: relative;
+  display: grid;
+  grid-template-rows: var(--helm-end-row) minmax(0, 1fr) var(--helm-end-row);
+  align-self: stretch;
+  width: 100%;
+  gap: var(--helm-gap);
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--helm-recess);
+  box-shadow: inset 0 0 0 1px var(--helm-edge);
+  isolation: isolate;
+}
+
+#app #dock .lever.port,
+#app #dock .helm-rail[data-side="port"] {
+  --helm-direction: var(--helm-port);
+  --helm-direction-accent: var(--helm-port-accent);
+}
+
+#app #dock .lever.stbd,
+#app #dock .helm-rail[data-side="starboard"] {
+  --helm-direction: var(--helm-starboard);
+  --helm-direction-accent: var(--helm-starboard-accent);
+}
+
+#app #dock .track {
+  position: absolute;
+  inset: 2px 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  touch-action: none;
+}
+
+#app #dock .track::before {
+  left: 24%;
+  right: 24%;
+  background: var(--helm-track);
+  pointer-events: none;
+}
+
+#app #dock .rpm {
+  left: auto;
+  right: 7px;
+  width: 2px;
+  margin-left: 0;
+  opacity: .38;
+  background: var(--helm-direction-accent);
+  pointer-events: none;
+}
+
+#app #dock .knob,
+#app #dock .helm-grip {
+  position: absolute;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: var(--helm-grip-width);
+  height: var(--helm-grip-height);
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--helm-direction, var(--helm-metal));
+  color: var(--helm-ink);
+  box-shadow: 0 2px 5px #020a1066;
+  font: 600 9.5px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+#app #dock .knob {
+  inset: 50% auto auto 50%;
+  width: var(--helm-lever-width);
+}
+
+#app #dock .bmp {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-column: 1;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--helm-end-row);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: var(--helm-muted);
+  background: transparent;
+  font: 600 10.45px/1 system-ui, sans-serif;
+  letter-spacing: .04em;
+  opacity: 1;
+}
+
+#app #dock .bmp[data-d="1"] { grid-row: 1 }
+#app #dock .bmp[data-d="-1"] { grid-row: 3 }
+#app #dock .bmp:disabled { opacity: 0; pointer-events: none }
+
+#app #dock .bmp .helm-face {
+  width: 36px;
+  height: 20px;
+  border: 0;
+  background: color-mix(in srgb, var(--helm-surface) 42%, var(--helm-recess));
+}
+
+#app #dock .bmp:active .helm-face,
+#app #dock .bmp.on .helm-face {
+  background: color-mix(in srgb, var(--helm-direction) 43%, var(--helm-surface));
+  color: var(--helm-ink);
+}
+
+#app #dock .helm-thrusters {
+  grid-row: 1;
+  align-self: start;
+  display: grid;
+  grid-template-rows: var(--helm-end-row);
+  min-width: 0;
+}
+
+#app #dock.has-stern .helm-thrusters {
+  grid-template-rows: repeat(2, var(--helm-end-row));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--helm-recess) 62%, var(--helm-deck));
+}
+
+#app #dock .helm-rail {
+  position: relative;
+  display: block;
+  min-width: 0;
+  height: var(--helm-end-row);
+  margin: 0;
+  padding: 0;
+  border-radius: 7px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+#app #dock .helm-rail[hidden] { display: none }
+#app #dock .rud { grid-row: 3 }
+
+#app #dock .helm-rail input {
+  appearance: none;
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  touch-action: none;
+}
+
+#app #dock .helm-rail input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--helm-grip-width);
+  height: var(--helm-grip-height);
+  margin: 0;
+  border: 0;
+}
+
+#app #dock .helm-rail input::-moz-range-thumb {
+  width: var(--helm-grip-width);
+  height: var(--helm-grip-height);
+  border: 0;
+}
+
+#app #dock .helm-rail:has(input:focus-visible),
+#app #dock .track:focus-visible {
+  outline: 2px solid var(--helm-ink);
+  outline-offset: -1px;
+}
+
+#app #dock .helm-path {
+  position: absolute;
+  inset: 0 calc(var(--helm-grip-width) / 2);
+  pointer-events: none;
+}
+
+#app #dock #sternThrRow .helm-path { transform: translateY(-4px) }
+
+#app #dock .helm-path::before,
+#app #dock .helm-rail:is([data-side="port"], [data-side="starboard"]) .helm-path::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  height: 8px;
+  border-radius: 8px;
+  transform: translateY(-50%);
+}
+
+#app #dock .helm-path::before {
+  inset-inline: calc(-1 * var(--helm-rail-overhang));
+  background: linear-gradient(to right, var(--helm-track) calc(50% - .5px), var(--helm-muted) calc(50% - .5px) calc(50% + .5px), var(--helm-track) calc(50% + .5px));
+}
+
+#app #dock .helm-rail:is([data-side="port"], [data-side="starboard"]) .helm-path::after {
+  background: color-mix(in srgb, var(--helm-direction-accent) 60%, var(--helm-track));
+}
+
+#app #dock .helm-rail[data-side="port"] .helm-path::after {
+  left: var(--helm-pos, 50%);
+  right: 50%;
+}
+
+#app #dock .helm-rail[data-side="starboard"] .helm-path::after {
+  left: 50%;
+  right: calc(100% - var(--helm-pos, 50%));
+}
+
+#app #dock .helm-grip {
+  left: var(--helm-pos, 50%);
+  top: 50%;
+}
+
+#app #dock .helm-thrusters .helm-grip {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+}
+
+#app #dock .helm-end { font-size: 12px; line-height: 1 }
+
+#app #dock .rudrow { justify-content: center }
+
+#app #dock .rudrow svg {
+  position: static;
+  width: 14px;
+  height: 14px;
+  transform: none;
+}
+
+#app #dock #rudG { fill: currentColor }
+
+#app #dock .helm-actions {
+  grid-row: 2;
+  grid-template-columns: minmax(44px, 1fr) minmax(46px, 1.15fr) minmax(54px, 1fr);
+  margin-inline: calc(-1 * var(--helm-action-bleed));
+  gap: var(--helm-gap);
+}
+
+#app #dock .helm-actions .btn {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--helm-row);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--helm-ink);
+  font: 500 10.45px/1 system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  overflow: visible;
+}
+
+#app #dock .helm-face {
+  display: grid;
+  place-items: center;
+  height: var(--helm-grip-height);
+  box-sizing: border-box;
+  border: 1px solid var(--helm-edge);
+  border-radius: 5px;
+  background: var(--helm-surface);
+  pointer-events: none;
+}
+
+#app #dock #syncBtn .helm-face {
+  margin-inline-start: calc(var(--helm-face-inset) + var(--helm-action-bleed));
+}
+
+#app #dock #midBtn .helm-face {
+  margin-inline-end: calc(var(--helm-face-inset) + var(--helm-action-bleed));
+}
+
+#app #dock #stop .helm-face {
+  border-color: var(--helm-metal);
+  background: #313e49;
+}
+
+#app #dock .helm-actions .btn:is(:active, [aria-pressed="true"]) .helm-face {
+  border-color: var(--helm-muted);
+  background: var(--helm-track);
+}
+
+#app #dockPos {
+  top: -20px;
+  left: auto;
+  right: 7px;
+  margin-left: 0;
+}
+
+#app.mooring-split #dock {
+  --helm-column: 44px;
+  left: var(--panel-left);
+  right: auto;
+  width: min(412px, calc(100% - var(--panel-left) - var(--panel-right) - var(--mooring-width) - 12px));
+  max-width: none;
+  padding: 6px;
+  transform: none;
+  scale: 1;
+}
+
+#app.mooring-split:has(#gLines.c-tl,#gLines.c-bl) #dock { left: auto; right: var(--panel-right) }
+#app.mooring-split #dockPos { display: none }
+
+@media (max-width: 365px) {
+  #app #dock .helm-actions .btn { text-transform: none }
+}
+
+@media (max-width: 320px) {
+  #app #dock {
+    --helm-column: 46px;
+    --helm-action-bleed: 3px;
+  }
+  #app #dock .helm-actions {
+    grid-template-columns: minmax(44px, 1fr) minmax(46px, 1.15fr) minmax(59px, 1fr);
+  }
+}

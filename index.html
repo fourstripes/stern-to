@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Stern-To: a docking simulator for a 50 m twin-screw superyacht, with two yachts, four challenges, wind, swell, mooring lines and anchors.">
+<meta name="description" content="Stern-To is a twin-screw yacht docking simulator with three yachts from 50 to 102 m, wind, swell, mooring lines and anchors.">
 <title>Stern-To</title>
 <link rel="canonical" href="https://fourstripes.github.io/stern-to/">
 <meta property="og:type" content="website">
@@ -20,12 +20,13 @@
 <meta name="twitter:description" content="Put a 50 m twin-screw superyacht on the berth with wind, swell, lines and anchors. Free in your browser, no account.">
 <meta name="twitter:image" content="https://fourstripes.github.io/stern-to/assets/share.jpg">
 <meta name="twitter:image:alt" content="A white superyacht under way past an island, with the Stern-To wordmark.">
-<meta name="theme-color" content="#061620">
+<meta name="theme-color" content="#131b22">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261207-bowspray">
+<link rel="stylesheet" href="assets/game.css?v=20261208-gow-zilla">
+<link rel="stylesheet" href="assets/helm.css?v=20261208-gow-zilla">
 </head>
 <body>
 <section id="startup" class="startup" role="status" aria-live="polite" aria-atomic="true">
@@ -38,13 +39,13 @@
 </section>
 <div id="app" inert aria-busy="true">
   <canvas id="gl" tabindex="0" aria-label="Harbour view" aria-describedby="gameInstructions"></canvas>
-  <p class="sr-only" id="gameInstructions">Dock the vessel using the engine levers, rudder and mooring controls. Open Controls in the menu for keyboard and touch instructions.</p>
+  <p class="sr-only" id="gameInstructions">Dock the vessel using the engine levers, thrusters, rudder and mooring controls. Open Controls in the menu for keyboard and touch instructions.</p>
   <div id="ptr" hidden></div>
 
   <header class="hud">
     <div class="berth"><span id="bName">Fuel quay</span><span class="t" id="bTime">0:00</span><span class="dmgl">Hull</span><div class="dmg" role="meter" aria-label="Hull condition" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="dmgBar"></i></div></div>
     <dl class="inst">
-      <div><dt>Speed</dt><dd id="iSpd">0.0<small>kn</small></dd></div>
+      <div class="sog"><dt><abbr title="Speed over ground">SOG</abbr></dt><dd id="iSpd">0.0<small>kn</small></dd></div>
       <div><dt>Bow</dt><dd id="iBow">0.0</dd></div>
       <div><dt>Stern</dt><dd id="iStern">0.0</dd></div>
       <div><dt>Heading · N<span id="nMark">↑</span></dt><dd id="iHdg">000°</dd></div>
@@ -60,16 +61,38 @@
   <section class="dock pos-m" id="dock" aria-label="Bridge controls">
     <button class="dkpos" id="dockPos" title="Move the controls along the bottom" aria-label="Move the controls along the bottom">⇆</button>
     <div class="lever port" id="lvP">
-        <b>PORT</b><button class="bmp" data-d="1" aria-label="Port engine: hold ahead">AHD</button><div class="track" role="slider" tabindex="0" aria-label="Port engine" aria-orientation="vertical" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Neutral"><i class="rpm"></i><i class="knob"></i></div><button class="bmp" data-d="-1" aria-label="Port engine: hold astern">AST</button><span class="val">STOP</span>
-      </div>
+      <button type="button" class="bmp" data-d="1" aria-label="Port engine: hold ahead"><span class="helm-face">AHD</span></button>
+      <div class="track" role="slider" tabindex="0" aria-label="Port engine" aria-orientation="vertical" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Neutral"><i class="rpm" aria-hidden="true"></i><span class="knob" aria-hidden="true"><span class="knob-value">0%</span></span></div>
+      <button type="button" class="bmp" data-d="-1" aria-label="Port engine: hold astern"><span class="helm-face">AST</span></button>
+      <span class="val" aria-hidden="true" hidden>STOP</span>
+    </div>
     <div class="g g-mid">
-      <div class="thr"><button class="btn" id="thL" aria-label="Thruster: bow to port"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M16 5 7 12l9 7z" fill="currentColor"/></svg></button><span>Thruster</span><button class="btn" id="thR" aria-label="Thruster: bow to starboard"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m8 5 9 7-9 7z" fill="currentColor"/></svg></button></div>
-      <label class="rud" for="rud"><span class="rudrow"><span>Rudder <b id="rudV">midships</b></span><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><path id="rudG" d="M12 4l5 14-5-3-5 3z" fill="#ffb547"/></svg></span><input type="range" id="rud" aria-label="Rudder" aria-valuetext="Midships" min="-35" max="35" step="1" value="0"></label>
-      <div class="trio"><button class="btn" id="syncBtn" aria-pressed="false" title="Move both engines together">Sync</button><button class="btn big" id="stop">All stop</button><button class="btn" id="midBtn" title="Rudder to midships">Midships</button></div>
+      <div class="helm-thrusters" role="group" aria-label="Thrusters">
+        <label class="helm-rail" id="bowThrRow">
+          <input type="range" id="bowThr" aria-label="Bow thruster" aria-valuetext="Neutral" min="-100" max="100" step="1" value="0">
+          <span class="helm-path" aria-hidden="true"><span class="helm-grip"><span class="helm-end">↑</span><span id="bowThrPct">0%</span></span></span>
+        </label>
+        <label class="helm-rail" id="sternThrRow" hidden>
+          <input type="range" id="sternThr" aria-label="Stern thruster" aria-valuetext="Neutral" min="-100" max="100" step="1" value="0" disabled>
+          <span class="helm-path" aria-hidden="true"><span class="helm-grip"><span class="helm-end">↓</span><span id="sternThrPct">0%</span></span></span>
+        </label>
+      </div>
+      <div class="trio helm-actions">
+        <button type="button" class="btn" id="syncBtn" aria-pressed="false" title="Move both engines together"><span class="helm-face">Sync</span></button>
+        <button type="button" class="btn big" id="stop"><span class="helm-face">All stop</span></button>
+        <button type="button" class="btn" id="midBtn" title="Rudder to midships"><span class="helm-face">Midships</span></button>
+      </div>
+      <label class="helm-rail rud" id="rudRow" for="rud">
+        <input type="range" id="rud" aria-label="Rudder" aria-valuetext="Midships" min="-35" max="35" step="1" value="0">
+        <span class="helm-path" aria-hidden="true"><span class="helm-grip rudrow"><span id="rudV" hidden>midships</span><svg viewBox="0 0 24 24" width="13" height="13" focusable="false"><path id="rudG" d="M12 4l5 14-5-3-5 3z" fill="currentColor"/></svg></span></span>
+      </label>
     </div>
     <div class="lever stbd" id="lvS">
-        <b>STBD</b><button class="bmp" data-d="1" aria-label="Starboard engine: hold ahead">AHD</button><div class="track" role="slider" tabindex="0" aria-label="Starboard engine" aria-orientation="vertical" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Neutral"><i class="rpm"></i><i class="knob"></i></div><button class="bmp" data-d="-1" aria-label="Starboard engine: hold astern">AST</button><span class="val">STOP</span>
-      </div>
+      <button type="button" class="bmp" data-d="1" aria-label="Starboard engine: hold ahead"><span class="helm-face">AHD</span></button>
+      <div class="track" role="slider" tabindex="0" aria-label="Starboard engine" aria-orientation="vertical" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Neutral"><i class="rpm" aria-hidden="true"></i><span class="knob" aria-hidden="true"><span class="knob-value">0%</span></span></div>
+      <button type="button" class="bmp" data-d="-1" aria-label="Starboard engine: hold astern"><span class="helm-face">AST</span></button>
+      <span class="val" aria-hidden="true" hidden>STOP</span>
+    </div>
   </section>
     <section class="g g-lines c-tr" id="gLines" aria-label="Mooring">
       <div class="mooring-toolbar" role="group" aria-label="Equipment controls">
@@ -158,7 +181,7 @@
         <div><span class="k"><kbd>↑</kbd><kbd>↓</kbd></span><span>starboard engine</span></div>
         <div><span class="k"><kbd>Q</kbd></span><span>sync engines</span></div>
         <div><span class="k"><kbd>Space</kbd></span><span>all stop</span></div>
-        <div><span class="k"><kbd>A</kbd><kbd>D</kbd></span><span>thruster</span></div>
+        <div><span class="k"><kbd>A</kbd><kbd>D</kbd></span><span>hold bow thruster</span></div>
         <div><span class="k"><kbd>←</kbd><kbd>→</kbd></span><span>rudder</span></div>
         <div><span class="k"><kbd>C</kbd></span><span>rudder centre</span></div>
         <div><span class="k"><kbd>F</kbd></span><span>fenders</span></div>
@@ -177,7 +200,9 @@
       </div>
       <ul class="touchhint">
         <li>Levers · engines</li>
-        <li>◀ ▶ · thruster</li>
+        <li>↑ bow · ↓ stern on M/Y Gow-zilla</li>
+        <li>Thruster sliders hold their setting</li>
+        <li>All stop · engines and thrusters</li>
         <li>Drag · orbit · pinch · zoom</li>
         <li>Top-right icons · anchors, lines, fenders</li>
       </ul>
@@ -201,7 +226,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261207-generator-outlet"></script>
+<script type="module" src="src/main.js?v=20261208-gow-zilla"></script>
 
 
 </body>

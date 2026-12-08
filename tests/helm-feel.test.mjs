@@ -28,9 +28,14 @@ test('releasing and pressing an engine key between simulation ticks clears the n
   assert.ok(h.read('S.lever[0]') < 0);
 });
 
-test('All stop cancels an active engine drag and keeps the thruster and rudder available', t => {
+test('All stop clears engine and thruster orders, cancels a drag, and preserves rudder angle', t => {
   const h = play(t);
   const portTrack = '#lvP .track';
+  h.run("setShip('gow');start();");
+  h.frame();
+  const stern = h.element('sternThr');
+  stern.value = '-24';
+  stern.dispatchEvent(new h.window.Event('input', { bubbles: true }));
   h.key('keydown', 'a');
   h.run('setRud(12)');
   h.pointer(portTrack, 'pointerdown', { clientY: 200 });
@@ -40,7 +45,12 @@ test('All stop cancels an active engine drag and keeps the thruster and rudder a
   h.click('stop');
   assert.equal(h.element('lvP').hasPointerCapture(1), false);
   h.pointer('lvP', 'pointermove', { clientY: 150 });
-  assert.deepEqual(h.read('[...S.lever,S.thr,S.rud]'), [0, 0, -1, 12]);
+  assert.deepEqual(h.read('[...S.lever,S.thr,S.sternThr,S.rud]'), [0, 0, 0, 0, 12]);
+  h.key('keydown', 'a', { repeat: true });
+  assert.equal(h.read('S.thr'), 0);
+  h.key('keyup', 'a');
+  h.key('keydown', 'a');
+  assert.equal(h.read('S.thr'), -1);
 
   h.pointer(portTrack, 'pointerdown', { pointerId: 2, clientY: 200 });
   h.pointer('lvP', 'pointermove', { pointerId: 2, clientY: 170 });
@@ -51,8 +61,8 @@ test('after dragging a lever astern the arrow keys steer again', t => {
   const h = play(t);
   const track = '#lvP .track';
   h.pointer(track, 'pointerdown', { clientY: 200 });
-  h.pointer('lvP', 'pointermove', { clientY: 244 });
-  h.pointer('lvP', 'pointerup', { clientY: 244 });
+  h.pointer('lvP', 'pointermove', { clientY: 230 });
+  h.pointer('lvP', 'pointerup', { clientY: 230 });
   const astern = h.read('S.lever[0]');
   assert.ok(astern < 0);
   h.key('keydown', 'ArrowRight');
@@ -131,7 +141,7 @@ test('a keyboard nudge inside the neutral detent leaves the shaft and display at
   assert.ok(h.read('S.lever[0]') > 0, 'The keyboard position is still inside the detent');
   assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0]);
   h.run('hudFast()');
-  assert.equal(h.element('#lvP .val').textContent, 'STOP');
+  assert.equal(h.element('#lvP .knob-value').textContent, '0%');
 });
 
 test('a docking bump spools promptly and alternating bumps pass through neutral', t => {

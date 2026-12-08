@@ -54,14 +54,14 @@ test('line actions stay inside Lines and never become duplicate anchor controls'
 test('switching sections clears captured haul inputs while independent engine and thruster holds continue',t=>{
   const h=fixture(t);rigGear(h);h.click('anchorsT');
   const bump=h.element('lvP').querySelector('[data-d="1"]');
-  h.run('S.lever[1]=.6');h.pointer(bump,'pointerdown',{pointerId:11});h.pointer('thR','pointerdown',{pointerId:12});h.pointer('chIn','pointerdown',{pointerId:13});
+  h.run('S.lever[1]=.6');h.pointer(bump,'pointerdown',{pointerId:11});h.key('keydown','d',{target:'gl'});h.pointer('chIn','pointerdown',{pointerId:13});
   assert.equal(h.read('anchorHold.direction'),1);assert.equal(h.element('chIn').hasPointerCapture(13),true);
   h.click('linesT');
   assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.37,.6]);assert.equal(h.read('anchorHold'),null);assert.equal(h.element('chIn').hasPointerCapture(13),false);
-  assert.equal(bump.hasPointerCapture(11),true);assert.equal(h.element('thR').hasPointerCapture(12),true);
+  assert.equal(bump.hasPointerCapture(11),true);assert.equal(h.read('inputSources.has("shortcut:d")'),true);
   assert.equal(h.read('[...inputSources.values()].filter(command=>command.kind==="haul"||command.kind==="anchor").length'),0);
   h.pointer('chIn','pointerup',{pointerId:13});assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.37,.6]);
-  h.pointer(bump,'pointerup',{pointerId:11});h.pointer('thR','pointerup',{pointerId:12});assert.deepEqual(h.read('[S.thr,...S.lever]'),[0,0,.6]);
+  h.pointer(bump,'pointerup',{pointerId:11});h.key('keyup','d',{target:'gl'});assert.deepEqual(h.read('[S.thr,...S.lever]'),[0,0,.6]);
 });
 
 test('folding clears keyboard haul ownership, keeps engine keys, and requires a fresh haul press',t=>{
@@ -84,11 +84,11 @@ test('chain controls use the selected existing anchor, and Lines actions cannot 
 
 test('a retrieved anchor clears its own hold without cancelling independent line or thruster commands',t=>{
   const h=fixture(t);rigGear(h);h.run('S.anchors.splice(1);S.anchors[0].L0=2.01');h.click('anchorsT');
-  h.pointer('thR','pointerdown',{pointerId:31});h.pointer('chIn','pointerdown',{pointerId:32});h.key('keydown','h',{target:'gl'});
+  h.key('keydown','d',{target:'gl'});h.pointer('chIn','pointerdown',{pointerId:32});h.key('keydown','h',{target:'gl'});
   h.run('step(.02)');assert.equal(h.read('S.anchors.length'),0);assert.equal(h.read('haul'),1);assert.equal(h.read('anchorHold'),null);assert.equal(h.element('chIn').hasPointerCapture(32),false);
   assert.equal(h.read('[...inputSources.values()].some(command=>command.kind==="anchor")'),false);assert.equal(h.read('S.thr'),1);
   assert.ok(h.read('lines[0].L0')<10);h.key('keyup','h',{target:'gl'});const lengths=h.read('lines.slice(0,2).map(line=>line.L0)');
-  h.pointer('thR','pointerup',{pointerId:31});h.run('step(.1)');assert.equal(h.read('haul'),0);assert.deepEqual(h.read('lines.slice(0,2).map(line=>line.L0)'),lengths);
+  h.key('keyup','d',{target:'gl'});h.run('step(.1)');assert.equal(h.read('haul'),0);assert.deepEqual(h.read('lines.slice(0,2).map(line=>line.L0)'),lengths);
 });
 
 for(const loss of ['auto-releases beyond reach','parts under strain']){
@@ -96,12 +96,12 @@ for(const loss of ['auto-releases beyond reach','parts under strain']){
   for(const [action,key,direction] of [['hvBtn','h',1],['slBtn','j',-1]])test(`a selected line that ${loss} stops ${key==='h'?'heaving':'slacking'} before other lines are processed`,t=>{
     const h=fixture(t);rigGear(h);h.click('linesT');h.click('.ln[data-i="0"]');arrangeLoss(h);
     const bump=h.element('lvP').querySelector('[data-d="1"]');
-    h.run('S.lever[1]=.6');h.pointer(bump,'pointerdown',{pointerId:41});h.pointer('thR','pointerdown',{pointerId:42});h.pointer(action,'pointerdown',{pointerId:43});h.key('keydown',key,{target:'gl'});
+    h.run('S.lever[1]=.6');h.pointer(bump,'pointerdown',{pointerId:41});h.key('keydown','d',{target:'gl'});h.pointer(action,'pointerdown',{pointerId:43});h.key('keydown',key,{target:'gl'});
     assert.equal(h.read('haul'),direction);h.run('step(.02)');
     assert.equal(h.read('lines[0].state'),'stowed');assert.equal(h.read('sel'),-1);assert.deepEqual(h.read('[lines[1].state,lines[1].L0]'),['fast',10]);
-    assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.37,.6]);assert.equal(h.element(action).hasPointerCapture(43),false);assert.equal(bump.hasPointerCapture(41),true);assert.equal(h.element('thR').hasPointerCapture(42),true);
+    assert.deepEqual(h.read('[haul,S.thr,...S.lever]'),[0,1,.37,.6]);assert.equal(h.element(action).hasPointerCapture(43),false);assert.equal(bump.hasPointerCapture(41),true);assert.equal(h.read('inputSources.has("shortcut:d")'),true);
     assert.equal(h.read('[...inputSources.values()].some(command=>command.kind==="haul")'),false);assert.deepEqual(h.read('[S.anchors.length,S.fend,...S.fendN]'),[2,3,4,4]);
-    h.pointer('thR','pointerup',{pointerId:42});h.key('keydown',key,{target:'gl',repeat:true});h.run('step(.02)');assert.equal(h.read('haul'),0);assert.equal(h.read('lines[1].L0'),10);
+    h.key('keyup','d',{target:'gl'});h.key('keydown',key,{target:'gl',repeat:true});h.run('step(.02)');assert.equal(h.read('haul'),0);assert.equal(h.read('lines[1].L0'),10);
   });
   test(`all-lines hauling continues when an unselected line ${loss}`,t=>{
     const h=fixture(t);rigGear(h);h.click('linesT');arrangeLoss(h);h.pointer('hvBtn','pointerdown',{pointerId:44});h.run('step(.02)');

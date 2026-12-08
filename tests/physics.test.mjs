@@ -115,6 +115,25 @@ for (const [id, ship] of Object.entries(ships)) {
   });
 }
 
+test('Gow-zilla can translate sideways with equal tunnel moments or pivot with opposed tunnels', () => {
+  const model = createVesselPhysics(ships.gow);
+  const rest = { ...neutral, u: 0, v: 0, r: 0 };
+  const stern = vesselForces(model, { ...rest, sternThrAct: 1 });
+  assert.equal(stern.X, 0);
+  assert.ok(stern.Y > 0 && stern.N < 0);
+  const bowOrder = -stern.N / model.thrusterArm / model.thrusterForce;
+  const sideways = vesselForces(model, { ...rest, thrAct: bowOrder, sternThrAct: 1 });
+  assert.ok(sideways.Y > stern.Y && Math.abs(sideways.N) < 1e-8);
+  const pivot = vesselForces(model, { ...rest, thrAct: stern.Y / model.thrusterForce, sternThrAct: -1 });
+  assert.ok(Math.abs(pivot.Y) < 1e-8 && pivot.N > 0);
+  const underway = { ...rest, u: 4 };
+  assert.deepEqual(vesselForces(model, { ...underway, thrAct: 1, sternThrAct: 1 }), vesselForces(model, underway));
+  for (const ship of [ships.super, ships.ls]) {
+    const singleTunnel = createVesselPhysics(ship);
+    assert.deepEqual(vesselForces(singleTunnel, { ...rest, sternThrAct: 1 }), vesselForces(singleTunnel, rest));
+  }
+});
+
 function fixture(t, id = 'super') {
   const h = createGameHarness();
   t.after(() => h.close());
@@ -124,7 +143,8 @@ function fixture(t, id = 'super') {
 
 const handlingBounds = {
   super: { cruise: [15, 17], stop: [40, 70], seconds: [11, 18], diameter: [85, 130], yaw: 9, drift: [3, 9] },
-  ls: { cruise: [16, 18], stop: [65, 105], seconds: [17, 27], diameter: [140, 200], yaw: 6, drift: [2, 8] }
+  ls: { cruise: [16, 18], stop: [65, 105], seconds: [17, 27], diameter: [140, 200], yaw: 6, drift: [2, 8] },
+  gow: { cruise: [17, 19], stop: [110, 145], seconds: [24, 36], diameter: [250, 330], yaw: 4, drift: [2, 8] }
 };
 const within = (value, range, label) => assert.ok(value >= range[0] && value <= range[1], `${label}: ${value} outside ${range}`);
 
@@ -240,7 +260,7 @@ function setFinalAnchorage(h, shortBy = 0) {
   `);
 }
 
-for (const [id, target] of [['super', 18], ['ls', 27]]) {
+for (const [id, target] of [['super', 18], ['ls', 27], ['gow', 37]]) {
   test(`${id}: exact displayed chain target wins the final anchorage without stretching the chain`, t => {
     const h = fixture(t, id);
     setFinalAnchorage(h);

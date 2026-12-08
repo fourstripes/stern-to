@@ -50,6 +50,30 @@ test('touching the reef holes the yacht, the shore wrecks her, and the way out i
   assert.deepEqual(h.errors.map(String), []);
 });
 
+test('Gow-zilla clears the width of the reef pass with its full hull in either direction', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const clearance = h.read(`(() => {
+    setShip('gow');
+    let min = Infinity;
+    const routeX = (y, side) => 44 * Math.exp(-(((y - 1080) / 95) ** 2))
+      + side * 33 * Math.exp(-(((y - MID_Y) / 85) ** 2)) * ssm(1180,1240,y);
+    for(const side of [-1,1])for(const direction of [-1,1])for(let y=800;y<=1500;y+=2){
+      const dx = (routeX(y+1,side) - routeX(y-1,side)) / 2;
+      const hull = poly(routeX(y,side),y,Math.atan2(direction,direction*dx),LEN,BEAM);
+      for(let i=0;i<hull.length;i++){
+        const a = hull[i], b = hull[(i+1) % hull.length];
+        const samples = Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1]));
+        for(let j=0;j<samples;j++){
+          const t = j/samples;
+          min = Math.min(min,-reefD(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t));
+        }
+      }
+    }
+    return min;
+  })()`);
+  assert.ok(clearance > 9, `closest reef clearance ${clearance} m`);
+});
+
 test('the reef run: the tide runs along the pass, and driving through every ring out to sea finishes the run', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.run("document.querySelector('#berths .bc.reefrun').click();");
