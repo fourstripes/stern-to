@@ -18,7 +18,7 @@ function harbour(ship,index){
     const land=(x0,y0,x1,y1)=>polygons.push([[x0*g,y0*g],[x1*g,y0*g],[x1*g,y1*g],[x0*g,y1*g]]);
     level.build({land,pier:land,boat:(x,y,h,l,b)=>polygons.push(poly(x*g,y*g,h*D2R,l*g,b*g)),
       isle:(x,y,r)=>polygons.push(Array.from({length:12},(_,i)=>[(x+Math.cos(i*TAU/12)*r)*g,(y+Math.sin(i*TAU/12)*r)*g])),
-      buoy(){},mover:(x,y,h,l,b,tr)=>traffic.push({x:x*g,y:y*g,heading:h*D2R,length:l*g,beam:b*g,route:tr.wp.map(p=>p.map(v=>v*g))})},SHIPS['${ship}'].missionIsland);
+      buoy(){},mover:(x,y,h,l,b,tr)=>traffic.push({x:x*g,y:y*g,heading:h*D2R,length:l*g,beam:b*g,route:tr.wp.map(p=>p.map(v=>v*g))})},SHIPS['${ship}']);
     return {polygons,traffic,length:LEN,beam:BEAM,scale:g,start:[level.start[0]*g,level.start[1]*g],goals:(level.stops||[{slip:level.slip}]).map(stop=>[stop.slip.x*g,stop.slip.y*g]),junctions:level.navigation.map(p=>p.map(v=>v*g))};
   })())`,context));
 }

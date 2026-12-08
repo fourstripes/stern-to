@@ -3,7 +3,7 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261208-idle-ahead';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261208-offshore-swell';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261208-gow-zilla';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261208-gow-berth-fit';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261208-clearer-water';
 
 export function startGame(lifecycle = {}) {
@@ -88,7 +88,7 @@ const sendHand=b=>{
   if(best){best.tx=b.x;best.ty=b.y;best.h=b.h;}
 };
 let sel=-1,haul=0,anchorHold=null,mooringSection=null; // line haul and anchor windlass have separate input owners
-const FENDX=[-.78,-.5,-.2,.1],GOW_FENDX=[...FENDX,.39,.78],FENDL=['','Port','Starboard','Both'];
+const FENDX=[-.78,-.5,-.2,.1],GOW_FENDX=[...FENDX,.39,.64],FENDL=['','Port','Starboard','Both'];
 const FEND_R=.42,FEND_LENGTH=2.3,BOW_FENDER_R=.69,FEND_D=FEND_R*1.8;
 const fenderStations=()=>previewHull()?GOW_FENDX:FENDX;
 const fenderX=i=>fenderStations()[i]*LEN/2;
@@ -197,10 +197,13 @@ function pickBol(ln){
       if(cb){const la=-(cb.x-tx)*sn+(cb.y-ty)*cs;ln.cross=Math.sign(la)===-preferred;setLead(preferred);return [cb,cd,cd];}}
   }
   let best=null,bs=1e9,bd=1e9,near=Infinity,bestSide=preferred;
+  // Gow-zilla's bow ropes should lead forward to the two fingers of her pen.
+  const bowToFinger=fingers&&ln.kind===1&&SHIPS[shipId].berthFingerExtension>0;
+  const bowLead=bowToFinger?7:-2;
   for(const q of bollards){
     if(used.has(q))continue;
     let side=bollardSide(q,cs,sn,preferred);
-    if(fingers&&q.dock?.kind==='pier'){
+    if(fingers&&(q.dock?.kind==='pier'||bowToFinger)){
       // In a pen, keep bow and stern lines on their side and allow springs to use either adjoining finger.
       if(q.dock===fingers[-1])side=-1;else if(q.dock===fingers[1])side=1;else continue;
       if(!spring&&side!==preferred)continue;
@@ -210,7 +213,7 @@ function pickBol(ln){
     near=Math.min(near,d);
     if(d>(spring?30:24))continue;
     const al=dx*cs+dy*sn;let sc=d;
-    if(ln.kind===1&&al<-2)sc+=(-2-al)*1.5;else if(ln.kind===-1&&al>2)sc+=(al-2)*1.5;
+    if(ln.kind===1&&al<bowLead)sc+=(bowLead-al)*1.5;else if(ln.kind===-1&&al>2)sc+=(al-2)*1.5;
     else if(ln.kind===2)sc+=al>-7?(al+7)*3:0;else if(ln.kind===-2)sc+=al<7?(7-al)*3:0;
     if(sc<bs){bs=sc;bd=d;best=q;bestSide=side;}
   }
@@ -298,7 +301,7 @@ function buildLevel(i){
     boat:(x,y,h,l,b)=>{x*=G;y*=G;l*=G;b*=G;add('boat',poly(x,y,h*D2R,l,b),{x,y,psi:h*D2R,l,b,look:LOOKS[n++%LOOKS.length]});},
     mover:(x,y,h,l,b,tr)=>{x*=G;y*=G;l*=G;b*=G;tr={...tr,id:'traffic-'+n,wp:tr.wp.map(q=>[q[0]*G,q[1]*G]),origin:{x,y,psi:h*D2R},st:'wait',i:1,v:0,stopT:0,memory:{}};add('boat',poly(x,y,h*D2R,l,b),{x,y,psi:h*D2R,l,b,look:LOOKS[n++%LOOKS.length],tr});},
     buoy:(x,y,t)=>{buoys.push({x:x*G,y:y*G,t});}
-  },SHIPS[shipId].missionIsland);
+  },SHIPS[shipId]);
   for(const b of REEF_BUOYS)buoys.push({...b}); /* the reef channel is marked in every harbour */
   navigationPolygons=obstacles.filter(o=>!o.tr).map(o=>o.p);trafficPolygons=navigationPolygons;
   navigationJunctions=(LV.navigation||[]).map(p=>[p[0]*G,p[1]*G]);
@@ -1816,7 +1819,8 @@ function buildOwn(){
       let x=fx*LEN/2, z=side*BEAM*.5*(fx<-.7?.95:1)+side*radius*.95;
       if(model){
         const width=model.flare.halfWidth(x),slope=(model.flare.halfWidth(x+.25)-model.flare.halfWidth(x-.25))/.5;
-        const standOff=radius*.95/Math.hypot(1,slope);
+        // The sphere touches the flare above its centre at the bow shoulder.
+        const standOff=radius*(ball?.70:.95)/Math.hypot(1,slope);
         z=side*(width+standOff);x-=slope*standOff;
       }
       fender.name=(ball?'Bow ball fender':'Cylindrical fender')+` ${i+1} ${side<0?'port':'starboard'}`;
