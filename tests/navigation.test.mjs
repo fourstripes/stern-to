@@ -135,7 +135,7 @@ test('the six-knot harbour advisory is limited to the simulation harbour zone',(
   assert.equal(navigationAdvice(vessel,[],{harbour:false}).text,'');
 });
 
-for(const ship of ['super','ls','gow'])test(`${ship} receives clear-water guidance for every harbour and every mission leg`,()=>{
+for(const ship of ['super','ls','heli','gow'])test(`${ship} receives clear-water guidance for every harbour and every mission leg`,()=>{
   for(let level=0;level<4;level++){
     const data=harbour(ship,level),clearance=data.beam*.5+.6*data.scale;let from=data.start;
     for(const goal of data.goals){

@@ -4,6 +4,7 @@ export const HULL=[[24,0],[23.3,.8],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3],[-25,-4
 export const SHIPS={
  super:{name:'Superyacht',spec:'50 m · 500 t · 2 × 1,200 kW · about 16 kn',L:50,B:9.4,m:5e5,tA:180e3,tS:125e3,thr:30e3,kW:1200,kn:16},
  ls:{name:'Megayacht',spec:'74 m · 1,500 t · 2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,kW:2000,kn:17,geo:1.45},
+ heli:{name:'Flagship',spec:'86 m · 2,200 t · 2 × 3,490 kW · about 18.5 kn · helideck',L:86,B:14.2,m:2.2e6,tA:620e3,tS:420e3,thr:85e3,kW:3490,kn:18.5,geo:1.7},
  // Gross tonnage describes enclosed volume. Displacement and engine power are game estimates.
  gow:{name:'M/Y Gow-zilla',spec:'102 m · 4,014 GT · 2 × 3,200 kW · about 18 kn',L:102,B:15.4,m:3.25e6,tA:630e3,tS:420e3,thr:85e3,sternThr:60e3,kW:3200,kn:18,geo:2,missionIsland:[420,307.5]}
 };

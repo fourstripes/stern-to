@@ -27,7 +27,7 @@ test('all yachts and four harbours build, simulate and reset with real Three.js 
   assert.equal(THREE.REVISION, '187');
   const h = game(t);
   assert.equal(h.readyCount, 1);
-  for (const ship of ['super', 'ls', 'gow']) {
+  for (const ship of ['super', 'ls', 'heli', 'gow']) {
     h.run(`openMenu();setShip(${JSON.stringify(ship)});`);
     for (let level = 0; level < 4; level++) {
       const label = `${ship}, harbour ${level}`;
@@ -63,7 +63,7 @@ test('rebuilding vessels and harbours disposes owned resources and keeps shared 
   });
   let warmed;
   for (let cycle = 0; cycle < 2; cycle++) {
-    for (const ship of ['super', 'ls', 'gow']) {
+    for (const ship of ['super', 'ls', 'heli', 'gow']) {
       h.run(`setShip(${JSON.stringify(ship)});`);
       for (let level = 0; level < 4; level++) {
         h.run(`pick(${level});invalidateFrame();`);

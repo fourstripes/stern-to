@@ -262,7 +262,7 @@ test('a docking bump spools promptly and alternating bumps pass through neutral'
   assert.ok(h.read('S.rpm[0]') < -.19, 'The repeated bump reaches idle promptly');
 });
 
-for (const ship of ['super', 'ls', 'gow']) {
+for (const ship of ['super', 'ls', 'heli', 'gow']) {
   test(`${ship}: a short twin AHD nudge coasts in neutral and the first latched order holds idle`, t => {
     const h = play(t);
     h.run(`setShip('${ship}');start();obstacles=[];worldEdge=false;waterSettings.ocean=null;env.wk=env.sh=0;S.x=S.y=S.psi=0;`);
