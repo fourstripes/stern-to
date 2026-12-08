@@ -211,7 +211,13 @@ export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16]
   }`;
 // All foam uses the same linear colour and lighting, including the crests raised beside the hull.
 const FOAM_COLOR_GLSL=`vec3 foamC(vec3 n){return vec3(.78,.85,.87)*(1.-.66*uNight)*(.78+.22*max(dot(n,uSun),0.));}`;
-export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WAKE_RIDGE_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32],uLand[16];uniform float uLandN;uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
+// Use the view ray's world elevation so choppy wave normals do not turn
+// reflection suppression on and off as the camera swoops over the yacht.
+const WATER_REFLECTION_GLSL=`
+float lookIntoWater(vec3 viewDirection){return smoothstep(.46,.87,viewDirection.y);}
+float waterSkyReflection(float fresnel,float downwardView){return fresnel*mix(1.,.20,downwardView);}
+`;
+export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WAKE_RIDGE_GLSL+WATER_REFLECTION_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32],uLand[16];uniform float uLandN;uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
   varying vec4 vSternShape;
   uniform float uPreviewHullWidths[64];
   // Waterline offsets sampled from the imported shell at game scale.
@@ -361,17 +367,18 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     }
     vec3 n=normalize(vec3(-g.x,1.,-g.y));
     float nv=clamp(dot(n,V),0.,1.),fres=.02+.98*pow(1.-nv,5.);
+    float downView=lookIntoWater(V),skyWeight=waterSkyReflection(fres,downView);
     vec3 R=reflect(-V,n);R.y=abs(R.y)+.02;R=normalize(R);
     vec3 deep=vec3(.005,.026,.04);
     float crestT=clamp(hh*.55+.45,0.,1.);
     vec3 Ls=normalize(uSun);float sunUp=(1.-uNight)*smoothstep(-.05,.3,Ls.y);
     /* looking down into the water shows a little more colour than at a glancing angle */
-    vec3 body=deep+vec3(.004,.022,.026)*nv*nv;
+    vec3 body=deep+(vec3(.004,.022,.026)+vec3(.004,.013,.009)*downView*(1.-uNight))*nv*nv;
     vec3 sss=vec3(.018,.075,.095)*(.3+.7*crestT)*(.6+.4*max(dot(n,Ls),0.));
     /* sunlight passing through the thin tops of the waves: a turquoise glow on crests seen towards the sun */
     float back=pow(max(dot(V,-normalize(Ls+n*.75)),0.),2.5)*(.25+.75*crestT*crestT),face=pow(max(dot(n,normalize(V*vec3(1.,0.,1.)+vec3(0.,.4,0.))),0.),3.)*crestT;
     sss+=vec3(.03,.27,.24)*(back+.18*face)*sunUp*(.55+.45*smoothstep(.8,1.5,uDet));
-    vec3 c=mix(body+sss,sky(R,(uLow>0.||dist>520.)?-1.:0.),fres);
+    vec3 c=mix(body+sss,sky(R,(uLow>0.||dist>520.)?-1.:0.),skyWeight);
     float surfacedWash=0.;
     // The refracted ray sees a shallow bubble layer and a deeper, bluer layer.
     if(uThrustWashArea.w>.5&&foot<2.8&&all(greaterThanEqual(p,uThrustWashBounds.xy))&&all(lessThanEqual(p,uThrustWashBounds.zw))){
@@ -400,13 +407,13 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
         vec3 bubbles=mix(vec3(.043,.23,.34),vec3(.105,.39,.46),shallow);
         bubbles*=.62+.62*grain;
         bubbles+=vec3(.065,.16,.15)*smoothstep(.54,.93,grain)*shallow;
-        float opacity=(.67+.21*grain)*(1.-exp(-density*3.2))*(1.-.64*fres)*(1.-smoothstep(1.4,2.8,foot));
+        float opacity=(.67+.21*grain)*(1.-exp(-density*3.2))*(1.-.64*skyWeight)*(1.-smoothstep(1.4,2.8,foot));
         c=mix(c,bubbles*(.74+.26*max(dot(n,Ls),0.)),opacity);
       }
     }
     /* reflections of the yachts, quays and town (High graphics), rippled by the surface */
     if(uRefl>0.){vec4 rp=uReflMat*vec4(vP.x,0.,vP.z,1.);vec2 ruv=rp.xy/rp.w+n.xz*(.022+.03*min(uDet,1.4))/(1.+dist*.004);
-      vec4 rc=texture2D(tRefl,clamp(ruv,.001,.999));c=mix(c,rc.rgb*.92,rc.a*uRefl*clamp(fres*1.5+.07,0.,.85)*exp(-dist/420.));} /* local: boats and quays, fading with distance */
+      vec4 rc=texture2D(tRefl,clamp(ruv,.001,.999));c=mix(c,rc.rgb*.92,rc.a*uRefl*clamp(fres*1.5+.07,0.,.85)*exp(-dist/420.)*mix(.82,.09,downView));} /* local: boats and quays, fading with distance */
     c*=1.-shade;
     if(uUW>0.&&abs(slx)<sL+14.*sSc&&abs(sly)<sB+14.*sSc){
       // Blend the rounded transom into the side outline. The light must
@@ -416,7 +423,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
       if(visible>.001){
         vec3 ray=refract(-V,normalize(mix(normalize(baseNormal),n,.30)),.75);
         float detail=(1.-smoothstep(.18,.95,foot))*(1.-.45*uLow);
-        c+=underwaterGlow(vec3(p.x,hh,p.y),ray,sSc,detail)*(uUW*visible*(1.-.74*fres));
+        c+=underwaterGlow(vec3(p.x,hh,p.y),ray,sSc,detail)*(uUW*visible*(1.-.74*skyWeight));
       }
     }
     {float band=(1.-smoothstep(0.,.45,hd0))*step(-.12,hd0);
@@ -457,7 +464,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     // Keep the glints broken and local so they don't wash out the fairway.
     float sp=max(dot(R,Ls),0.);
     float glint=pow(sp,620.)*1.35+pow(sp,74.)*.065;
-    c+=vec3(1.,.95,.85)*glint*sunUp;
+    c+=vec3(1.,.95,.85)*glint*sunUp*mix(.74,.075,downView);
     // Individual parcels leave a small cap of bubbles at the surface before the older foam drifts away.
     if(surfacedWash>.007){
       vec2 q=rot(p,.52)+vec2(.15*uT,-.21*uT);
@@ -539,7 +546,7 @@ export const FLOW_SHEET_VERT=`varying vec3 vWorld,vNormal;varying vec2 vFlow;var
     gl_Position=projectionMatrix*viewMatrix*world;
   }`;
 
-export const FLOW_SHEET_FRAG=SKY_GLSL+FOAM_COLOR_GLSL+`uniform float uStrength,uFogK,uLow;
+export const FLOW_SHEET_FRAG=SKY_GLSL+FOAM_COLOR_GLSL+WATER_REFLECTION_GLSL+`uniform float uStrength,uFogK,uLow;
   varying vec3 vWorld,vNormal;varying vec2 vFlow;varying float vPresence;
   void main(){
     float r=vFlow.y;
@@ -572,7 +579,7 @@ export const FLOW_SHEET_FRAG=SKY_GLSL+FOAM_COLOR_GLSL+`uniform float uStrength,u
     float sun=max(dot(n,uSun),0.);
     vec3 water=mix(vec3(.015,.057,.071),vec3(.095,.245,.255),(.2+.43*clumps+.18*crest)*(.65+.35*sun));
     water*=mix(vec3(1.),vec3(.25,.30,.43),uNight);
-    water=mix(water,sky(normalize(reflectSky),-1.),fresnel*.82);
+    water=mix(water,sky(normalize(reflectSky),-1.),waterSkyReflection(fresnel,lookIntoWater(V))*.82);
     vec3 c=mix(water,foamC(n)*(.86+.14*band),foam);
     float fog=1.-exp(-dot(view,view)*uFogK*uFogK);
     gl_FragColor=vec4(mix(c,uFog,fog),alpha);
