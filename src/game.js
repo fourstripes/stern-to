@@ -2,9 +2,9 @@ import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
 import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261208-idle-ahead';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
-import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
+import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261208-offshore-swell';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261208-gow-zilla';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261208-sun-glare';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261208-offshore-swell';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -232,8 +232,16 @@ function letGo(){if(state!=='play')return;
 const env={wk:5,wFrom:270,sh:.2,sFrom:180,T:5.5,lam:48};
 // Menu choices are the baseline. Mission weather may temporarily change env.
 let selectedWeather={wk:env.wk,wFrom:env.wFrom,sh:env.sh,sFrom:env.sFrom};
-const MISSION_SMALL_SWELL=.3,MISSION_SMALL_OFFSHORE=.26,MISSION_STORM_OFFSHORE=2.3;
+const MISSION_SMALL_SWELL=.3,MISSION_APPROACH_OFFSHORE=1.75,MISSION_SMALL_OFFSHORE=.26,MISSION_STORM_OFFSHORE=2.3;
 const missionStartSwell=()=>Math.min(selectedWeather.sh,MISSION_SMALL_SWELL);
+function setMissionOcean(stage){
+  const approach=stops&&stage===0;
+  env.oAmp=stops?(approach?MISSION_APPROACH_OFFSHORE:MISSION_SMALL_OFFSHORE):undefined;
+  // The first leg has a full sea offshore and the existing smaller swell in the pass.
+  const innerScale=approach?MISSION_SMALL_OFFSHORE/MISSION_APPROACH_OFFSHORE:1;
+  if(waterSettings.ocean)waterSettings.ocean.innerScale=innerScale;
+  U.uOceanInnerScale.value=innerScale;
+}
 function buildLevel(i){
   lvI=i;LV=LEVELS[i];const G=GEO;buoys=[];slip={...LV.slip,x:LV.slip.x*G,y:LV.slip.y*G,len:LV.slip.len*G,wid:LV.slip.wid*G,h:LV.slip.h*D2R};obstacles=[];let n=0;
   stops=LV.stops&&!explore&&!reefRun?LV.stops.map(st=>({...st,slip:{...st.slip,x:st.slip.x*G,y:st.slip.y*G,len:st.slip.len*G,wid:st.slip.wid*G,h:st.slip.h*D2R}})):null;if(stops)slip=stops[0].slip;else if(explore||reefRun)slip={x:1e5,y:1e5,h:0,len:1,wid:1};allSlips=stops?stops.map(st=>st.slip):(explore||reefRun)?LV.stops.map(st=>({x:st.slip.x*G,y:st.slip.y*G})):[slip];
@@ -278,7 +286,7 @@ function reset(){
   toast.q=[];clearTimeout(toast.h);toast.h=null;toastT=0;$('toast').classList.add('off');
   $('fade').classList.remove('on');banner='';T=reefSurfTime=0;KW.on=false;
   nightEnv0=null;Object.assign(env,selectedWeather);
-  env.oAmp=stops?MISSION_SMALL_OFFSHORE:undefined;
+  setMissionOcean(0);
   if(stops)env.sh=missionStartSwell();
   if(U.uNight.value)applyNight(0);
   physGood=null;physWarned=false;
@@ -308,6 +316,7 @@ function setStop(i){
   // Finish repair work with the all-lines action selected, even if one
   // line was being trimmed during service. Nothing casts off on its own.
   if(stops[i-1]?.yardExit){releaseMooringInputs('haul');sel=-1;}
+  setMissionOcean(i);
   slip=stops[i].slip;S.inPos=false;S.hold=0;buildSlipMarker();homeHands();
 }
 function yardDeparture(){
@@ -667,7 +676,7 @@ function step(dt){
   /* the long ocean swell outside the reef pushes her too: surging her along and setting her sideways as each crest goes
      through, with a slow drift in the way the swell runs. Where the deep-water swell runs onto the shallows at the
      reef's outer edge it shoals, steepening and pushing harder, strongest right at the edge and in the mouth of the pass */
-  if(worldEdge&&waterSettings.ocean){const ow=WV[6],oc=waterSettings.ocean,od=Math.hypot(S.x-oc.x,S.y-oc.z),ot=clamp((od-oc.r0)/(oc.r1-oc.r0),0,1),ex=ot*ot*(3-2*ot);
+  if(worldEdge&&waterSettings.ocean){const ow=WV[6],oc=waterSettings.ocean,od=Math.hypot(S.x-oc.x,S.y-oc.z),ex=oceanExposure(waterSettings,S.x,S.y,oceanForceExposure).value;
     if(ow&&ex>0)for(const w of [ow,WV[7]]){if(!w)continue;const wr=oceanWrap(waterSettings,w.dx,w.dz,S.x,S.y,_owr),oph=w.k*wr.s-w.ph,shoal=1+.9*Math.exp(-(((od-1430)/110)**2)),A=w.amp*ex*shoal,mg=physics.mx*9.81;
       const of=-.18*mg*A*w.k*Math.cos(oph)+.004*mg*A*A*w.k,ou=wr.gx*cs+wr.gz*sn,ov=-wr.gx*sn+wr.gz*cs; /* pushed along the swell's own, bent, line of travel */
       X+=of*ou;Y+=of*ov;N+=.15*mg*A*w.k*LEN*Math.sin(oph)*ou*ov;}}
@@ -1002,13 +1011,14 @@ const kingX=(x,z)=>x*KW.d[0]+z*KW.d[1]-KW.pos;
 const kingH=(x,z)=>{if(!KW.on)return 0;const X=kingX(x,z),W=X>0?11:24;return KW.A*Math.exp(-X*X/(W*W));};
 const kingS=(x,z)=>{if(!KW.on)return 0;const X=kingX(x,z),W=X>0?11:24;return KW.A*Math.exp(-X*X/(W*W))*(-2*X/(W*W));}; // slope along the travel direction
 const waterSettings={shelterX:0,shelterZ:0,scale:1,king:KW,ocean:{x:0,z:0,r0:OCEAN_R0,r1:OCEAN_R1}},waterProbe={};
+const oceanForceExposure={};
 function waveSampleAt(x,z){
   if(T!==wavePhT)syncWavePhase();
   waterSettings.shelterX=shC.x;waterSettings.shelterZ=shC.y;waterSettings.scale=GEO;
   return sampleWater(WV,waterSettings,x,z,T,waterProbe,1e-3); /* a millimetre is far finer than anything on screen, and saves an iteration or two on every sample */
 }
 const waveH=(x,z)=>waveSampleAt(x,z).height;
-const U={uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
+const U={uStern:{value:new T3.Vector2()},uHullPl:{value:new T3.Vector4()},uOcean:{value:new T3.Vector4(0,0,OCEAN_R0,OCEAN_R1)},uOceanInnerScale:{value:1},uReefCh:{value:REEF_CH.map(q=>new T3.Vector2(q[0],q[1]))},uReefP:{value:Array.from({length:8},(_,i)=>REEF_P[i]?new T3.Vector4(REEF_P[i][0],REEF_P[i][1],REEF_P[i][2],0):new T3.Vector4())},uReefZ:{value:new T3.Vector4(EXIT_A,REEF_RIN,REEF_HW,1)},uReefC:{value:new T3.Vector3(Math.cos(EXIT_A)*1100,Math.sin(EXIT_A)*1100,780)},tRefl:{value:null},uReflMat:{value:new T3.Matrix4()},uRefl:{value:0},uT:{value:0},uSun:{value:SUN},uFog:{value:FOG},uW:{value:uW},uPh:{value:uPh},uChop:{value:WV.chop},uOceanChop:{value:WV.oceanChop},uWind:{value:new T3.Vector2(1,0)},uDet:{value:1},uCtr:{value:new T3.Vector2()},uFogK:{value:.0007},uLow:{value:waterCoarse?1:0},uRippleCount:{value:waterTier.rippleOctaves},uWakeStride:{value:waterTier.wakeStride},uFoamDetail:{value:waterTier.foamDetail},uSlop:{value:0},uNight:{value:0},uUW:{value:0},uKing:{value:new T3.Vector4(1,0,-9999,0)},uWake:{value:[]},uWakeB:{value:new T3.Vector3(0,0,-1)},uIsle:{value:new T3.Vector3(0,0,0)},uCloud:{value:1},uQuarter:{value:1},uLand:{value:Array.from({length:16},()=>new T3.Vector4())},uLandN:{value:0},uSlip:{value:new T3.Vector3(0,0,1)},uShip:{value:new T3.Vector4(0,0,1,0)},uHull:{value:new T3.Vector4(25,4.7,0,0)},tFoam:{value:null},uFoamC:{value:new T3.Vector3(0,0,240)}};
 U.tThrustWash={value:null};U.uThrustWashArea={value:new T3.Vector4(0,0,0,0)};U.uThrustWashBounds={value:new T3.Vector4()};
 // A short geometric wake uses the newest transom positions from the foam trail.
 const STERN_TRACK_N=24,sternTrack=Array.from({length:STERN_TRACK_N},()=>new T3.Vector4());
@@ -1762,7 +1772,8 @@ const SURF_STEP=9,_owr={};
 function reefSurf(){
   const dt=T-reefSurfTime;reefSurfTime=T;
   if(dt<=0)return; // Crest crossings follow the fixed simulation clock, even at high refresh rates.
-  const ow=WV[6];if(!worldEdge||!ow||!(ow.amp>.3)||puffLive>220)return;
+  const ow=WV[6],amp=(ow?.amp??0)*U.uOceanInnerScale.value;
+  if(!worldEdge||!(amp>.3)||puffLive>220)return;
   const cx=camera.position.x,cz=camera.position.z;if(Math.abs(Math.hypot(cx,cz)-1440)>900)return;
   const ca=Math.atan2(cz,cx),j0=Math.round(ca*1440/SURF_STEP),nt=U.uNight.value,lit=1-.62*nt;let made=0;
   for(let j=j0-80;j<=j0+80&&made<14;j++){
@@ -1775,7 +1786,7 @@ function reefSurf(){
     /* metres ahead of the crest now and a frame ago: spray goes up as the crest reaches the lip */
     const ph=ow.k*oceanWrap(waterSettings,ow.dx,ow.dz,x,z,_owr).s-ow.ph,fa=q=>(((q-Math.PI/2+Math.PI)%(2*Math.PI))+2*Math.PI)%(2*Math.PI)-Math.PI,f1=fa(ph)/ow.k,f0=fa(ph+ow.om*dt)/ow.k;
     if(!(f0>0&&f1<=0))continue;
-    const A=ow.amp*m,y=waveH(x,z)+.6*A,big=Math.sqrt(A/2.4);made++;
+    const A=amp*m,y=waveH(x,z)+.6*A,big=Math.sqrt(A/2.4);made++;
     for(let k=0;k<5;k++){const q=puff(x+rnd(-5,5),y,z+rnd(-5,5),false);if(!q)break;const mist=k<3;
       q.spray=true;q.bright=true;q.surf=true;sprayKind(q,mist?'mist':'sheet');q.sp.material.color.setHex(0xf3f7f8).multiplyScalar(lit);
       const fw=rnd(2,5)*big;q.vx=_owr.gx*fw;q.vz=_owr.gz*fw;q.vy=(mist?rnd(2.5,4.5):rnd(4,7.5))*big;
@@ -2416,8 +2427,8 @@ const waterplane=(()=>{
   const rollMoment=strips.reduce((sum,strip)=>sum+strip.area*strip.z**2,0);
   return {strips,centre,pitchMoment,rollMoment};
 })();
-function pose(g,st,x,z,psi,l,b,roll,pitch,dt,gn){gn=gn||1;
-  if(dt>0){
+function pose(g,st,x,z,psi,l,b,roll,pitch,dt,gn,settle=false){gn=gn||1;
+  if(dt>0||settle){
     const cs=Math.cos(psi),sn=Math.sin(psi),lengthScale=l/50,beamScale=b/9.4;
     const useSections=g===own,hullPitch=Math.tan(st.rz),hullRoll=-Math.tan(st.rx)/Math.cos(st.rz);
     let height=0,pitchMoment=0,rollMoment=0;
@@ -2443,12 +2454,16 @@ function pose(g,st,x,z,psi,l,b,roll,pitch,dt,gn){gn=gn||1;
     const rollSlope=rollMoment/(waterplane.rollMoment*beamScale);
     const heave=.86*(height-pitchSlope*waterplane.centre);
     const rollGain=(Math.min(1,22/l)*.6+.3)*1.1*gn;
-    // The springs integrate actual hull velocity. Feeding the instantaneous
-    // surface velocity into that state made short chop drive the whole hull.
-    const wr=TAU/Math.max(2.6,.92*b),wp=TAU/Math.max(1.2,.46*Math.sqrt(l)),wh=TAU/Math.max(1.2,.42*Math.sqrt(l));
-    stepDampedSpring(st,'rx','vrx',-Math.atan(rollSlope)*rollGain-roll,wr,.28,dt);
-    stepDampedSpring(st,'rz','vrz',Math.atan(pitchSlope/lengthScale)*gn*.9+pitch,wp,.72,dt);
-    stepDampedSpring(st,'y','vy',heave,wh,.82,dt);
+    const rollTarget=-Math.atan(rollSlope)*rollGain-roll,pitchTarget=Math.atan(pitchSlope/lengthScale)*gn*.9+pitch;
+    if(settle){
+      st.rx=rollTarget;st.rz=pitchTarget;st.y=heave;st.vrx=st.vrz=st.vy=0;
+    }else{
+      // The springs integrate actual hull velocity rather than following short chop.
+      const wr=TAU/Math.max(2.6,.92*b),wp=TAU/Math.max(1.2,.46*Math.sqrt(l)),wh=TAU/Math.max(1.2,.42*Math.sqrt(l));
+      stepDampedSpring(st,'rx','vrx',rollTarget,wr,.28,dt);
+      stepDampedSpring(st,'rz','vrz',pitchTarget,wp,.72,dt);
+      stepDampedSpring(st,'y','vy',heave,wh,.82,dt);
+    }
   }
   g.position.set(x,st.y,z);g.rotation.set(st.rx,-psi,st.rz);
 }
@@ -2456,7 +2471,9 @@ const ownDyn=newDyn();
 const resetClearColor=new T3.Color();
 function resetVisuals(){
   Object.assign(ownDyn,newDyn());ownDyn.pu=S.u;
-  own.position.set(S.x,0,S.y);own.rotation.set(0,-S.psi,0);
+  if(stops&&S.stage===0&&missionStart===0&&Math.hypot(S.x,S.y)>OCEAN_R1){
+    pose(own,ownDyn,S.x,S.y,S.psi,LEN,BEAM,0,0,0,1,true);
+  }else{own.position.set(S.x,0,S.y);own.rotation.set(0,-S.psi,0);}
   crew[0].position.set(S.bowX*SL,deckY+sheerAt(S.bowX*SL),S.bowY*SB);
   crew[1].position.set(-22.5*SL,deckY+sheerAt(-22.5*SL),-2.8*SB);
   crew[2].position.set(-22.5*SL,deckY+sheerAt(-22.5*SL),2.8*SB);
@@ -3781,7 +3798,7 @@ let missionStart=0;
 document.querySelectorAll('#mStart .btn').forEach(b=>b.onclick=()=>{missionStart=+b.dataset.k;document.querySelectorAll('#mStart .btn').forEach(x=>x.setAttribute('aria-pressed',x===b));});
 function jumpStage(k){
   const pv=stops[k-1].slip;S.stage=k;setStop(k);S.x=pv.x;S.y=pv.y;S.psi=pv.h;S.u=S.v=S.r=0;S.legT0=S.t;cam.x=S.x;cam.y=S.y;mooredStart();
-  shC.x=pv.x;shC.y=pv.y;
+  shC.x=pv.x;shC.y=pv.y;setWaves();
   toast(stops[k-1].done+' · next: '+stops[k].name+' · '+missionDepartureHint(),3200);
 }
 /* Shared public total: one count per successful new game; reads never increment. */

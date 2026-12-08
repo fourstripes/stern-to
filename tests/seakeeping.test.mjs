@@ -64,6 +64,38 @@ test('wind chop alone barely lifts a yacht, while an offshore swell still carrie
   }
 });
 
+test('all three yachts start afloat and handle the approach and far offshore swell', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  for (const ship of ['super', 'ls', 'gow']) {
+    const result = h.read(`(() => {
+      setShip('${ship}');pick(3);start();
+      const launchOffset = Math.abs(ownDyn.y-waveH(S.x,S.y));
+      const coast = () => {
+        let low=Infinity,high=-Infinity,roll=0,pitch=0;
+        for(let i=0;i<24/FIXED_STEP;i++){
+          T+=FIXED_STEP;step(FIXED_STEP);parts.length=0;
+          pose(own,ownDyn,S.x,S.y,S.psi,LEN,BEAM,S.roll*.6,0,FIXED_STEP);
+          low=Math.min(low,ownDyn.y);high=Math.max(high,ownDyn.y);
+          roll=Math.max(roll,Math.abs(ownDyn.rx));pitch=Math.max(pitch,Math.abs(ownDyn.rz));
+        }
+        return {heave:high-low,roll,pitch,damage:S.damage,valid:[S.x,S.y,S.u,S.v,ownDyn.y].every(Number.isFinite)};
+      };
+      const approach=coast();
+      pick(3,true);start();
+      Object.assign(S,{x:0,y:3100,psi:0,u:0,v:0,r:0});
+      pose(own,ownDyn,S.x,S.y,S.psi,LEN,BEAM,0,0,0,1,true);
+      return {launchOffset,approach,offshore:coast()};
+    })()`);
+    assert.ok(result.launchOffset < .55, `${ship} starts within ${result.launchOffset} m of the waterline`);
+    for (const place of ['approach', 'offshore']) {
+      const motion = result[place];
+      assert.ok(motion.valid && motion.damage === 0, `${ship} remains afloat in ${place}`);
+      assert.ok(motion.heave > 1 && motion.heave < 8, `${ship} heave range in ${place}: ${motion.heave} m`);
+      assert.ok(motion.roll < .18 && motion.pitch < .16, `${ship} steady angles in ${place}`);
+    }
+  }
+});
+
 test('the flared bow gains support deeper in a crest and loses it as the bilge emerges', t => {
   const h = createGameHarness(); t.after(() => h.close());
   const {calm, bowDeep, midshipsDeep, bowEmerging, midshipsEmerging} = h.read(`(() => {

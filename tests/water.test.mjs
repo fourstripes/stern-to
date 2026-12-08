@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OCEAN_PACE, SWELL_PACE, buildWaves, evaluateWater, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from '../src/water.js';
+import { OCEAN_PACE, SWELL_PACE, buildWaves, evaluateWater, oceanExposure, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from '../src/water.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
 const environment = { wk: 18, wFrom: 250, sFrom: 190, sh: 1.2, lam: 48 };
@@ -59,11 +59,44 @@ test('world-space slopes and vertical velocity match independent height differen
   }
 });
 
+test('ocean exposure leaves the reef approach intact and levels off farther offshore', () => {
+  const ocean = { x: 90, z: -70, r0: 1180, r1: 1480 };
+  const sea = { ...settings, ocean };
+  const exposureAt = (x, z) => oceanExposure(sea, x, z);
+  for (const [radius, value] of [[800, 0], [1180, 0], [1330, .5], [1480, 1], [1900, 1], [2400, 1.16], [2900, 1.32], [5000, 1.32]]) {
+    const x = ocean.x + .6 * radius, z = ocean.z - .8 * radius;
+    const sample = exposureAt(x, z);
+    close(sample.value, value);
+    const e = .001;
+    close((exposureAt(x + e, z).value - exposureAt(x - e, z).value) / (2 * e), sample.dx);
+    close((exposureAt(x, z + e).value - exposureAt(x, z - e).value) / (2 * e), sample.dz);
+    if (radius !== 1330 && radius !== 2400) {
+      close(sample.dx, 0); close(sample.dz, 0);
+    }
+  }
+});
+
+test('a sheltered mission approach blends into full swell beyond the reef with a continuous gradient', () => {
+  const ocean = { x: 90, z: -70, r0: 1180, r1: 1480, innerScale: .15 };
+  const sea = { ...settings, ocean };
+  const exposureAt = z => oceanExposure(sea, ocean.x, ocean.z + z);
+  for (const [radius, value] of [[1180, 0], [1330, .075], [1480, .15], [1630, .575], [1780, 1], [1900, 1], [2400, 1.16], [2900, 1.32]]) {
+    const sample = exposureAt(radius);
+    const e = .001;
+    close(sample.value, value);
+    close(sample.dx, 0);
+    close((exposureAt(radius + e).value - exposureAt(radius - e).value) / (2 * e), sample.dz);
+    if (radius !== 1330 && radius !== 1630 && radius !== 2400) close(sample.dz, 0);
+  }
+});
+
 test('refracted ocean displacement, normal and velocity agree with independent differences', () => {
   const waves = buildWaves(environment), time = 7.3, e = 1e-3;
   const ocean = { x: 90, z: -70, r0: 1180, r1: 1480 };
   const sea = { ...settings, ocean };
-  for (const [radius, angle] of [[1260, .4], [1350, 1.8], [1570, .9], [1611, -1.58], [1780, -2.3], [1900, 2.6], [2100, 1.1]]) {
+  const points = [[1260, .4], [1350, 1.8], [1570, .9], [1611, -1.58], [1780, -2.3], [1900, 2.6], [2100, 1.1], [2450, -.68], [2900, -.9], [3400, 2.4]];
+  for (const innerScale of [1, .15]) for (const [radius, angle] of points) {
+    ocean.innerScale = innerScale;
     const x = ocean.x + radius * Math.cos(angle), z = ocean.z + radius * Math.sin(angle);
     const p = evaluateWater(waves, sea, x, z, time);
     const xp = evaluateWater(waves, sea, x + e, z, time), xm = evaluateWater(waves, sea, x - e, z, time);
@@ -80,11 +113,16 @@ test('refracted ocean displacement, normal and velocity agree with independent d
   }
 });
 
-test('the reef transition stays invertible around the whole ocean in normal and short storm seas', () => {
-  const sea = { ...settings, ocean: { x: 0, z: 0, r0: 1180, r1: 1480 } };
+test('the ocean surface stays invertible around the reef and far offshore in normal and short storm seas', () => {
+  const ocean = { x: 0, z: 0, r0: 1180, r1: 1480 };
+  const sea = { ...settings, ocean };
+  const radii = [];
+  for (let r = 1190; r < 1930; r += 20) radii.push(r);
+  radii.push(2050, 2200, 2400, 2600, 2900, 3800);
   for (const waves of [buildWaves(environment), buildWaves({ ...environment, wk: 26, sh: 7, oAmp: 5, oLam: 110 })]) {
-    for (const t of [0, 2.4, 5, 8]) for (let a = -Math.PI; a < Math.PI; a += .12) {
-      for (let r = 1190; r < 1930; r += 20) {
+    for (const innerScale of [1, .15]) for (const t of [0, 2.4, 5, 8]) for (let a = -Math.PI; a < Math.PI; a += .12) {
+      ocean.innerScale = innerScale;
+      for (const r of radii) {
         const x = r * Math.cos(a), z = r * Math.sin(a);
         const p = evaluateWater(waves, sea, x, z, t);
         assert.ok(p.determinant > .2, `ocean surface folds near ${x}, ${z} at ${t}s`);
@@ -447,7 +485,7 @@ test('a wave carrying its own running phase matches one worked out from time', (
   close(a.height, b.height, 1e-9); close(a.slopeX, b.slopeX, 1e-9);
 });
 
-test('the Mission keeps both seas small through the shipyard departure and builds the big set on the anchorage run', t => {
+test('the Mission starts in long offshore swell, shelters its early stops and keeps the anchorage storm', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.click('#berths .bc.mission');
   h.run("$('cS').value='1.5';$('cS').dispatchEvent(new Event('input'));");
@@ -455,7 +493,16 @@ test('the Mission keeps both seas small through the shipyard departure and build
     h.click(`#mStart [data-k="${stage}"]`);
     h.click('go');
     const first = h.read('({stage:S.stage, local:env.sh, offshore:WV[6].amp, setting:selectedWeather.sh, king:KW.on})');
-    assert.deepEqual(first, {stage, local:.3, offshore:.26, setting:1.5, king:false});
+    assert.deepEqual(first, {stage, local:.3, offshore:stage===0?1.75:.26, setting:1.5, king:false});
+    close(h.read('U.uOceanInnerScale.value'), h.read('waterSettings.ocean.innerScale'));
+    close(h.read('WV[6].amp*oceanExposure(waterSettings,0,1480).value'), .26, 1e-6);
+    assert.equal(h.read('oceanExposure(waterSettings,slip.x,slip.y).value'), 0, 'long swell never reaches the mission stops');
+    if (stage === 0) {
+      assert.ok(h.read('oceanExposure(waterSettings,S.x,S.y).value') >= 1, 'the opening pose is in the full offshore swell');
+      close(h.read('2*Math.PI/WV[6].k'), 250);
+      h.run('S.stage=1;setStop(1);setWaves()');
+      assert.deepEqual(h.read('[env.sh,WV[6].amp]'), [.3,.26], 'advancing to the shipyard restores the sheltered mission weather');
+    }
     if (stage < 3) h.click('menuBtn');
   }
 

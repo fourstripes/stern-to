@@ -8,7 +8,10 @@ const MAX_STEEPNESS = .6;
 const WRAP_INNER = 130, WRAP_OUTER = 420, WRAP_STRENGTH = .65, WRAP_REACH = 500;
 const WRAP_SPAN = WRAP_INNER + WRAP_OUTER;
 const MAX_WRAP_GRADIENT = 1 + 1.875 * WRAP_STRENGTH * WRAP_REACH / WRAP_SPAN;
-const MAX_OCEAN_STEEPNESS = .32 / (MAX_WRAP_GRADIENT * MAX_WRAP_GRADIENT);
+const INNER_OCEAN_RECOVERY_SPAN = 300, OFFSHORE_GROWTH_SPAN = 1000, OFFSHORE_HEIGHT_GAIN = .32;
+const MAX_INNER_OCEAN_GRADIENT = 1.5 / INNER_OCEAN_RECOVERY_SPAN;
+const MAX_OFFSHORE_GRADIENT = 1.5 * OFFSHORE_HEIGHT_GAIN / OFFSHORE_GROWTH_SPAN;
+const MAX_OCEAN_STEEPNESS = .32;
 // Swell runs a little slower than deep-water theory, so it reads as a heavy, rolling sea at game scale.
 export const OCEAN_PACE = .78, SWELL_PACE = .88;
 const KING_SLOPE = Math.SQRT2 * Math.exp(-.5) / 11;
@@ -40,21 +43,53 @@ export function buildWaves(env, out = []) {
     // swell comes in sets. Every couple of minutes a run of bigger ones, then long, lower ones between.
     [(finite(env.oFrom, 180) + 180) * Math.PI / 180 + .2, Math.max(45, finite(env.oLam, 250) * .82), Math.max(0, finite(env.oAmp, 2.3)) * .45]
   ];
-  let steepness = 0, oceanSteepness = 0;
+  let steepness = 0, oceanSteepness = 0, oceanAmplitude = 0;
   for (let i = 0; i < WAVE_COUNT; i++) {
     const [direction, length, amp] = spectrum[i];
     const wave = out[i] ?? (out[i] = {});
     wave.dx = Math.sin(direction); wave.dz = -Math.cos(direction);
     wave.k = TAU / length; wave.amp = amp; wave.ocean = i >= OCEAN_WAVE; wave.om = (wave.ocean ? OCEAN_PACE : i < 2 ? SWELL_PACE : 1) * Math.sqrt(GRAVITY * wave.k);
-    if (wave.ocean) oceanSteepness += amp * wave.k;
+    if (wave.ocean) {
+      oceanSteepness += amp * wave.k;
+      oceanAmplitude += amp;
+    }
     else steepness += amp * wave.k;
   }
   out.length = WAVE_COUNT;
   // Bound the horizontal Jacobian even when a scripted storm raises amplitude.
   // The remaining margin accommodates the shelter gradient and the large set.
   out.chop = Math.min(.7, MAX_STEEPNESS / Math.max(steepness, 1e-9));
-  // Refraction increases the horizontal steepness by the square of its phase gradient.
-  out.oceanChop = Math.min(out.chop, MAX_OCEAN_STEEPNESS / Math.max(oceanSteepness, 1e-9));
+  // Refraction increases horizontal steepness by the square of its phase
+  // gradient. The offshore build begins beyond refraction, so its height
+  // multiplier and maximum amplitude gradient have their own bound.
+  const wrappedSteepness = oceanSteepness * MAX_WRAP_GRADIENT ** 2 + oceanAmplitude * MAX_WRAP_GRADIENT * MAX_INNER_OCEAN_GRADIENT;
+  const offshoreSteepness = (1 + OFFSHORE_HEIGHT_GAIN) * oceanSteepness + oceanAmplitude * MAX_OFFSHORE_GRADIENT;
+  out.oceanChop = Math.min(out.chop, MAX_OCEAN_STEEPNESS / Math.max(wrappedSteepness, offshoreSteepness, 1e-9));
+  return out;
+}
+
+// Shared swell multiplier and its spatial gradient. A mission can shelter the
+// approach more strongly and blend back to full swell on the ocean side.
+export function oceanExposure(settings, x, z, out = {}) {
+  const ocean = settings.ocean;
+  out.value = out.dx = out.dz = 0;
+  if (!ocean || !(ocean.r1 > ocean.r0)) return out;
+  const dx = x - ocean.x, dz = z - ocean.z, radius = Math.hypot(dx, dz);
+  if (radius <= ocean.r0) return out;
+  const innerScale = clamp(finite(ocean.innerScale, 1), 0, 1);
+  let start = ocean.r0, span = ocean.r1 - ocean.r0, base = 0, gain = innerScale;
+  if (radius >= ocean.r1 + INNER_OCEAN_RECOVERY_SPAN) {
+    start = ocean.r1 + WRAP_OUTER; span = OFFSHORE_GROWTH_SPAN;
+    base = 1; gain = OFFSHORE_HEIGHT_GAIN;
+  } else if (radius >= ocean.r1) {
+    start = ocean.r1; span = INNER_OCEAN_RECOVERY_SPAN;
+    base = innerScale; gain = 1 - innerScale;
+  }
+  const t = clamp((radius - start) / span, 0, 1);
+  const rate = radius > 0 ? gain * 6 * t * (1 - t) / (span * radius) : 0;
+  out.value = base + gain * t * t * (3 - 2 * t);
+  out.dx = dx * rate;
+  out.dz = dz * rate;
   return out;
 }
 
@@ -89,7 +124,7 @@ export function oceanWrap(settings, dx, dz, x, z, out = {}, curvature = false) {
   }
   return out;
 }
-const wrapTmp = {};
+const wrapTmp = {}, exposureTmp = {};
 
 // Evaluate a Lagrangian parameter point, including analytic surface derivatives.
 // Reuse `out` for frequent calls. The shelter function is independent of camera
@@ -102,15 +137,7 @@ export function evaluateWater(waves, settings, x, z, time, out = {}) {
   const shelter = .22 + .78 * q * q * (3 - 2 * q);
   const rate = q > 0 && q < 1 && distance > 0 ? .78 * 6 * q * (1 - q) / (165 * scale * distance) : 0;
   const shelterX = rate * sx, shelterZ = rate * sz;
-  // exposure to the open ocean: none inside radius r0 of the harbour, full beyond r1
-  let exposure = 0, exposureX = 0, exposureZ = 0;
-  const ocean = settings.ocean;
-  if (ocean && ocean.r1 > ocean.r0) {
-    const ox = x - ocean.x, oz = z - ocean.z, od = Math.hypot(ox, oz), w = ocean.r1 - ocean.r0, t = clamp((od - ocean.r0) / w, 0, 1);
-    exposure = t * t * (3 - 2 * t);
-    const er = t > 0 && t < 1 && od > 0 ? 6 * t * (1 - t) / (w * od) : 0;
-    exposureX = er * ox; exposureZ = er * oz;
-  }
+  const { value: exposure, dx: exposureX, dz: exposureZ } = oceanExposure(settings, x, z, exposureTmp);
   let px = x, pz = z, height = 0, jxx = 1, jxz = 0, jzx = 0, jzz = 1, dyx = 0, dyz = 0;
   let vx = 0, vz = 0, vy = 0;
   for (const wave of waves) {
@@ -226,7 +253,7 @@ export function waterQuality(coarse, low) {
 // each consuming shader. Both vertex displacement and fragment normals use this
 // function; small lighting-only ripples are added separately by the fragment shader.
 export const WATER_GLSL = `
-uniform vec4 uW[${WAVE_COUNT}];uniform float uPh[${WAVE_COUNT}],uChop,uOceanChop;
+uniform vec4 uW[${WAVE_COUNT}];uniform float uPh[${WAVE_COUNT}],uChop,uOceanChop,uOceanInnerScale;
 uniform vec3 uSlip;uniform vec4 uKing,uOcean;
 vec3 waterShelter(vec2 p){
   vec2 d=p-uSlip.xy;float r=length(d),s=max(.25,uSlip.z),t=clamp((r-45.*s)/(165.*s),0.,1.);
@@ -235,8 +262,20 @@ vec3 waterShelter(vec2 p){
 }
 vec3 waterOcean(vec2 p){
   if(uOcean.w<=uOcean.z)return vec3(0.);
-  vec2 d=p-uOcean.xy;float r=length(d),w=uOcean.w-uOcean.z,t=clamp((r-uOcean.z)/w,0.,1.);
-  return vec3(t*t*(3.-2.*t),d*((t>0.&&t<1.&&r>0.)?6.*t*(1.-t)/(w*r):0.));
+  vec2 d=p-uOcean.xy;float r=length(d);
+  if(r<=uOcean.z)return vec3(0.);
+  float innerScale=clamp(uOceanInnerScale,0.,1.);
+  float start=uOcean.z,span=uOcean.w-uOcean.z,base=0.,gain=innerScale;
+  if(r>=uOcean.w+${INNER_OCEAN_RECOVERY_SPAN}.){
+    start=uOcean.w+${WRAP_OUTER}.;span=${OFFSHORE_GROWTH_SPAN}.;
+    base=1.;gain=${OFFSHORE_HEIGHT_GAIN};
+  }else if(r>=uOcean.w){
+    start=uOcean.w;span=${INNER_OCEAN_RECOVERY_SPAN}.;
+    base=innerScale;gain=1.-innerScale;
+  }
+  float t=clamp((r-start)/span,0.,1.);
+  float rate=r>0.?gain*6.*t*(1.-t)/(span*r):0.;
+  return vec3(base+gain*t*t*(3.-2.*t),d*rate);
 }
 /* Match the travel coordinate, direction and curvature from oceanWrap() above. */
 vec3 oceanWrap(vec2 p,vec2 d,out vec3 curvature){

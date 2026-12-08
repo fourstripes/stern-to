@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261207-refinement';
+import { WATER_GLSL } from './water.js?v=20261208-offshore-swell';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -170,7 +170,7 @@ float landY(vec2 p){float r=length(p),a=atan(p.y,p.x);if(r<1100.||r>2700.)return
     float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),hw=uReefZ.z+34.*exp(-SQ((p.y-1330.)/85.));
     float m=smoothstep(70.,190.,dc-hw-w)*smoothstep(0.,60.,(.72-abs(da))*r); /* well out along the reef: by the mouth the bottom shelves gradually, so the swell only steepens there */
     if(dc-hw-w<15.)return vec3(0.);
-    float k=uW[6].z,A0=uW[6].w;if(A0<=0.)return vec3(0.);
+    float k=uW[6].z,A0=uW[6].w*uOceanInnerScale;if(A0<=0.)return vec3(0.);
     float e=1440.-r+6.*sin(a*41.)+4.*sin(a*97.+1.)+3.*sin(a*173.+2.), /* (reefSurf() in game.js throws the spray off this same line) */ /* metres in from the drop-off (a slightly ragged line, so it peels) */
       ph=k*oceanWrap(p,uW[6].xy).x-uPh[6],f=(mod(ph-1.5708+3.14159265,6.28318531)-3.14159265)/k, /* metres ahead of the crest */
       c=e-f; /* where the crest itself is, measured in from the drop-off */
