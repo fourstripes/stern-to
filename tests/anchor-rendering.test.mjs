@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
-const ships=['super','ls'];
+const ships=['super','ls','gow'];
 const poses=[[0,0,0],[1.1,.18,-.12],[-2.3,-.2,.09]];
 
 function game(t){const h=createGameHarness();t.after(()=>h.close());return h;}
@@ -18,7 +18,7 @@ function anchors(h,age=2){
     return {side,x:S.x+x*c-y*s,y:S.y+x*s+y*c,L0:24.07,held:true,t:${age}};
   });sync3D(0);`);
 }
-function equipment(h){return h.run(`({models:anchorModels,eyes:anchorEyes,sockets:anchorHawse,chain:chainLinks,model:ownModel,pockets:anchorPocketGeometries,count:2})`);}
+function equipment(h){return h.run(`({models:anchorModels,eyes:anchorEyes,sockets:anchorHawse,chain:chainLinks,model:ownModel,pockets:anchorPocketGeometries,linkScale:anchorGear.linkScale,count:2})`);}
 const world=object=>object.getWorldPosition(new THREE.Vector3());
 
 function surfaceDistance(mesh,point){
@@ -53,14 +53,14 @@ function finiteLinks(chain,scale){
   for(let i=0;i<chain.count;i++){
     chain.getMatrixAt(i,matrix);assert.ok(matrix.elements.every(Number.isFinite),'finite link transform');
     matrix.extractBasis(a,b,c);
-    for(const axis of [a,b,c])assert.ok(Math.abs(axis.length()-scale)<1e-6,'links keep their original size');
+    for(const axis of [a,b,c])assert.ok(Math.abs(axis.length()-scale)<1e-6,'links keep their vessel size');
     assert.ok(Math.max(Math.abs(a.dot(b)),Math.abs(a.dot(c)),Math.abs(b.dot(c)))<1e-6,'link axes remain perpendicular');
   }
 }
 
 test('stowed anchor eyes meet the actual hull pocket through all vessel scales and poses',t=>{
   const h=game(t);
-  for(const ship of ships){
+  for(const ship of ['super','ls']){
     select(h,ship);
     for(const angles of poses){
       pose(h,angles);const e=equipment(h);
@@ -80,14 +80,17 @@ test('stowed anchor eyes meet the actual hull pocket through all vessel scales a
 
 test('deployed chain stays attached throughout pay-out phases without stretching its links',t=>{
   const h=game(t);
+  let previousScale=0;
   for(const ship of ships){
     select(h,ship);pose(h);anchors(h);
     const e=equipment(h),matrixBuffer=e.chain.instanceMatrix,colorBuffer=e.chain.instanceColor;
-    for(const phase of [0,.01,.049,.099,.149,.199]){
-      h.run(`for(const A of S.anchors)A.L0=24+${phase};sync3D(0);`);
+    assert.ok(e.linkScale>previousScale,`${ship} carries thicker chain than the previous size`);
+    previousScale=e.linkScale;
+    for(const phase of [0,.05,.25,.5,.75,.995]){
+      h.run(`for(const A of S.anchors)A.L0=(120+${phase})*.2*anchorGear.linkScale;sync3D(0);`);
       for(let i=0;i<e.count;i++)attached(e.chain,e.sockets[i],`${ship}, phase ${phase}`);
       assert.ok(e.chain.count>0&&e.chain.count<=h.run('LINK_MAX'));
-      finiteLinks(e.chain,1);
+      finiteLinks(e.chain,e.linkScale);
       assert.equal(e.chain.instanceMatrix,matrixBuffer);assert.equal(e.chain.instanceColor,colorBuffer);
       assert.deepEqual(h.read('chainLinks.instanceMatrix.updateRanges'),[{start:0,count:e.chain.count*16}]);
       assert.deepEqual(h.read('chainLinks.instanceColor.updateRanges'),[{start:0,count:e.chain.count*3}]);
@@ -108,11 +111,11 @@ test('falling chain follows each transformed shackle through the underwater visi
         attached(e.chain,e.sockets[i],`${ship}, age ${age}`);
         assert.equal(e.models[i].visible,age<.9);
       }
-      finiteLinks(e.chain,1);
+      finiteLinks(e.chain,e.linkScale);
     }
     h.run('for(const A of S.anchors)A.t=.95;sync3D(0);');
     for(let i=0;i<e.count;i++){attached(e.chain,e.sockets[i],`${ship}: settled chain`);assert.equal(e.models[i].visible,false);}
-    finiteLinks(e.chain,1);
+    finiteLinks(e.chain,e.linkScale);
   }
   assert.deepEqual(h.errors,[]);
 });
@@ -140,13 +143,13 @@ test('link capacity preserves both hawse connections and reuses geometry across 
   const h=game(t),initial=equipment(h),resources=new Set([...initial.pockets,...initial.models.flatMap(model=>model.children.filter(child=>child.isMesh).flatMap(mesh=>[mesh.geometry,mesh.material]))]);
   let disposed=0;for(const resource of resources)resource.addEventListener('dispose',()=>disposed++);
   const geometry=initial.chain.geometry,matrix=initial.chain.instanceMatrix,colors=initial.chain.instanceColor;
-  for(const ship of ['super','ls','super']){
+  for(const ship of ['super','ls','gow','super']){
     select(h,ship);pose(h,poses[1],100);anchors(h); // Stress only the visual pool; the simulation is not advanced.
     const e=equipment(h);assert.equal(e.chain.count,h.run('LINK_MAX'));
     for(let i=0;i<e.count;i++)attached(e.chain,e.sockets[i],`${ship}: full link pool`);
     assert.equal(e.chain.geometry,geometry);assert.equal(e.chain.instanceMatrix,matrix);assert.equal(e.chain.instanceColor,colors);
     assert.equal(e.sockets[0],initial.sockets[0]);assert.equal(e.sockets[1],initial.sockets[1]);
-    finiteLinks(e.chain,1);
+    finiteLinks(e.chain,e.linkScale);
   }
   assert.equal(disposed,0,'shared anchor and pocket resources survive vessel rebuilds');
   assert.deepEqual(h.errors,[]);assert.equal(h.fetchCalls.length,0);

@@ -20,6 +20,8 @@ export function createVesselPhysics(ship) {
   const idleAheadShaft = (idleThrustLoss + Math.sqrt(idleThrustLoss ** 2 + 2 * ship.tA * idleDrag)) / (2 * ship.tA);
   return Object.freeze({
     mass: ship.m, length: ship.L, beam: ship.B,
+    // Larger shafts and tunnel jets take longer to build and shed thrust.
+    thrustResponse: lengthScale ** -.4,
     mx: 1.17 * ship.m, my: 1.6 * ship.m,
     iz: 1.45e8 * (ship.m / 5e5) * areaScale, // a big, heavy hull: slow to start a turn and slow to stop one
     thrustAhead: ship.tA, thrustAstern: ship.tS, idleAheadShaft,

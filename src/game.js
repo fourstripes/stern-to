@@ -1,6 +1,6 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261208-gow-model';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261208-idle-ahead';
+import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261208-yacht-balance';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261208-offshore-swell';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261208-gow-berth-fit';
@@ -18,11 +18,17 @@ const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* EX: optional visual details, each switchable */
 const EX={lamps:1,buoyFlash:1,boatWindows:1,roofs:1,trees:1,cloudShadow:1,shallows:1,rocks:1,quarter:1};
 // everything below scales from the 50 m boat: SL length, SB beam, MR mass, GEO the harbour, LK line strength
-let shipId='super',LEN,BEAM,SL,SB,MR,GEO,LK,physics;
+let shipId='super',LEN,BEAM,SL,SB,MR,GEO,LK,physics,anchorGear,lineGear;
 const previewHull=()=>shipId==='gow'?candidate:null;
 function setShipParams(id){
   const q=SHIPS[id];shipId=id;LEN=q.L;BEAM=q.B;SL=LEN/50;SB=BEAM/9.4;MR=q.m/5e5;GEO=q.geo??1;LK=Math.pow(MR,.67);
   physics=createVesselPhysics(q);
+  const gearScale=Math.sqrt(SL);
+  anchorGear={capacity:Math.round(14*SL)*10,scope:Math.ceil(18*SL),depth:7*gearScale,
+    payout:2.2*gearScale,idlePayout:.6*gearScale,runningPayout:2.6*gearScale,heave:.8*gearScale,
+    linkScale:Math.pow(MR,.20),anchorScale:.62*Math.pow(MR,.18),sockets:[[19.4*SL,-2.4*SB],[19.4*SL,2.4*SB]]};
+  // A heavier yacht carries thicker, longer lines. The throw distance stays with the crew.
+  lineGear={handlingReach:30*gearScale,length:45*gearScale,stretch:gearScale,radius:.045*Math.sqrt(LK)};
 }
 setShipParams('super');
 function poly(x,y,psi,l,b){const cs=Math.cos(psi),sn=Math.sin(psi),sl=l/50,sb=b/9.4;return HULL.map(([a,d])=>{a*=sl;d*=sb;return[x+a*cs-d*sn,y+a*sn+d*cs];});}
@@ -80,26 +86,68 @@ let navigationPolygons=[],navigationJunctions=[],trafficPolygons=[],navCache={ke
 /* mooring: fairleads on the yacht (body coords), bollards on the dock, two dockhands */
 // kind: 1 leads forward, -1 leads aft, 2 forward spring (leads aft from forward of midships), -2 aft spring (leads forward from the quarter)
 const LINE_DEF=[['Port bow',21,-1.9,1],['Starboard bow',21,1.9,1],['Port stern',-24,-3.9,-1],['Starboard stern',-24,3.9,-1],['Forward spring',9,0,2],['Aft spring',-11,0,-2]];
-let lines=[],bollards=[],hands=[];
+let lines=[],bollards=[],hands=[],shoreCrewAreas=[];
+function shoreCrewArea(x,y){
+  return shoreCrewAreas.find(area=>x>=area.x0&&x<=area.x1&&y>=area.y0&&y<=area.y1);
+}
+function insetCrewPoint(area,x,y){
+  return [clamp(x,area.x0+.42,area.x1-.42),clamp(y,area.y0+.42,area.y1-.42)];
+}
+function bollardStand(b,area){
+  // Stand beside the bollard, parallel to the edge of the pier or quay.
+  const side=Math.min(b.x-area.x0,area.x1-b.x)<Math.min(b.y-area.y0,area.y1-b.y);
+  return side?[b.x,clamp(b.y+.72,area.y0+.42,area.y1-.42)]:[clamp(b.x+.72,area.x0+.42,area.x1-.42),b.y];
+}
+function shoreCrewRoute(hand,b){
+  const start=shoreCrewArea(hand.x,hand.y),end=shoreCrewAreas.find(area=>area.dock===b.dock);
+  if(!start||!end)return null;
+  const target=bollardStand(b,end),queue=[start],routes=new Map([[start,[]]]);
+  // Quays and fingers are convex decks. Each leg stays inside one deck,
+  // passing through a shared edge before entering the next one.
+  for(const area of queue){
+    const points=routes.get(area);
+    if(area===end)return [...points,target];
+    for(const next of shoreCrewAreas){
+      if(routes.has(next))continue;
+      const x0=Math.max(area.x0,next.x0),x1=Math.min(area.x1,next.x1);
+      const y0=Math.max(area.y0,next.y0),y1=Math.min(area.y1,next.y1);
+      if(x0>x1||y0>y1||Math.max(x1-x0,y1-y0)<.84)continue;
+      const mx=Math.min(.42,(x1-x0)/2),my=Math.min(.42,(y1-y0)/2);
+      const portal=[clamp(target[0],x0+mx,x1-mx),clamp(target[1],y0+my,y1-my)];
+      // Step inboard on either side of the seam before turning along a quay.
+      routes.set(next,[...points,insetCrewPoint(area,...portal),portal,insetCrewPoint(next,...portal)]);
+      queue.push(next);
+    }
+  }
+  return null;
+}
 const sendHand=b=>{
-  if(hands.some(h=>h.tx===b.x&&h.ty===b.y))return;
-  const busy=h=>lines.some(l=>(l.state==='throw'||l.state==='haul')&&l.bol&&l.bol.x===h.tx&&l.bol.y===h.ty);
-  let best=null,bd=1e9;for(const h of hands){if(busy(h))continue;const d=Math.hypot(h.x-b.x,h.y-b.y);if(d<bd){bd=d;best=h;}}
-  if(best){best.tx=b.x;best.ty=b.y;best.h=b.h;}
+  if(hands.some(h=>h.post===b))return;
+  let best=null,bestRoute=null,bestDistance=Infinity;
+  for(const hand of hands){
+    if(lines.some(l=>(l.state==='throw'||l.state==='haul')&&l.bol===hand.post))continue;
+    const route=shoreCrewRoute(hand,b);
+    if(!route)continue;
+    let distance=0,x=hand.x,y=hand.y;
+    for(const [nx,ny] of route){distance+=Math.hypot(nx-x,ny-y);x=nx;y=ny;}
+    if(distance<bestDistance){best=hand;bestRoute=route;bestDistance=distance;}
+  }
+  if(best){best.post=b;best.route=bestRoute;}
 };
 let sel=-1,haul=0,anchorHold=null,mooringSection=null; // line haul and anchor windlass have separate input owners
 const FENDX=[-.78,-.5,-.2,.1],GOW_FENDX=[...FENDX,.39,.64],FENDL=['','Port','Starboard','Both'];
-const FEND_R=.42,FEND_LENGTH=2.3,BOW_FENDER_R=.69,FEND_D=FEND_R*1.8;
+const FEND_R=.42,FEND_LENGTH=2.3,BOW_FENDER_R=.69;
+const fenderScale=()=>SB**.35;
 const fenderStations=()=>previewHull()?GOW_FENDX:FENDX;
 const fenderX=i=>fenderStations()[i]*LEN/2;
-const fenderRadius=i=>i===GOW_FENDX.length-1?BOW_FENDER_R:FEND_R;
+const fenderRadius=i=>(i===GOW_FENDX.length-1?BOW_FENDER_R:FEND_R)*fenderScale();
 const fenderOut=(i,sd)=>i+1<=S.fendN[sd]+.001&&!S.fPop[i*2+sd];
 const fendOK=(sd,count=fenderStations().length)=>{let n=0;for(let i=0;i<count;i++)if(fenderOut(i,sd))n++;return n;};
 const sideFenders=sd=>fendOK(sd,FENDX.length)>=3;
 function forwardFenderAt(sd,x){
   if(!previewHull())return false;
   for(let i=FENDX.length;i<GOW_FENDX.length;i++){
-    if(fenderOut(i,sd)&&Math.abs(x-fenderX(i))<3)return true;
+    if(fenderOut(i,sd)&&Math.abs(x-fenderX(i))<3*fenderScale())return true;
   }
   return false;
 }
@@ -120,7 +168,8 @@ function convexOutline(points){
   return [...edge(points),...edge(points.reverse())];
 }
 function ownPoly(forwardFenders=true){
-  const cs=Math.cos(S.psi),sn=Math.sin(S.psi),fp=sideFenders(0)?FEND_D:0,fs=sideFenders(1)?FEND_D:0;
+  const cs=Math.cos(S.psi),sn=Math.sin(S.psi),pad=fenderRadius(0)*1.8;
+  const fp=sideFenders(0)?pad:0,fs=sideFenders(1)?pad:0;
   let outline=HULL.map(([a,d])=>[a*SL,d*SB+(a<12?(d>0?fs:d<0?-fp:0):0)]);
   if(forwardFenders&&previewHull()){
     const pads=[];
@@ -232,12 +281,11 @@ function mooredStart(){
 }
 // Every anchor command uses the selected sides; accepted crew work keeps its own side snapshot.
 const hawseFor=sd=>{
-  const model=previewHull();
-  return model?[anchorHawse[sd>0?1:0].position.x,anchorHawse[sd>0?1:0].position.z]:[19.4*SL,sd*2.4*SB];
+  const [x,z]=anchorGear.sockets[sd>0?1:0];
+  return [x,sd?z:0];
 };
 const anchSides=()=>S.anchSel===2?[-1,1]:[S.anchSel===0?-1:1];
 const selectedAnchors=()=>S.anchors.filter(a=>anchSides().includes(a.side));
-const SCOPE_OF=()=>Math.ceil(18*Math.max(.7,SL));
 const preferredAnchor=()=>selectedAnchors()[0]||S.anchors[0]; // goal display only; never an operation target
 function setAnchorSelection(value){
   if(!canDrive()||!Number.isInteger(value)||value<0||value>2)return;
@@ -253,7 +301,7 @@ function dropAnchors(){
   if(!canDrive())return;releaseMooringInputs('anchor');
   const addSides=anchSides().some(sd=>!S.anchors.some(a=>a.side===sd)&&!(S.dropSides||[]).includes(sd));
   /* adding a missing anchor leaves the one already down as it is; otherwise Drop eases the brake and pays out more */
-  const resume=addSides?[]:selectedAnchors().filter(A=>!A.paying&&A.L0<140);
+  const resume=addSides?[]:selectedAnchors().filter(A=>!A.paying&&A.L0<anchorGear.capacity);
   for(const A of selectedAnchors()){A.held=true;A.weighing=false;A.tapHeave=false;if(resume.includes(A)){A.paying=true;A.scopeSaid=false;}}
   if(resume.length)toast('Paying out chain · tap Lock to hold it',1600);
   const pending=S.dropSides||[],missing=anchSides().filter(sd=>!S.anchors.some(a=>a.side===sd)&&!pending.includes(sd));
@@ -305,6 +353,9 @@ function buildLevel(i){
   for(const b of REEF_BUOYS)buoys.push({...b}); /* the reef channel is marked in every harbour */
   navigationPolygons=obstacles.filter(o=>!o.tr).map(o=>o.p);trafficPolygons=navigationPolygons;
   navigationJunctions=(LV.navigation||[]).map(p=>[p[0]*G,p[1]*G]);
+  shoreCrewAreas=obstacles.filter(o=>o.kind==='land'||o.kind==='pier').map(dock=>({
+    dock,x0:dock.p[0][0],y0:dock.p[0][1],x1:dock.p[2][0],y1:dock.p[2][1],height:dock.kind==='pier'?1.2:1.6,
+  }));
   // bollards along every quay and pier edge near the berth
   bollards=[];
   for(const o of obstacles){
@@ -357,8 +408,14 @@ function resetTraffic(){
 }
 function homeHands(){
   hands=[];
-  for(const b of [...bollards].sort((p,q)=>Math.hypot(p.x-slip.x,p.y-slip.y)-Math.hypot(q.x-slip.x,q.y-slip.y)))
-    if(hands.length<2&&!hands.some(h=>Math.hypot(h.x-b.x,h.y-b.y)<6))hands.push({x:b.x,y:b.y,tx:b.x,ty:b.y,h:b.h});
+  for(const post of [...bollards].sort((p,q)=>Math.hypot(p.x-slip.x,p.y-slip.y)-Math.hypot(q.x-slip.x,q.y-slip.y))){
+    if(hands.length>=2)break;
+    if(hands.some(h=>Math.hypot(h.post.x-post.x,h.post.y-post.y)<6))continue;
+    const area=shoreCrewAreas.find(area=>area.dock===post.dock);
+    if(!area)continue;
+    const [x,y]=bollardStand(post,area);
+    hands.push({x,y,post,route:[]});
+  }
 }
 function setStop(i){
   // Finish repair work with the all-lines action selected, even if one
@@ -533,8 +590,10 @@ function updateTraffic(dt){
     if(sp>.6&&Math.random()<dt*10){const sd=Math.random()<.5?-1:1;spawn(1,o.x+Math.cos(o.psi)*o.l*.45-Math.sin(o.psi)*sd*o.b*.5,o.y+Math.sin(o.psi)*o.l*.45+Math.cos(o.psi)*sd*o.b*.5,-Math.sin(o.psi)*sd,Math.cos(o.psi)*sd,.5,rnd(1.5,3),.35);}
   }
 }
+// Even with a nearly still centre, the bow and stern must be moving slowly.
+const settledForMooring=(speed,yawRate)=>speed<.2&&Math.abs(yawRate)*LEN*.5<25*.6*D2R;
 function anchorageStatus(){
-  const target=Math.ceil(18*Math.max(.7,SL)),stop=stops&&stops[S.stage],active=!!(stop&&stop.anchor);
+  const target=anchorGear.scope,stop=stops&&stops[S.stage],active=!!(stop&&stop.anchor);
   const inZone=a=>active&&Math.hypot(a.x-slip.x,a.y-slip.y)<=slip.len/2;
   const held=a=>a.held&&!a.weighing&&!a.paying;
   const anchor=S.anchors.find(a=>inZone(a)&&held(a)&&a.L0>=target&&!a.drag)
@@ -542,7 +601,7 @@ function anchorageStatus(){
     ||S.anchors.find(a=>inZone(a)&&held(a))||S.anchors.find(inZone)||preferredAnchor();
   const current=anchor?anchor.L0:0,inside=!!(anchor&&inZone(anchor)),chainHeld=!!(anchor&&held(anchor));
   const {vx,vy}=playerContact();
-  const settled=!!(anchor&&!anchor.drag&&Math.hypot(vx,vy)<.2&&Math.abs(S.r)<.6*D2R);
+  const settled=!!(anchor&&!anchor.drag&&settledForMooring(Math.hypot(vx,vy),S.r));
   const complete=active&&S.done,progress=complete?1:active?clamp((S.svc||0)/stop.dur,0,1):0;
   const status=complete?'Anchorage complete':!anchor?'Drop an anchor in the marked circle':!inside?'Place the anchor in the marked circle'
     :current<target?'Pay out '+target+' m of chain':!chainHeld?'Lock the chain':!settled?'Let the boat settle'
@@ -671,11 +730,12 @@ function step(dt){
   updateTraffic(dt);
   warnYardDeparture();
   for(let i=0;i<2;i++){S.fStress[i]=Math.max(0,S.fStress[i]-.12*dt);S.fSq[i]*=Math.max(0,1-4*dt);}
+  const thrustDt=dt*physics.thrustResponse;
   for (let i = 0; i < 2; i++) {
     const order = shaftOrder(S.lever[i]), want = sgn(order);
     const dockingBump = S.bumpOwned[i] && Math.abs(S.u) < 2; // Through-water speed below about 4 kn.
     if (S.gear[i] !== want) {
-      const rundown = .9 * dt;
+      const rundown = .9 * thrustDt;
       S.rpm[i] -= clamp(S.rpm[i], -rundown, rundown);
       if (S.rpm[i] !== 0) continue;
       S.gear[i] = 0;
@@ -685,7 +745,7 @@ function step(dt){
       }
       if (!want) continue;
       const dwell = dockingBump ? .12 : .45;
-      S.clutch[i] += dt;
+      S.clutch[i] += thrustDt;
       if (S.clutch[i] > dwell) {
         S.gear[i] = want;
         S.clutch[i] = 0;
@@ -701,11 +761,12 @@ function step(dt){
     // Build ahead power gradually and use the quicker ramp for braking orders.
     const buildingAhead = order > 0 && order > S.rpm[i];
     const rate = dockingBump ? (pickingUp ? 4 : 1.35) * Math.abs(order) : buildingAhead ? .38 : .5;
-    S.rpm[i] = want ? S.rpm[i] + clamp(target - S.rpm[i], -rate * dt, rate * dt) : 0;
+    S.rpm[i] = want ? S.rpm[i] + clamp(target - S.rpm[i], -rate * thrustDt, rate * thrustDt) : 0;
   }
-  S.thrAct+=clamp(S.thr-S.thrAct,-2.5*dt,2.5*dt);
+  const tunnelStep=2.5*thrustDt;
+  S.thrAct+=clamp(S.thr-S.thrAct,-tunnelStep,tunnelStep);
   const sternActual=S.sternThrAct??0;
-  S.sternThrAct=physics.sternThrusterForce?sternActual+clamp((S.sternThr??0)-sternActual,-2.5*dt,2.5*dt):0;
+  S.sternThrAct=physics.sternThrusterForce?sternActual+clamp((S.sternThr??0)-sternActual,-tunnelStep,tunnelStep):0;
   const cs=Math.cos(S.psi),sn=Math.sin(S.psi),u=S.u,v=S.v,r=S.r;
   const S2=SL*SL;
   let {X,Y,N}=vesselForces(physics,S);
@@ -750,21 +811,22 @@ function step(dt){
       if(ln.t>=1){ln.state='haul';ln.prog=0;}
     }else if(ln.state==='haul'){
       const d=Math.hypot(ln.bol.x-fx,ln.bol.y-fy);ln.prog=Math.min(1,ln.prog+.6*dt);
-      if(d>30){ln.state='stowed';toast(ln.name+' line lost',1400);}
+      if(d>lineGear.handlingReach){ln.state='stowed';toast(ln.name+' line lost',1400);}
       else if(ln.prog>=1){ln.state='fast';ln.L0=d+2;toast(ln.name+' line on · hold Heave in',1700);}
     }else if(ln.state==='fast'){
       const dx=ln.bol.x-fx,dy=ln.bol.y-fy,d=Math.hypot(dx,dy)||1;
-      if(d>45){if(sel===ln.i){releaseMooringInputs('haul');sel=-1;}ln.state='stowed';toast(ln.name+' line let go',1400);continue;}
+      if(d>lineGear.length){if(sel===ln.i){releaseMooringInputs('haul');sel=-1;}ln.state='stowed';toast(ln.name+' line let go',1400);continue;}
       if(haul&&(sel<0||sel===ln.i||lines[sel].state!=='fast')){
-        if(haul<0)ln.L0=clamp(ln.L0+.9*dt,2.5,45);
+        if(haul<0)ln.L0=clamp(ln.L0+.9*dt,2.5,lineGear.length);
         else{const t=ln.tl||0;
-          if(t<50e3*LK){let rate=.5;if(allH&&fastL.length>1){const tgt=Math.max(avgT,8e3*LK),share=t<tgt*.85?1.2:t>tgt*1.15?-.16:.4;rate=.5*clamp(Math.pow(d/Math.max(avgD,.1),1.6),.25,2.4)*share;}ln.L0=clamp(ln.L0-rate*dt,2.5,45);}}
+          if(t<50e3*LK){let rate=.5;if(allH&&fastL.length>1){const tgt=Math.max(avgT,8e3*LK),share=t<tgt*.85?1.2:t>tgt*1.15?-.16:.4;rate=.5*clamp(Math.pow(d/Math.max(avgD,.1),1.6),.25,2.4)*share;}ln.L0=clamp(ln.L0-rate*dt,2.5,lineGear.length);}}
       }
       let ext=d-ln.L0;
       if(ext>0){
-        if(ext>1.5){ln.L0=d-1.5;ext=1.5;} // surge the line rather than part it
+        const maxStretch=1.5*lineGear.stretch;
+        if(ext>maxStretch){ln.L0=d-maxStretch;ext=maxStretch;}
         const open=-((vx-r*(fy-S.y))*dx+(vy+r*(fx-S.x))*dy)/d;
-        const tn=Math.max(0,45e3*ext+25e3*open)*LK;ln.ten=tn;
+        const tn=Math.max(0,45e3*ext/lineGear.stretch+25e3*open)*LK;ln.ten=tn;
         const Fx=tn*dx/d,Fy=tn*dy/d,bx=Fx*cs+Fy*sn,by=-Fx*sn+Fy*cs;X+=bx;Y+=by;N+=ln.a*by-ln.b*bx;
       }
       // held near its limit a line goes red, then parts with a bang
@@ -779,36 +841,36 @@ function step(dt){
       }
     }
   }
-  const weighed=[];
+  const weighed=[],{capacity,scope,depth,payout,idlePayout,runningPayout,heave}=anchorGear;
   for(const A of S.anchors){
     const wasDrag=A.drag;A.drag=false;A.load=0;
     const manual=anchorHold&&anchorHold.targets.includes(A)?anchorHold.direction:0;
-    if(manual){A.held=true;A.weighing=false;if(manual>0)A.paying=false;if(S.t>=anchorHold.after)A.L0=clamp(A.L0+(manual>0?-.8:2.2)*dt,2,140);}
-    else if(A.weighing){A.held=true;A.paying=false;A.L0=Math.max(2,A.L0-.8*dt);}
+    if(manual){A.held=true;A.weighing=false;if(manual>0)A.paying=false;if(S.t>=anchorHold.after)A.L0=clamp(A.L0+(manual>0?-heave:payout)*dt,2,capacity);}
+    else if(A.weighing){A.held=true;A.paying=false;A.L0=Math.max(2,A.L0-heave*dt);}
     const ha=hawseFor(A.side),fx=S.x+ha[0]*cs-ha[1]*sn,fy=S.y+ha[0]*sn+ha[1]*cs;let dx=A.x-fx,dy=A.y-fy,d=Math.hypot(dx,dy)||1;
     const retrieving=A.tapHeave||(manual?manual>0:A.weighing);A.tapHeave=false;
     if(retrieving&&A.L0<=2.05&&d<=2.5){weighed.push(A);continue;}
     if(retrieving&&A.L0<3&&d<3)A.set=false;
     if(A.paying&&!(manual>0)&&!A.weighing){ /* a hand on the brake: the anchor runs to the bottom, then the chain is eased out slowly,
                                              a little faster if she falls back on it, and the brake goes on at a good scope */
-      A.held=true;const k=Math.sqrt(Math.max(.25,SL)),dep=7*k,need=Math.hypot(d,dep)+1;
+      A.held=true;const need=Math.hypot(d,depth)+1;
       /* the hand keeps a few metres of slack out and lets it run with her as she falls back or backs in, until you press Lock */
-      if(!manual){const base=A.L0>=need+3?0:dt*.6*k;A.L0=Math.min(140,A.L0+(A.L0<dep?dt*2.2*k:Math.max(base,Math.min(Math.max(0,need-A.L0),dt*2.6*k))));}
+      if(!manual){const base=A.L0>=need+3?0:dt*idlePayout;A.L0=Math.min(capacity,A.L0+(A.L0<depth?dt*payout:Math.max(base,Math.min(Math.max(0,need-A.L0),dt*runningPayout))));}
       if(A.med&&S.inPos&&groundSpeed<.35&&!S.medLockSaid){S.medLockSaid=true;toast('In the berth · tap Lock to hold her off the quay, then stern lines',3000);}
-      if(A.L0>=dep&&!A.bottomSaid&&groundSpeed<.3&&A.L0<SCOPE_OF()){A.bottomSaid=true;toast('Anchor on the bottom · back away, the chain runs out with her',2400);}
-      if(A.L0>=140){A.paying=false;toast('All the chain is out · locked',1600);}}
-    const SCOPE=Math.ceil(18*Math.max(.7,SL)),inAnchorage=!!(stops&&stops[S.stage].anchor&&Math.hypot(A.x-slip.x,A.y-slip.y)<=slip.len/2);
-    const readyToSet=!retrieving&&A.held&&!A.paying&&A.L0>=SCOPE;
-    if(A.paying&&!A.med&&A.L0>=SCOPE&&!A.scopeSaid){A.scopeSaid=true;toast('Enough chain out · tap Lock to hold it',2200);}
-    A.settle=inAnchorage&&readyToSet&&groundSpeed<.2&&Math.abs(r)<.6*D2R?(A.settle||0)+dt:0;
-    if(!A.set&&readyToSet&&(inAnchorage?A.settle>=.75:d>=Math.min(A.L0-1.2,SCOPE*.8))){A.set=true;toast('Anchor holding · '+Math.floor(A.L0)+' m out',1800);}
-    if(!retrieving&&A.held&&!A.paying&&!A.set&&A.L0<SCOPE&&S.t-(A.warnT||-9)>8){A.warnT=S.t;toast('Short on chain · tap Pay out for more',2200);}
-    if(!A.held){A.run=(A.run||0)+dt;if(A.run>.9&&A.run<4.4)A.L0+=4*(1-(A.run-.9)/3.5)*Math.max(.5,SL)*dt;A.L0=Math.max(A.L0,d+1);} /* free chain rumbles out to the sea bed */
+      if(A.L0>=depth&&!A.bottomSaid&&groundSpeed<.3&&A.L0<scope){A.bottomSaid=true;toast('Anchor on the bottom · back away, the chain runs out with her',2400);}
+      if(A.L0>=capacity){A.paying=false;toast('All the chain is out · locked',1600);}}
+    const inAnchorage=!!(stops&&stops[S.stage].anchor&&Math.hypot(A.x-slip.x,A.y-slip.y)<=slip.len/2);
+    const readyToSet=!retrieving&&A.held&&!A.paying&&A.L0>=scope;
+    if(A.paying&&!A.med&&A.L0>=scope&&!A.scopeSaid){A.scopeSaid=true;toast('Enough chain out · tap Lock to hold it',2200);}
+    A.settle=inAnchorage&&readyToSet&&settledForMooring(groundSpeed,r)?(A.settle||0)+dt:0;
+    if(!A.set&&readyToSet&&(inAnchorage?A.settle>=.75:d>=Math.min(A.L0-1.2,scope*.8))){A.set=true;toast('Anchor holding · '+Math.floor(A.L0)+' m out',1800);}
+    if(!retrieving&&A.held&&!A.paying&&!A.set&&A.L0<scope&&S.t-(A.warnT||-9)>8){A.warnT=S.t;toast('Short on chain · tap Pay out for more',2200);}
+    if(!A.held){A.run=(A.run||0)+dt;if(A.run>.9&&A.run<4.4)A.L0+=4*(1-(A.run-.9)/3.5)*SL*dt;A.L0=Math.min(capacity,Math.max(A.L0,d+1));} /* free chain rumbles out to the sea bed */
     else{let ext=d-A.L0;if(ext<=0&&!A.paying&&!retrieving){A.dragV=(A.dragV||0)*Math.exp(-dt/1.2);A.drag=wasDrag&&A.dragV>.06;}if(ext>0){
       const cap=A.set?3:.5;let mv=Math.max(0,ext-cap);if(mv>0){A.x-=dx/d*mv;A.y-=dy/d*mv;ext=cap;} // overloaded or not yet set: she drags
       const open=-((vx-r*(fy-S.y))*dx+(vy+r*(fx-S.x))*dy)/d;let tn=Math.max(0,30e3*ext+25e3*open)*LK;
       /* holding power: a set anchor on a good scope holds hard; on a short scope the shank lifts and it ploughs out */
-      const hold=(A.set?120e3:30e3)*Math.pow(clamp(A.L0/SCOPE,.3,1),2)*LK;
+      const hold=(A.set?120e3:30e3)*Math.pow(clamp(A.L0/scope,.3,1),2)*LK;
       if(tn>hold){const slip=Math.min(.6,(tn-hold)/(30e3*LK))*dt*2.5;A.x-=dx/d*slip;A.y-=dy/d*slip;mv+=slip;tn=hold+(tn-hold)*.35;}
       A.dragV=(A.dragV||0)+(mv/Math.max(dt,1e-4)-(A.dragV||0))*(1-Math.exp(-dt/1.2)); /* how fast the anchor is ploughing across the bottom */
       if(A.set&&mv>.005)A.dragV=Math.max(A.dragV,.2); /* a set anchor torn out is dragging at once */
@@ -893,7 +955,7 @@ function step(dt){
   for(const p of poly(S.x,S.y,S.psi,LEN,BEAM)){const dx=p[0]-slip.x,dy=p[1]-slip.y;if(Math.abs(dx*ch+dy*sh)>slip.len/2||Math.abs(-dx*sh+dy*ch)>slip.wid/2){ok=false;break;}}
   let he=Math.abs(Math.atan2(Math.sin(S.psi-slip.h),Math.cos(S.psi-slip.h)));if(slip.either)he=Math.min(he,Math.PI-he);
   const settledSpeed=Math.hypot(S.u*cs-S.v*sn+tx,S.u*sn+S.v*cs+ty);
-  const lined=ok&&he<7*D2R,still=settledSpeed<.2&&Math.abs(S.r)<.6*D2R;
+  const lined=ok&&he<7*D2R,still=settledForMooring(settledSpeed,S.r);
   const nFast=lines.filter(l=>l.state==='fast').length;
   const anchStop=stops&&stops[S.stage].anchor,anch=anchStop?anchorageStatus():null,anchOK=!!(anch&&anch.inside&&anch.held&&anch.current>=anch.target&&anch.settled);
   S.inPos=anchStop?anchOK:lined;
@@ -1753,7 +1815,6 @@ const anchorM=new T3.Group();{const am=M('#3a4148',.35); // stockless (hall-type
   const sh2=new T3.Mesh(new T3.BoxGeometry(.5,.12,.16),am);sh2.position.y=ANCHOR_EYE_Y;
   anchorM.add(sh,cr,f1,f2,sh2,anchorEye);}own.add(anchorM);const anchorM2=anchorM.clone();own.add(anchorM2);
 const anchorModels=[anchorM,anchorM2],anchorEyes=[anchorEye,anchorM2.getObjectByName('anchor-eye')],anchorHawse=[new T3.Group(),new T3.Group()];own.add(...anchorHawse);
-const PREVIEW_ANCHOR_SCALE=.70, PREVIEW_STOWED_ANCHOR_SCALE=.34, STANDARD_ANCHOR_SCALE=.62;
 let ownModel=null,deckY=3.38
 function buildOwn(){
   const model=previewHull(), hs=SL;
@@ -1808,12 +1869,13 @@ function buildOwn(){
     lampM.position.set(fm[0]*SL,fm[1]*hs,0);lampA.position.set(fa[0]*SL,fa[1]*hs,0);
     anchMast.position.set(-8*SL,10.65*hs,0);
   }
+  anchorGear.sockets=anchorHawse.map(({position:{x,z}})=>[x,z]);
   anchMast.scale.x=anchMast.scale.z=1;
   while(fenderG.children.length){const ch=fenderG.children[0];fenderG.remove(ch);ch.traverse(part=>part.geometry?.dispose());}
   const stations=fenderStations();
   stations.forEach((fx,i)=>{
     for(const side of [-1,1]){
-      const radius=fenderRadius(i),ball=i===GOW_FENDX.length-1,length=ball?2*radius:FEND_LENGTH;
+      const radius=fenderRadius(i),ball=i===GOW_FENDX.length-1,length=ball?2*radius:FEND_LENGTH*Math.sqrt(SL);
       const geo=ball?new T3.SphereGeometry(radius,18,12):new T3.CylinderGeometry(radius,radius,length,12);
       const fender=new T3.Mesh(geo,fendMat[side>0?1:0]);
       let x=fx*LEN/2, z=side*BEAM*.5*(fx<-.7?.95:1)+side*radius*.95;
@@ -1842,12 +1904,15 @@ function buildOwn(){
 function setAftCrew(){
   const model=previewHull();
   for(const [person,side] of [[crew[1],-1],[crew[2],1]]){
-    if(model){const [x,,z]=model.point(-31.7,0,side*2.95);placeGowDeckhand(person,x,z,true,false);}
+    if(model){const [x,,z]=model.point(-31.7,0,side*2.95);person.visible=placeGowDeckhand(person,x,z,true,false);}
     else person.position.set(-22.5*SL,crewDeck(-22.5*SL),side*2.8*SB);
   }
 }
 function placeGowDeckhand(person,x,z,exposed,walk){
-  const height=previewHull().deckHeight(x,z),dx=x-person.position.x,dz=z-person.position.z;
+  const model=previewHull(),height=model.deckHeight(x,z);
+  // Both boots need deck under them, including when approaching an edge or aperture.
+  if(!Number.isFinite(height)||model.deckHeight(x,z-.20)===null||model.deckHeight(x,z+.20)===null)return false;
+  const dx=x-person.position.x,dz=z-person.position.z;
   const walking=walk&&Math.hypot(dx,dz)>.001;
   if(walking){
     const turn=Math.atan2(-dz,dx)-person.rotation.y;
@@ -1856,8 +1921,9 @@ function placeGowDeckhand(person,x,z,exposed,walk){
   const gait=walking?.34*Math.sin(S.t*TAU*1.45):0;
   const legs=person.userData.deckhand.userData.legs;
   legs[0].rotation.z=gait;legs[1].rotation.z=-gait;
-  person.position.set(x,height===null?person.position.y:height+.014,z);
-  person.visible=exposed&&height!==null;
+  person.position.set(x,height+.014,z);
+  person.visible=exposed;
+  return true;
 }
 function updateBowCrew(walk){
   const x=S.bowX*SL,z=S.bowY*SB,model=previewHull();
@@ -1865,7 +1931,7 @@ function updateBowCrew(walk){
   // The foredeck party emerges from below the canopy on a side of the deck recess.
   const [, , laneZ]=model.point(0,0,S.bowSide*1.49);
   const centre=clamp((x-gowStation(73.52))/(gowStation(75.15)-gowStation(73.52)),0,1);
-  placeGowDeckhand(crew[0],x,laneZ+(z-laneZ)*centre,x>=gowStation(69.52),walk);
+  if(!placeGowDeckhand(crew[0],x,laneZ+(z-laneZ)*centre,x>=gowStation(69.52),walk))crew[0].visible=false;
 }
 // smoke and flame for the bad days
 const puffs=[];
@@ -2802,6 +2868,11 @@ const jet=new T3.Group();{
   for(const [x,z] of [[4.5,0],[-1,-1.6],[-1,1.6]]){const g=box(.25,1.1,.25,'#14181b');g.position.set(x,-1.4,z);jet.add(g);}
   jet.rotation.order='YZX';jet.visible=false;fxG.add(jet);}
 const ownerF=makeFigure('#f7f3e8');ownerF.scale.setScalar(.85);ownerF.visible=false;fxG.add(ownerF);
+function placeScriptedShoreCrew(figure,homeX,homeY,x,y){
+  const area=shoreCrewArea(homeX,homeY);
+  figure.visible=!!area;
+  if(area){const [u,v]=insetCrewPoint(area,x,y);figure.position.set(u,area.height,v);}
+}
 function fxUpdate(dt){
   fxG.visible=!!stops;const party=!!stops&&(S.stage>=3||(S.done&&S.stage>=2));
   // party lights once the owner is aboard
@@ -2822,14 +2893,18 @@ function fxUpdate(dt){
       v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(v3a.y,v3b.y)+1.7+.12*Math.sin(T*6);setTube(hose,v3a,v3c,v3b,.11);}}
   // shipyard: the gantry rolls out over her, the crew get busy and sparks fly
   {const G=GEO,work=S.stage===1&&svc,cx=work?clamp(S.x+12*Math.sin(T*.5),158*G,212*G):214*G;crane.scale.z=G;crane.position.x+=clamp(cx-crane.position.x,-4*dt,4*dt);
-    yardCrew.forEach((f,i)=>{const z0=(i%2?-10.2:10.2)*G;f.position.x=(165+i*14)*G+(work?4*Math.sin(T*1.3+i*2):0);f.position.z=z0+(work?(i%2?1:-1)*(1.2+.8*Math.sin(T*2+i)):0);f.position.y=1.6+(work?Math.abs(Math.sin(T*6+i))*.12:0);});
+    yardCrew.forEach((f,i)=>{
+      const x=(165+i*14)*G,y=(i%2?-10.2:10.2)*G;
+      placeScriptedShoreCrew(f,x,y,x+(work?4*Math.sin(T*1.3+i*2):0),
+        y+(work?(i%2?1:-1)*(1.2+.8*Math.sin(T*2+i)):0));
+    });
     if(work&&Math.random()<dt*16){const sd=Math.random()<.5?-1:1;puff(S.x+rnd(-20,20)*SL,2+rnd(0,2.5),S.y+sd*BEAM*.55,true);}}
-  // owner: the jet comes in along the north quay, he walks to the stern and steps aboard
+  // The owner walks to the north quay landing beside the stern.
   {const G=GEO,on=S.stage>=2&&(svc||S.done||S.stage>2),t=(S.done||S.stage>2)?99:(S.svc||0);jet.visible=on;ownerF.visible=on&&t>=8&&t<13.4;
     if(on){let x=20,alt=0,pitch=0;
       if(t<5){const q=t/5;x=560-410*q;alt=58*(1-q)*(1-q);pitch=.05+.07*(1-q);}else if(t<8){const q=(t-5)/3;x=150-130*(1-(1-q)*(1-q));}
       jet.position.set(x*G,3.55+alt,-186*G);jet.rotation.set(0,Math.PI,-pitch);
-      if(ownerF.visible){const q=clamp((t-8.3)/4.8,0,1);ownerF.position.set((20-18*q)*G,1.6+Math.abs(Math.sin(T*9))*.08,(-186-15.4*q)*G);}}}
+      if(ownerF.visible){const q=clamp((t-8.3)/4.8,0,1);placeScriptedShoreCrew(ownerF,20*G,-186*G,(20-18*q)*G,(-186-15.4*q)*G);}}}
 }
 // night: the sun sets into a moonlit, glassy calm
 const SUN0=SUN.clone(),MOON=new T3.Vector3(.42,.36,-.83).normalize(),FOG0=FOG.clone(),FOGN=new T3.Color(.03,.045,.075);
@@ -3267,27 +3342,23 @@ function sync3D(dt){
   }
   {
     const fittedPocket=Boolean(previewHull()?.hawseSection);
-    const workingScale=fittedPocket?PREVIEW_ANCHOR_SCALE:STANDARD_ANCHOR_SCALE;
+    const scale=anchorGear.anchorScale;
     for(let i=0;i<2;i++){
       const m=anchorModels[i],side=i?1:-1,hawse=anchorHawse[i],socket=hawse.position;
       const anchor=S.anchors.find(a=>a.side===side);
-      const workingY=socket.y-ANCHOR_EYE_Y*workingScale;
+      const workingY=socket.y-ANCHOR_EYE_Y*scale;
       const retrieving=!anchor&&S.weigh[side]>0;
       let drop=0;
       if(anchor){
-        anchor.t+=dt;
+        anchor.t=(anchor.t??2)+dt;
         drop=Math.min(1,anchor.t/.9)**2;
       }else if(retrieving){
         S.weigh[side]=Math.max(0,S.weigh[side]-dt/1.2);
         drop=S.weigh[side];
       }
-      // The fitted anchor sits high against the recess. It eases out of the
-      // pocket as the chain takes its weight, and reseats when hauled in.
-      const released=fittedPocket?ssm(0,.16,drop):1;
-      const stowed=1-released;
-      const scale=workingScale+(PREVIEW_STOWED_ANCHOR_SCALE-workingScale)*stowed;
-      const y=workingY-drop*(workingY+3)+(socket.y-.015-workingY)*stowed;
-      const z=socket.z-side*.065*stowed;
+      // Keep the shackle in the hawse at rest. On release, the anchor moves outboard of the hull as it falls.
+      const y=workingY-drop*(socket.y+2.5);
+      const z=socket.z+(fittedPocket?side*.16*ssm(0,.32,drop):0);
       if(retrieving&&y>-.3&&y<workingY-.4&&Math.random()<dt*30){
         v3a.set(socket.x,y,z).applyMatrix4(own.matrixWorld);
         const q=puff(v3a.x,v3a.y,v3a.z,false);
@@ -3299,7 +3370,11 @@ function sync3D(dt){
       m.rotation.set(0,hawse.userData.yaw,0);
     }
   }
-  hands.forEach((h,i)=>{if(handF[i]){handF[i].visible=true;handF[i].position.set(h.x+.9,h.h<.5?1.2:1.6,h.y);}});
+  hands.forEach((h,i)=>{
+    const area=shoreCrewArea(h.x,h.y),figure=handF[i];
+    figure.visible=!!area;
+    if(area)figure.position.set(h.x,area.height,h.y);
+  });
   for(let i=hands.length;i<2;i++)handF[i].visible=false;
   own.updateMatrixWorld();fxUpdate(dt);
   // fenders squash on contact, glow red as they are overloaded, and a burst one flies off
@@ -3310,6 +3385,7 @@ function sync3D(dt){
   for(let i=0;i<2;i++){const k=clamp((S.fStress[i]-.9)/1.1,0,1);fendMat[i].color.setRGB(.014+.9*k,.02,.024);fendMat[i].emissive.setRGB(.5*k*(.6+.4*Math.sin(T*18)),0,0);}
   let nLinks=0;
   for(let i=0;i<2;i++){const sd=i?1:-1,A=S.anchors.find(a=>a.side===sd),movingEye=A?A.t<.95:S.weigh[sd]>0;if(!A&&!movingEye)continue;
+    const settled=movingEye?0:ssm(.95,1.36,A.t);
     const hp=anchorHawse[i].position;anchorHawse[i].getWorldPosition(v3a);
     // Both ends inherit their real object transforms, including hull scale, heel and pitch.
     if(movingEye)anchorEyes[i].getWorldPosition(v3b);
@@ -3317,16 +3393,17 @@ function sync3D(dt){
     if(!movingEye){
       /* The chain leaves the hawse at the angle a hanging chain would take: straight up and down while the
          anchor is under the bow, opening out progressively as she falls back, and pulling straight when tight. */
-      const dh=Math.hypot(A.x-v3a.x,A.y-v3a.z),depth=7*Math.sqrt(Math.max(.25,SL)),rise=Math.max(.5,v3a.y)+depth;
+      const dh=Math.hypot(A.x-v3a.x,A.y-v3a.z),rise=Math.max(.5,v3a.y)+anchorGear.depth;
       const slack=Math.max(0,A.L0-Math.hypot(dh,rise));const ld=clamp(A.load||0,0,1);taut=Math.max(clamp(1-slack/(rise*.8+2),0,1),ld);
       const tanA=dh/rise*Math.pow(taut,1.3)*(1+.8*ld),drop=Math.max(.5,v3a.y+2.5)*(1-.35*ld); /* under load the chain lifts and runs flatter towards the anchor */
       v3d.set(A.x,v3a.y,A.y);own.worldToLocal(v3d);let lx=v3d.x-hp.x,lz=v3d.z-hp.z;const ll=Math.hypot(lx,lz);
       const out=Math.min(drop*tanA,dh);lx=ll>1e-4?lx/ll*out:0;lz=ll>1e-4?lz/ll*out:0;
       { /* hang just clear of the hull side: when the chain leads aft, where the hull widens, push it out far enough to clear it */
         const section=previewHull()?.hawseSection,hz0=Math.abs(hp.z),xe=hp.x+lx,xm=hp.x+lx*.5;
-        const clr=x=>(section?section.halfWidth(x):HULL_SIDE(clamp(x/SL,-25,25))*SB)+.3-hz0;
+        const clr=x=>(section?section.halfWidth(x):HULL_SIDE(clamp(x/SL,-25,25))*SB)+.3*anchorGear.linkScale-hz0;
         const need=Math.max(.35,clr(xe),2*clr(xm),clr(hp.x+lx*.25)*4);if(lz*sd<need)lz=sd*need;}
       v3b.set(hp.x+lx,hp.y-drop,hp.z+lz);own.localToWorld(v3b);v3b.y=-2.5;
+      if(settled<1){anchorEyes[i].getWorldPosition(v3d);v3b.lerpVectors(v3d,v3b,settled);taut=1+(taut-1)*settled;}
     }
     const span=v3a.distanceTo(v3b);if(span<1e-5)continue;
     /* slack chain drops from the hawse before curving away; tight chain runs straight */
@@ -3338,8 +3415,8 @@ function sync3D(dt){
           q.life=q.max=rnd(.5,.9);q.s=rnd(.2,.4);q.vx=rnd(-.8,.8);q.vz=rnd(-.8,.8);q.vy=rnd(1.5,3);}}
       A.ldPrev=ld;}
     /* links ride on the chain itself: as chain pays out or heaves in they slide out of / back into the pocket, and the paint marks travel with them */
-    const Lc=v3a.distanceTo(v3c)+v3c.distanceTo(v3b),ls=1,P=.2*ls;
-    const V=movingEye?Lc:Math.max(A.L0,Lc),limit=Math.min(LINK_MAX,nLinks+LINK_MAX/2); /* keep a link budget for each hawse */
+    const Lc=v3a.distanceTo(v3c)+v3c.distanceTo(v3b),ls=anchorGear.linkScale,P=.2*ls;
+    const V=movingEye?Lc:Lc+Math.max(0,A.L0-Lc)*settled,limit=Math.min(LINK_MAX,nLinks+LINK_MAX/2); /* keep a link budget for each hawse */
     // Draw from the pocket downward, so a full pool can only shorten the submerged tail.
     for(let j=Math.ceil(V/P),j0=Math.max(0,Math.ceil((V-Lc)/P));j>=j0&&nLinks<limit;j--){
       const c=j*P,t=clamp((V-c)/Lc,0,1),u=1-t;
@@ -3363,10 +3440,10 @@ function sync3D(dt){
     }else if(st==='haul'){
       const qTop=(ln.bol.top||1.6)+.3;v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max(qTop,v3c.y-1.2);setTube(ld,v3a,v3c,v3b,ropeRad(.02,v3c));
       const t=Math.max(.03,ln.prog),u1=1-t;v3d.copy(v3a).multiplyScalar(u1*u1).addScaledVector(v3c,2*u1*t).addScaledVector(v3b,t*t);
-      v3c.lerpVectors(v3a,v3c,t);setTube(r,v3a,v3c,v3d,ropeRad(.045,v3c));r.material.color.copy(ROPE_WHITE);
+      v3c.lerpVectors(v3a,v3c,t);setTube(r,v3a,v3c,v3d,ropeRad(lineGear.radius,v3c));r.material.color.copy(ROPE_WHITE);
     }else{
       const d=Math.hypot(ln.bol.x-ln.fx,ln.bol.y-ln.fy);v3c.addVectors(v3a,v3b).multiplyScalar(.5);v3c.y=Math.max((ln.bol.top||1.6)+.3,v3c.y-Math.min(3,Math.sqrt(Math.max(0,ln.L0-d)*d)*.35)); /* at worst it rests on the quay edge, never through it */
-      const sx=ln.strain||0;v3c.y+=Math.sin(T*70)*sx*.3;setTube(r,v3a,v3c,v3b,ropeRad(.045+Math.min(.06,sx*.05),v3c));
+      const sx=ln.strain||0;v3c.y+=Math.sin(T*70)*sx*.3;setTube(r,v3a,v3c,v3b,ropeRad(lineGear.radius+Math.min(.06,sx*.05),v3c));
       ln.loadS=(ln.loadS||0)+((ln.ten||0)/(50e3*LK)-(ln.loadS||0))*(1-Math.exp(-dt/.8));ln.redS=(ln.redS||0)+((sx>.35?1:0)-(ln.redS||0))*(1-Math.exp(-dt/.4));
       r.material.color.copy(ROPE_WHITE).lerp(ROPE_AMBER,clamp((ln.loadS-.75)/.5,0,1)).lerp(ROPE_RED,clamp(ln.redS,0,1)); /* eases white to amber to red, no flicker */
     }
@@ -3489,7 +3566,7 @@ function updateMooringUI(){
     const sides=anchSides(),anchors=selectedAnchors(),pending=(S.dropSides||[]).filter(sd=>sides.includes(sd)),retrieving=anchors.some(a=>a.weighing);
     const drop=$('anchDrop'),weigh=$('anchWeigh'),lock=$('anchLock'),missing=sides.some(sd=>!S.anchors.some(a=>a.side===sd)&&!pending.includes(sd));
     const paying=anchors.some(a=>a.paying),locked=anchors.length>0&&anchors.every(a=>a.held&&!a.paying&&!a.weighing);
-    drop.disabled=!missing&&!anchors.some(a=>!a.paying&&a.L0<140);
+    drop.disabled=!missing&&!anchors.some(a=>!a.paying&&a.L0<anchorGear.capacity);
     const dropText=pending.length?'Drop…':missing?'Drop':'Pay out';if(drop.textContent!==dropText)drop.textContent=dropText;drop.classList.toggle('on',paying);
     lock.disabled=!anchors.length;lock.classList.toggle('on',locked);lock.setAttribute('aria-pressed',String(locked));
     weigh.disabled=!anchors.length;const weighText=retrieving?'Stop':'Bring in';if(weigh.textContent!==weighText)weigh.textContent=weighText;weigh.classList.toggle('on',retrieving);
@@ -3498,7 +3575,7 @@ function updateMooringUI(){
     const chainText=sides.length===1?(anchors[0]?length(anchors[0]).replace(' m',''):'—'):sides.map(sd=>{const A=anchors.find(a=>a.side===sd);return(sd<0?'P':'S')+(A?length(A).replace(' m',''):'—');}).join('\n');
     if(chain.textContent!==chainText)chain.textContent=chainText;
     chain.setAttribute('aria-label',sides.map(sd=>{const A=anchors.find(a=>a.side===sd);return(sd<0?'Port':sd>0?'Starboard':'Bow')+': '+(A?length(A)+' of chain out':'stowed');}).join('; '));
-    const tx=$('scopeTx'),dragging=anchors.some(a=>a.drag),holding=anchors.length&&anchors.every(a=>a.set&&!a.drag),sc=Math.ceil(18*Math.max(.7,SL));
+    const tx=$('scopeTx'),dragging=anchors.some(a=>a.drag),holding=anchors.length&&anchors.every(a=>a.set&&!a.drag),sc=anchorGear.scope;
     const text=pending.length?'Preparing anchor'+(pending.length>1?'s':''):paying?'Paying out':retrieving?'Bringing in':dragging?'Dragging':!anchors.length?'Stowed':holding?(anchors.some(a=>(a.load||0)>.8)?'Holding · chain tight':'Holding'):anchors.some(a=>a.L0<sc)?'Locked · pay out more':'Locked';
     if(tx.textContent!==text)tx.textContent=text;tx.className='lt'+(holding?' ok':dragging?' bad':'');
   }
@@ -3579,7 +3656,12 @@ function frame(now){
 }
 // Crew work changes anchors and fender protection, so it uses the fixed simulation clock.
 function advanceDeckWork(dt){
-  for(const h of hands){const dx=h.tx-h.x,dy=h.ty-h.y,d=Math.hypot(dx,dy);if(d>.05){const m=Math.min(d,3.5*dt);h.x+=dx/d*m;h.y+=dy/d*m;}}
+  for(const hand of hands){
+    if(!hand.route.length)continue;
+    const [x,y]=hand.route[0],dx=x-hand.x,dy=y-hand.y,d=Math.hypot(dx,dy);
+    if(d<=3.5*dt){hand.x=x;hand.y=y;hand.route.shift();}
+    else{hand.x+=dx/d*3.5*dt;hand.y+=dy/d*3.5*dt;}
+  }
   const act=l=>l.state==='queued'||l.state==='throw',by=act(lines[0])?-1.3:act(lines[1])?1.3:lines[0].state==='fast'&&lines[1].state!=='fast'?-1.3:lines[1].state==='fast'&&lines[0].state!=='fast'?1.3:0;
   const model=previewHull(),anchorWork=S.anchorCmd||S.anchors.some(a=>!a.held),
     handlingAnchor=anchorWork||!!model&&S.anchors.some(a=>a.weighing||a.paying);
@@ -3618,15 +3700,17 @@ function advanceDeckWork(dt){
     const x=man.position.x+clamp(tx-man.position.x,-2.6*dt,2.6*dt),side=sdI?1:-1;
     if(model){
       const [, , homeZ]=model.point(0,0,goIn?3.10:2.95);
-      const outside=Math.max(0,model.deckEdge(x)-.26);
+      const outside=Math.max(0,model.deckEdge(x)-.48);
       const passage=tx>gowStation(19.25)||x>gowStation(19.25)
         ? clamp((x-gowStation(12.3))/(gowStation(15.1)-gowStation(12.3)),0,1) : 0;
       const targetZ=side*(homeZ+(outside-homeZ)*passage);
       const z=man.position.z+clamp(targetZ-man.position.z,-2.2*dt,2.2*dt);
       const atDoor=goIn&&Math.abs(x-rest)<.39&&Math.abs(z-targetZ)<.35;
-      // The primary deck changes level behind the two side bulkheads.
-      const inPassage=Math.abs(x-gowStation(42.495))<.71||Math.abs(x-gowStation(63.45))<.78;
-      placeGowDeckhand(man,x,z,!atDoor&&!inPassage,true);
+      // Where the measured deck has a near-vertical step, the hand passes
+      // through the bulkhead and emerges on the next level.
+      const before=model.deckHeight(x-.72,z),after=model.deckHeight(x+.72,z);
+      const inPassage=Number.isFinite(before)&&Number.isFinite(after)&&Math.abs(after-before)>.98;
+      if(!placeGowDeckhand(man,x,z,!atDoor&&!inPassage,true))placeGowDeckhand(man,man.position.x,z,!atDoor&&!inPassage,true);
     }else{
       man.position.x=x;
       const sideZ=goIn?1.3*SB:x>-16*SL?Math.max(2.8*SB,hullHW(x)-.75*SB):2.8*SB,zt=side*sideZ;
@@ -3759,7 +3843,7 @@ function bindHoldButton(button,command,before){
 }
 // Tap changes chain by one metre. A deliberate hold then runs the same selected windlass(es).
 function adjustAnchorChain(targets,direction){
-  for(const A of targets)if(S.anchors.includes(A)){A.held=true;A.weighing=false;if(direction>0)A.paying=false;A.tapHeave=direction>0;A.L0=clamp(A.L0-direction,2,140);}
+  for(const A of targets)if(S.anchors.includes(A)){A.held=true;A.weighing=false;if(direction>0)A.paying=false;A.tapHeave=direction>0;A.L0=clamp(A.L0-direction,2,anchorGear.capacity);}
   updateMooringUI();
 }
 function bindChainButton(button,direction){

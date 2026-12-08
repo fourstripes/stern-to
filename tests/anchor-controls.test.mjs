@@ -72,6 +72,21 @@ test('holding chain waits after its one-metre tap then continues at the physical
   assert.equal(h.read('anchorHold'),null);
 });
 
+test('Gow-zilla can pay past the standard yacht capacity and locks at her own limit',t=>{
+  const h=fixture(t,'gow');rig(h,[-1],[139.8]);
+  assert.equal(h.element('anchDrop').disabled,false);
+  h.click('chOut');assert.deepEqual(lengths(h),[140.8]);
+
+  h.run('S.anchors[0].L0=289.9;S.anchors[0].x+=298;updateMooringUI();');
+  h.click('anchDrop');ticks(h,10);
+  assert.deepEqual(lengths(h),[290]);
+  assert.equal(h.read('S.anchors[0].paying'),false);
+  assert.equal(h.element('anchDrop').disabled,true);
+  h.click('chOut');assert.deepEqual(lengths(h),[290]);
+  h.click('chIn');assert.deepEqual(lengths(h),[289]);
+  assert.equal(h.element('anchDrop').disabled,false);
+});
+
 test('changing selection cancels captured anchor work while line, engine and thruster owners remain',t=>{
   const h=fixture(t);rig(h);select(h,2);
   h.key('keydown','h',{target:'gl'});h.key('keydown','d',{target:'gl'});
