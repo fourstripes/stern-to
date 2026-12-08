@@ -60,7 +60,7 @@ test('keyboard and pointer holds coexist; blur clears momentary inputs while pre
   const h=fixture(t);play(h);h.run('S.lever[1]=.6');
   const bow=h.element('bowThr');bow.value=4;bow.dispatchEvent(new h.window.Event('input',{bubbles:true}));
   h.key('keydown','a',{target:'gl'});assert.equal(h.read('S.thr'),-1);
-  h.pointer(h.element('lvP').querySelector('[data-d="1"]'),'pointerdown',{pointerId:3});assert.equal(h.read('S.lever[0]'),.37);
+  h.pointer(h.element('lvP').querySelector('[data-d="1"]'),'pointerdown',{pointerId:3});assert.equal(h.read('S.lever[0]'),.02);
   h.window.dispatchEvent(new h.window.Event('blur'));
   assert.equal(h.read('S.thr'),.04);assert.equal(h.read('S.lever[0]'),0);assert.equal(h.read('S.lever[1]'),.6);
 });

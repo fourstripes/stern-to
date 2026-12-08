@@ -21,7 +21,7 @@ function replay(t, ship) {
   };
 }
 
-for (const [ship, minSternTravel] of [['super', .11], ['ls', .065]]) {
+for (const [ship, minSternTravel, minTurn] of [['super', .11, .003], ['ls', .065, .003], ['gow', .045, .0015]]) {
   test(`${ship}: a held astern nudge walks the stern in opposite directions on each screw`, t => {
     const run = replay(t, ship);
     const port = run(['P', -1]), starboard = run(['S', -1]);
@@ -36,6 +36,6 @@ for (const [ship, minSternTravel] of [['super', .11], ['ls', .065]]) {
     const split = run(['P', 1], ['S', -1]);
     assert.ok(Math.abs(split.advance) < .02, `a paired nudge advanced ${split.advance} m in four seconds`);
     assert.ok(split.stern < -minSternTravel);
-    assert.ok(split.turn > .003, `a paired nudge turned the yacht ${split.turn} rad`);
+    assert.ok(split.turn > minTurn, `a paired nudge turned the yacht ${split.turn} rad`);
   });
 }

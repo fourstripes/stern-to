@@ -10,6 +10,13 @@ const neutral = { rpm: [0, 0], thrAct: 0, rud: 0 };
 for (const [id, ship] of Object.entries(ships)) {
   const model = createVesselPhysics(ship);
 
+  test(`${id}: twin idle ahead balances hull drag at six knots`, () => {
+    const rpm = [model.idleAheadShaft, model.idleAheadShaft];
+    const forceAt = knots => vesselForces(model, { ...neutral, u: knots / 1.94384, v: 0, r: 0, rpm }).X;
+    assert.ok(Math.abs(forceAt(6)) < 1e-8);
+    assert.ok(forceAt(5.9) > 0 && forceAt(6.1) < 0);
+  });
+
   test(`${id}: complete Coriolis coupling has zero kinetic power`, () => {
     for (const u of [-8, -.3, 0, 12]) for (const v of [-2, .4]) for (const r of [-.3, .17]) {
       const a = bodyAcceleration(model, { u, v, r }, { X: 0, Y: 0, N: 0 });

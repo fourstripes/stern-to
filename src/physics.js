@@ -3,19 +3,26 @@
 // marine-craft model: https://www.fossen.biz/html/marineCraftModel.html
 // These are calibrated game hulls, not measured hydrodynamic derivatives.
 const DEG = Math.PI / 180;
+const KNOTS_PER_METRE_PER_SECOND = 1.94384;
+const IDLE_AHEAD_KNOTS = 6;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export function createVesselPhysics(ship) {
   const lengthScale = ship.L / 50, beamScale = ship.B / 9.4;
   const areaScale = lengthScale ** 2, yawScale = areaScale ** 2;
-  const surgeLinear = 3000 * areaScale, vMax = ship.kn / 1.94384, thrustAtTop = .6 * ship.kW * 1e3 / vMax;
+  const surgeLinear = 3000 * areaScale, vMax = ship.kn / KNOTS_PER_METRE_PER_SECOND, thrustAtTop = .6 * ship.kW * 1e3 / vMax;
   const thrustFade = Math.max(0, (ship.tA - thrustAtTop) / vMax);
   const surgeQuadratic = (2 * thrustAtTop - surgeLinear * vMax) / (vMax * vMax);
+  // Solve for the shaft speed where both idle-ahead propellers balance hull drag.
+  const idleSpeed = IDLE_AHEAD_KNOTS / KNOTS_PER_METRE_PER_SECOND;
+  const idleDrag = (surgeLinear + surgeQuadratic * idleSpeed) * idleSpeed;
+  const idleThrustLoss = thrustFade * idleSpeed;
+  const idleAheadShaft = (idleThrustLoss + Math.sqrt(idleThrustLoss ** 2 + 2 * ship.tA * idleDrag)) / (2 * ship.tA);
   return Object.freeze({
     mass: ship.m, length: ship.L, beam: ship.B,
     mx: 1.17 * ship.m, my: 1.6 * ship.m,
     iz: 1.45e8 * (ship.m / 5e5) * areaScale, // a big, heavy hull: slow to start a turn and slow to stop one
-    thrustAhead: ship.tA, thrustAstern: ship.tS,
+    thrustAhead: ship.tA, thrustAstern: ship.tS, idleAheadShaft,
     propArm: 3.2 * beamScale,
     thrusterForce: ship.thr, thrusterArm: 20 * lengthScale,
     sternThrusterForce: ship.sternThr ?? 0,

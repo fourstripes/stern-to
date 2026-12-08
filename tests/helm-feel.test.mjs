@@ -97,6 +97,8 @@ test('after yard repairs a single Let go releases all lines unless one is newly 
   assert.equal(h.read("lines.filter(line=>line.state==='fast').length"), fast, 'repairs do not cast off any lines');
   assert.equal(releaseButton.getAttribute('aria-label'), 'Let go all lines');
   assert.match(h.read('missionDepartureHint()'), /back straight out/);
+  h.run('S.lever=[.02,.02];warnYardDeparture();S.lever=[0,0]');
+  assert.match(h.read('S.yardWarning'), /Lines still ashore/);
 
   h.key('keydown', '1');
   h.key('keyup', '1');
@@ -123,7 +125,7 @@ test('a held bump keeps its dead-slow setting while both engines are synced', t 
   h.key('keydown', 'w');
   h.run('heldKeys(FIXED_STEP)');
   h.key('keydown', 'End', { target: '#lvS .track' });
-  assert.deepEqual(h.read('S.lever'), [.37, .37]);
+  assert.deepEqual(h.read('S.lever'), [.02, .02]);
 
   h.pointer(bump, 'pointerup');
   assert.deepEqual(h.read('S.lever'), [0, 0]);
@@ -147,25 +149,26 @@ test('a keyboard nudge inside the neutral detent leaves the shaft and display at
 test('a docking bump spools promptly and alternating bumps pass through neutral', t => {
   const h = play(t);
   const ahead = '#lvP [data-d="1"]', astern = '#lvP [data-d="-1"]';
+  const idleAhead = h.read('physics.idleAheadShaft');
   h.pointer(ahead, 'pointerdown');
   advanceHelm(h, 5);
   assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0], 'Gear engagement waits briefly');
   advanceHelm(h, 13);
-  assert.ok(h.read('S.rpm[0]') > .19 && h.read('S.rpm[0]') < .37, 'The shaft spins up without a step to full nudge');
+  assert.ok(h.read('S.rpm[0]') > .19 && h.read('S.rpm[0]') < idleAhead, 'The shaft spins up without a step to full nudge');
   advanceHelm(h, 30);
-  assert.deepEqual(h.read('S.rpm'), [.37, 0]);
+  assert.deepEqual(h.read('S.rpm'), [idleAhead, 0]);
 
   h.pointer(ahead, 'pointerup');
   h.pointer(astern, 'pointerdown');
   advanceHelm(h, 16);
   assert.ok(h.read('S.rpm[0]') > 0, 'Ahead shaft speed runs down first');
-  advanceHelm(h, 10);
+  advanceHelm(h, 12);
   assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0], 'The shaft stops in neutral before reversing');
   advanceHelm(h, 12);
   assert.ok(h.read('S.rpm[0]') < -.1, 'Astern begins to bite within two thirds of a second');
   advanceHelm(h, 30);
   h.pointer(astern, 'pointerup');
-  advanceHelm(h, 32);
+  advanceHelm(h, 34);
   assert.deepEqual(h.read('[S.gear[0], S.rpm[0]]'), [0, 0]);
 
   h.pointer(astern, 'pointerdown');
@@ -174,6 +177,30 @@ test('a docking bump spools promptly and alternating bumps pass through neutral'
   advanceHelm(h, 13);
   assert.ok(h.read('S.rpm[0]') < -.19, 'The repeated bump reaches idle promptly');
 });
+
+for (const ship of ['super', 'ls', 'gow']) {
+  test(`${ship}: a short twin AHD nudge coasts in neutral and the first latched order holds idle`, t => {
+    const h = play(t);
+    h.run(`setShip('${ship}');start();obstacles=[];worldEdge=false;waterSettings.ocean=null;env.wk=env.sh=0;S.x=S.y=S.psi=0;`);
+    h.click('syncBtn');
+    const ahead = '#lvP [data-d="1"]';
+    h.pointer(ahead, 'pointerdown');
+    advanceHelm(h, 60);
+    const idleAhead = h.read('physics.idleAheadShaft'), speed = h.read('S.u*KN');
+    assert.deepEqual(h.read('S.rpm'), [idleAhead, idleAhead]);
+    assert.ok(speed > .04 && speed < .16, `One second from rest makes ${speed} kn`);
+    h.pointer(ahead, 'pointerup');
+    advanceHelm(h, 60);
+    assert.deepEqual(h.read('[...S.lever,...S.gear,...S.rpm]'), [0, 0, 0, 0, 0, 0]);
+    assert.ok(h.read('S.u') > 0, 'The yacht keeps its headway in neutral');
+    h.run('setLever(0,.02)');
+    advanceHelm(h, 120);
+    assert.deepEqual(h.read('S.rpm'), [idleAhead, idleAhead]);
+    h.run('hudFast()');
+    assert.equal(h.element('#lvP .track').getAttribute('aria-valuetext'), 'Idle ahead');
+    assert.equal(h.read('shaftOrder(1)'), 1);
+  });
+}
 
 test('changing the bump direction before engagement resets the neutral dwell', t => {
   const h = play(t);

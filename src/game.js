@@ -1,6 +1,6 @@
 import * as T3 from '../vendor/three.module.min.js';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261208-gow-zilla';
+import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261208-idle-ahead';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from './water.js?v=20261207-refinement';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261208-gow-zilla';
@@ -326,7 +326,7 @@ function missionDepartureHint(){
 }
 function warnYardDeparture(){
   if(!yardDeparture())return;
-  const order=S.lever[0]+S.lever[1];
+  const order=shaftOrder(S.lever[0])+shaftOrder(S.lever[1]);
   if(Math.abs(order)<.08)return;
   const warning=lines.some(line=>line.state!=='stowed')?'Lines still ashore · release the remaining lines before leaving the yard':
     order*Math.cos(S.psi)<0?'The yard opens to the east · '+yardExitDirection():null;
@@ -576,7 +576,15 @@ function updateThrustWash(jets,dt,currentX,currentY){
     clocks[i]+=rnd(.86,1.14)/(5.7+(tunnel?5.2:4.4)*power);
   }
 }
-const engineOrder = lever => Math.abs(lever) < .02 ? 0 : lever;
+const FIRST_GEAR_ORDER = .02;
+const engineOrder = lever => Math.abs(lever) < FIRST_GEAR_ORDER ? 0 : lever;
+function shaftOrder(lever){
+  const order=engineOrder(lever);
+  if(order<=0)return order;
+  // The clutch engages at idle. Additional lever travel progressively opens the throttle.
+  const throttle=(order-FIRST_GEAR_ORDER)/(1-FIRST_GEAR_ORDER);
+  return physics.idleAheadShaft+(1-physics.idleAheadShaft)*throttle**2;
+}
 function step(dt){
   if(S.passing&&advancePassage(dt))return;
   S.t+=dt;
@@ -585,7 +593,7 @@ function step(dt){
   warnYardDeparture();
   for(let i=0;i<2;i++){S.fStress[i]=Math.max(0,S.fStress[i]-.12*dt);S.fSq[i]*=Math.max(0,1-4*dt);}
   for (let i = 0; i < 2; i++) {
-    const order = engineOrder(S.lever[i]), want = sgn(order);
+    const order = shaftOrder(S.lever[i]), want = sgn(order);
     const dockingBump = S.bumpOwned[i] && Math.abs(S.u) < 2; // Through-water speed below about 4 kn.
     if (S.gear[i] !== want) {
       const rundown = .9 * dt;
@@ -607,14 +615,13 @@ function step(dt){
     }
     S.clutch[i] = 0;
     S.shiftTarget[i] = 0;
-    // A docking nudge brings the shaft up to idle quickly, then builds to dead slow.
-    // Ramp as a fraction of the order so ahead and astern build thrust at the same pace.
-    const idle = .54 * order;
-    const toIdle = dockingBump && Math.abs(S.rpm[i]) < Math.abs(idle);
-    const target = toIdle ? idle : order;
+    // A docking nudge takes up the shaft promptly, then builds the rest of the order.
+    const pickup = .54 * order;
+    const pickingUp = dockingBump && Math.abs(S.rpm[i]) < Math.abs(pickup);
+    const target = pickingUp ? pickup : order;
     // Build ahead power gradually and use the quicker ramp for braking orders.
     const buildingAhead = order > 0 && order > S.rpm[i];
-    const rate = dockingBump ? (toIdle ? 4 : 1.35) * Math.abs(order) : buildingAhead ? .38 : .5;
+    const rate = dockingBump ? (pickingUp ? 4 : 1.35) * Math.abs(order) : buildingAhead ? .38 : .5;
     S.rpm[i] = want ? S.rpm[i] + clamp(target - S.rpm[i], -rate * dt, rate * dt) : 0;
   }
   S.thrAct+=clamp(S.thr-S.thrAct,-2.5*dt,2.5*dt);
@@ -3080,7 +3087,7 @@ function hudFast(){
     const r=LV_R[i];r.style.height=Math.abs(n)*50+'%';r.style.top=n>=0?(50-Math.abs(n)*50)+'%':'50%';
     LV_V[i].textContent=percent+'%';
     LV_TRACK[i].setAttribute('aria-valuenow',Math.round(l*100));
-    LV_TRACK[i].setAttribute('aria-valuetext',l===0?'Neutral':(l>0?'Ahead ':'Astern ')+percent+' percent');
+    LV_TRACK[i].setAttribute('aria-valuetext',l===0?'Neutral':l>0&&l<=.05?'Idle ahead':(l>0?'Ahead ':'Astern ')+percent+' percent');
   }
   for(const [{input,row,readout},value] of [[THRUSTERS[0],S.thr],[stern,S.sternThr]]){
     const percent=Math.round(value*100);
@@ -3352,9 +3359,9 @@ function applyHeldInputs(){
   if(!S)return;S.thr=thr;haul=lineHaul;anchorHold=anchorInput;
   for(let i=0;i<2;i++){
     if(bumps[i]!==null){
-      // Match the bump's ahead and astern thrust at rest. Astern needs more shaft speed.
-      const direction=bumps[i],rpm=direction>0?.37:.37*Math.sqrt(physics.thrustAhead/physics.thrustAstern);
-      S.lever[i]=direction*rpm;S.bumpOwned[i]=true;
+      // Match ahead and astern nudge thrust at rest so a split pair turns without much surge.
+      S.lever[i]=bumps[i]>0?FIRST_GEAR_ORDER:-physics.idleAheadShaft*Math.sqrt(physics.thrustAhead/physics.thrustAstern);
+      S.bumpOwned[i]=true;
     }
     else if(S.bumpOwned[i]){S.lever[i]=0;S.bumpOwned[i]=false;}
   }
@@ -3418,7 +3425,7 @@ function releaseControls(){
   haul=0;anchorHold=null;hudKey='';
 }
 const putLever=(i,v)=>{if(S.bumpOwned[i])return;if(sync)S.lever=[v,v];else S.lever[i]=v;};
-const setLever=(i,v)=>{v=clamp(v,-1,1);putLever(i,Math.abs(v)<.02?0:Math.round(v*100)/100);};
+const setLever=(i,v)=>{v=clamp(v,-1,1);putLever(i,Math.abs(v)<FIRST_GEAR_ORDER?0:Math.round(v*100)/100);};
 function toggleSync(){if(!canDrive())return;sync=!sync;if(sync&&S){const m=(S.lever[0]+S.lever[1])/2;S.lever=[m,m];}applyHeldInputs();toast(sync?'Engines synced · either lever moves both':'Engines independent',1300);}
 // keys are read every frame, so any number can be held together
 function heldKeys(dt){

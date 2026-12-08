@@ -78,7 +78,7 @@ test('changing selection cancels captured anchor work while line, engine and thr
   const bump=h.element('lvP').querySelector('[data-d="1"]');h.pointer(bump,'pointerdown',{pointerId:3});
   h.pointer('chOut','pointerdown',{pointerId:4});select(h,1);
   assert.equal(h.read('anchorHold'),null);assert.equal(h.element('chOut').hasPointerCapture(4),false);
-  assert.deepEqual(h.read('[haul,S.thr,S.lever[0]]'),[1,1,.37]);
+  assert.deepEqual(h.read('[haul,S.thr,S.lever[0]]'),[1,1,.02]);
   const before=lengths(h);ticks(h,30);assert.deepEqual(lengths(h),before);
   h.pointer('chOut','pointerup',{pointerId:4});h.click('chIn');assert.deepEqual(lengths(h),[before[0],before[1]-1]);
 });
