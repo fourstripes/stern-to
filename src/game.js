@@ -1877,6 +1877,7 @@ const PARTY_LIGHT_SCALE=LIGHT_SCALE*6*6;
 const fenderG=new T3.Group();own.add(fenderG);
 const fendMat=[0,1].map(()=>new T3.MeshStandardMaterial({color:col('#20262b'),roughness:.6,emissive:new T3.Color(0,0,0)})),fendRed=new T3.MeshBasicMaterial({color:0xff2a1a});
 const fenderLineMaterial=M('#303a40',.89);
+const GOW_STOWED_ANCHOR_SCALE=.34,GOW_STOWED_ANCHOR_TILT=.394;
 const ANCHOR_EYE_Y=1.15,anchorEye=new T3.Group();anchorEye.name='anchor-eye';anchorEye.position.y=ANCHOR_EYE_Y;
 const anchorM=new T3.Group();{const am=M('#3a4148',.35); // stockless (hall-type) anchor: shank into the hawse, flat crown and flukes against the hull
   const sh=new T3.Mesh(new T3.BoxGeometry(.2,1.5,.16),am);sh.position.y=.45;
@@ -3436,13 +3437,13 @@ function sync3D(dt){
     crew[1].position.y=crewDeck(crew[1].position.x);
     crew[2].position.y=crewDeck(crew[2].position.x);
   }
+  const fittedPocket=Boolean(previewHull()?.hawseSection);
   {
-    const fittedPocket=Boolean(previewHull()?.hawseSection);
-    const scale=anchorGear.anchorScale;
+    const workingScale=anchorGear.anchorScale;
     for(let i=0;i<2;i++){
       const m=anchorModels[i],side=i?1:-1,hawse=anchorHawse[i],socket=hawse.position;
       const anchor=S.anchors.find(a=>a.side===side);
-      const workingY=socket.y-ANCHOR_EYE_Y*scale;
+      const workingY=socket.y-ANCHOR_EYE_Y*workingScale;
       const retrieving=!anchor&&S.weigh[side]>0;
       let drop=0;
       if(anchor){
@@ -3452,9 +3453,11 @@ function sync3D(dt){
         S.weigh[side]=Math.max(0,S.weigh[side]-dt/1.2);
         drop=S.weigh[side];
       }
-      // Keep the shackle in the hawse at rest. On release, the anchor moves outboard of the hull as it falls.
-      const y=workingY-drop*(socket.y+2.5);
-      const z=socket.z+(fittedPocket?side*.16*ssm(0,.32,drop):0);
+      // Fit the stowed anchor to the pocket face. Ease out to the working pose as the chain takes its weight.
+      const seated=fittedPocket?1-ssm(0,.16,drop):0;
+      const scale=workingScale+(GOW_STOWED_ANCHOR_SCALE-workingScale)*seated;
+      const y=workingY-drop*(socket.y+2.5)+(socket.y-.015-workingY)*seated;
+      const z=socket.z+(fittedPocket?side*(.16*ssm(0,.32,drop)-.03*seated):0);
       if(retrieving&&y>-.3&&y<workingY-.4&&Math.random()<dt*30){
         v3a.set(socket.x,y,z).applyMatrix4(own.matrixWorld);
         const q=puff(v3a.x,v3a.y,v3a.z,false);
@@ -3463,7 +3466,7 @@ function sync3D(dt){
       m.visible=!anchor||drop<1;
       m.scale.setScalar(scale);
       m.position.set(socket.x,y,z);
-      m.rotation.set(0,hawse.userData.yaw,0);
+      m.rotation.set(side*GOW_STOWED_ANCHOR_TILT*seated,hawse.userData.yaw,0,'YXZ');
     }
   }
   hands.forEach((h,i)=>{
@@ -3484,7 +3487,12 @@ function sync3D(dt){
     const settled=movingEye?0:ssm(.95,1.36,A.t);
     const hp=anchorHawse[i].position;anchorHawse[i].getWorldPosition(v3a);
     // Both ends inherit their real object transforms, including hull scale, heel and pitch.
-    if(movingEye)anchorEyes[i].getWorldPosition(v3b);
+    if(movingEye){
+      const eye=anchorEyes[i];
+      // The first links are inside the pocket until the shackle clears the opening.
+      if(fittedPocket&&v3b.copy(eye.position).applyMatrix4(anchorModels[i].matrix).y>=hp.y)continue;
+      eye.getWorldPosition(v3b);
+    }
     let taut=1;
     if(!movingEye){
       /* The chain leaves the hawse at the angle a hanging chain would take: straight up and down while the

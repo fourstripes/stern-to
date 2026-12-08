@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createGameHarness } from './helpers/game-harness.mjs';
+import { localGowModel } from './helpers/local-gow-model.mjs';
 
 const ships=['super','ls','gow'];
 const poses=[[0,0,0],[1.1,.18,-.12],[-2.3,-.2,.09]];
@@ -153,4 +154,51 @@ test('link capacity preserves both hawse connections and reuses geometry across 
   }
   assert.equal(disposed,0,'shared anchor and pocket resources survive vessel rebuilds');
   assert.deepEqual(h.errors,[]);assert.equal(h.fetchCalls.length,0);
+});
+
+test('imported Gow-zilla anchors stow within the bow pockets and ease out on their chains',async t=>{
+  const model=await localGowModel(),h=game(t);
+  h.window.testGowModel=model;
+  h.run("candidate=testGowModel;setShip('gow');");
+  pose(h,poses[2]);
+  const e=equipment(h),workingScale=h.run('anchorGear.anchorScale');
+  const stowed=e.models.map((anchor,i)=>{
+    const side=i?1:-1;
+    const [pocketX,pocketY,pocketZ]=model.hawsePoint(side);
+    const worldToHull=anchor.parent.matrixWorld.clone().invert();
+    const bounds=new THREE.Box3();
+    for(const mesh of anchor.children){
+      if(!mesh.isMesh)continue;
+      const positions=mesh.geometry.attributes.position;
+      const point=new THREE.Vector3();
+      for(let j=0;j<positions.count;j++){
+        point.fromBufferAttribute(positions,j).applyMatrix4(mesh.matrixWorld).applyMatrix4(worldToHull);
+        bounds.expandByPoint(point);
+      }
+    }
+    assert.ok(bounds.min.y>=pocketY-.39 && bounds.max.y<=pocketY+.39,`side ${side} fits the aperture vertically`);
+    assert.ok(bounds.min.x>=pocketX-.50 && bounds.max.x<=pocketX+.50,`side ${side} fits the aperture along the hull`);
+    assert.ok(Math.abs(anchor.position.z-pocketZ)<.06,`side ${side} rests in the pocket`);
+    assert.equal(anchor.visible,true);
+    return anchor.matrix.clone();
+  });
+  assert.equal(e.chain.count,0);
+  anchors(h,.04);
+  assert.equal(e.chain.count,0,'chain stays inside while the shackle clears its pocket');
+  anchors(h,.42);
+  assert.ok(e.chain.count>0);
+  for(let i=0;i<e.count;i++){
+    assert.equal(e.models[i].scale.x,workingScale);
+    attached(e.chain,e.sockets[i],`Gow launch, side ${i}`);
+    assert.ok(closestLink(e.chain,world(e.eyes[i]))<3e-5);
+  }
+  h.run("S.anchors=[];S.weigh={'-1':.4,'0':0,'1':.4};sync3D(0);");
+  for(let i=0;i<e.count;i++){
+    attached(e.chain,e.sockets[i],`Gow retrieval, side ${i}`);
+    assert.ok(closestLink(e.chain,world(e.eyes[i]))<3e-5);
+  }
+  h.run("S.weigh={'-1':0,'0':0,'1':0};sync3D(0);");
+  assert.equal(e.chain.count,0);
+  for(let i=0;i<e.count;i++)assert.ok(e.models[i].matrix.equals(stowed[i]));
+  assert.deepEqual(h.errors,[]);
 });
