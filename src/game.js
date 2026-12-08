@@ -4204,7 +4204,7 @@ function start(){
 }
 let paused=false,hold=false;
 function setPaused(value,announce=true){
-  hold=!!value;releaseControls();resetFrameClock();const b=$('pauseBtn');b.textContent=hold?'Play':'Pause';b.classList.toggle('on',hold);b.setAttribute('aria-pressed',String(hold));
+  hold=!!value;releaseControls();resetFrameClock();const b=$('pauseBtn');($('pauseLabel')||b).textContent=hold?'Play':'Pause';b.classList.toggle('on',hold);b.setAttribute('aria-pressed',String(hold));
   if(announce)toast(hold?'Paused':'Under way',hold?1e9:900);syncWakeLock();invalidateFrame();
 }
 function togglePause(){if(state==='play')setPaused(!hold);}

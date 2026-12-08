@@ -1,5 +1,8 @@
 /* The same three-column helm in port, starboard and compact landscape positions.
    The bow-only centre is a row shorter. Engine levers span the entire housing. */
+#app { --helm-grip-height: 26px }
+#app:has(#dock.has-stern) { --helm-grip-height: 24px }
+
 #app #dock {
   --helm-deck: var(--panel-solid);
   --helm-recess: var(--panel-recess);
@@ -18,7 +21,6 @@
   --helm-row: 46px;
   --helm-end-row: 44px;
   --helm-grip-width: 46px;
-  --helm-grip-height: 26px;
   --helm-lever-width: min(42px, calc(var(--helm-column) - 6px));
   --helm-rail-overhang: 16px;
   --helm-face-inset: calc(var(--helm-grip-width) / 2 - var(--helm-rail-overhang));
@@ -39,7 +41,6 @@
 
 #app #dock.has-stern {
   --helm-row: 44px;
-  --helm-grip-height: 24px;
 }
 
 #app #dock .g-mid {
@@ -316,30 +317,43 @@
   gap: var(--helm-gap);
 }
 
-#app #dock .helm-actions .btn {
+#app :is(.hud-actions, #dock .helm-actions) .btn {
   display: grid;
   align-items: center;
-  min-width: 0;
-  min-height: var(--helm-row);
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--helm-ink);
+  color: var(--ink);
   font: 500 10.45px/1 system-ui, sans-serif;
   letter-spacing: 0;
   text-transform: uppercase;
+}
+
+#app #dock .helm-actions .btn {
+  min-width: 0;
+  min-height: var(--helm-row);
   overflow: visible;
 }
 
-#app #dock .helm-face {
+#app .hud-actions .btn {
+  width: 44px;
+  min-height: var(--helm-grip-height);
+  touch-action: manipulation;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  #app .hud-actions .btn { min-height: 40px }
+}
+
+#app :is(#dock, .hud-actions) .helm-face {
   display: grid;
   place-items: center;
   height: var(--helm-grip-height);
   box-sizing: border-box;
-  border: 1px solid var(--helm-edge);
+  border: 1px solid var(--line);
   border-radius: 5px;
-  background: var(--helm-surface);
+  background: var(--panel-raised);
   pointer-events: none;
 }
 
@@ -356,9 +370,9 @@
   background: #313e49;
 }
 
-#app #dock .helm-actions .btn:is(:active, [aria-pressed="true"]) .helm-face {
-  border-color: var(--helm-muted);
-  background: var(--helm-track);
+#app :is(.hud-actions, #dock .helm-actions) .btn:is(:active, [aria-pressed="true"]) .helm-face {
+  border-color: var(--dim);
+  background: var(--pressed);
 }
 
 #app #dockPos {
@@ -383,7 +397,7 @@
 #app.mooring-split #dockPos { display: none }
 
 @media (max-width: 365px) {
-  #app #dock .helm-actions .btn { text-transform: none }
+  #app :is(.hud-actions, #dock .helm-actions) .btn { text-transform: none }
 }
 
 @media (max-width: 320px) {

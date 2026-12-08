@@ -25,8 +25,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261208-gow-model">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261208-three-yachts">
-<link rel="stylesheet" href="assets/helm.css?v=20261208-shaft-readout">
+<link rel="stylesheet" href="assets/game.css?v=20261208-hud-pills">
+<link rel="stylesheet" href="assets/helm.css?v=20261208-hud-pills">
 </head>
 <body>
 <section id="startup" class="startup" role="status" aria-live="polite" aria-atomic="true">
@@ -54,7 +54,10 @@
       <div class="opt"><dt>To berth</dt><dd id="iDist">0<small>m</small></dd></div>
     </dl>
     <span class="nav" title="Where to go next"><svg id="navA" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".45"/><path d="M12 3.5l5.5 13.5-5.5-3.2-5.5 3.2z" fill="currentColor"/></svg><b id="navL">Berth</b><span id="navD">0 m</span></span>
-    <div class="hud-actions"><button class="btn" id="pauseBtn" aria-pressed="false">Pause</button><button class="btn" id="menuBtn">Menu</button></div>
+    <div class="hud-actions">
+      <button type="button" class="btn" id="pauseBtn" aria-pressed="false"><span class="helm-face" id="pauseLabel">Pause</span></button>
+      <button type="button" class="btn" id="menuBtn"><span class="helm-face">Menu</span></button>
+    </div>
   </header>
   <div id="toast" class="off" role="status" aria-live="polite" aria-atomic="true"></div>
 
@@ -229,7 +232,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261208-gow-matching-domes"></script>
+<script type="module" src="src/main.js?v=20261208-hud-pills"></script>
 
 
 </body>

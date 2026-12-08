@@ -234,8 +234,6 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 
 @media (max-width:620px){.dock{width:calc(100% - 16px);max-width:none;bottom:max(8px,env(safe-area-inset-bottom,0px));grid-template-columns:auto minmax(0,1fr) auto;padding:7px 8px}}
 @media (orientation:landscape) and (max-height:520px) and (min-width:621px){.dock{grid-template-columns:auto auto 230px auto auto;padding:6px 10px;bottom:6px}}
-/* Menu lives in the top bar, away from the controls */
-.hud #pauseBtn,.hud #menuBtn{order:4;flex:none;pointer-events:auto;min-height:22px;padding:1px 10px;font-size:11px;letter-spacing:.1em}
 #app #gLines #secureBtn{margin-top:6px;width:100%;min-height:46px;font-size:15px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--panel-recess);background:var(--stbd);border:1px solid var(--stbd);border-radius:9px;pointer-events:auto;animation:securePulse 1.8s ease-in-out infinite}
 #app #gLines #secureBtn[hidden]{display:none}
 #app #gLines #secureBtn:active{filter:brightness(.92)}
@@ -243,7 +241,6 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 @media (prefers-reduced-motion:reduce){#app #gLines #secureBtn{animation:none}}
 .nav{margin-left:auto}
 @media (min-width:621px) and (max-width:820px){.dock{grid-template-columns:auto auto 210px auto auto;padding:7px 8px;gap:5px 7px}.trio{grid-template-columns:1fr 1.3fr 1.15fr}.trio .btn{letter-spacing:.02em;font-size:11px;padding:2px}}
-@media (max-width:620px){.hud #pauseBtn,.hud #menuBtn{padding:1px 7px;font-size:10px}}
 .dock{grid-template-areas:"moor port mid stbd";grid-template-columns:auto auto 290px auto}
 @media (min-width:621px) and (max-width:820px){.dock{grid-template-columns:auto auto 210px auto}}
 @media (orientation:landscape) and (max-height:520px) and (min-width:621px){.dock{grid-template-columns:auto auto 230px auto}}
@@ -285,7 +282,7 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 #rud::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:#061620;border:3px solid var(--amber);box-shadow:0 2px 6px rgba(0,0,0,.5)}
 #rud.mid::-webkit-slider-thumb{background:var(--amber)}
 #rud.mid::-moz-range-thumb{background:var(--amber)}
-@media (max-width:620px){.hud{gap:6px}.inst{gap:6px}.dmg{flex-basis:20px}.hud #pauseBtn,.hud #menuBtn{padding:1px 5px;letter-spacing:.04em}.nav{padding:1px 6px 1px 2px}}
+@media (max-width:620px){.hud{gap:6px}.inst{gap:6px}.dmg{flex-basis:20px}.nav{padding:1px 6px 1px 2px}}
 /* middle column: thruster, rudder and the stop row spread evenly down the height of the levers */
 .g-mid{align-self:stretch;justify-content:space-between;gap:10px;padding-block:2px}
 .dock .rud{margin-block:2px}
@@ -326,7 +323,7 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 #app.mini .inst{opacity:.7}
 /* very narrow phones: tighten the top bar so everything fits */
 @media (max-width:360px){.hud{gap:5px;padding-left:max(6px,env(safe-area-inset-left,0px));padding-right:max(6px,env(safe-area-inset-right,0px))}.dmg{display:none}.inst{gap:5px}.inst dd{font-size:12px}
-  .nav{padding:1px 5px 1px 1px;gap:3px}.nav svg{width:16px;height:16px}.hud #pauseBtn,.hud #menuBtn{padding:1px 4px;font-size:9.5px;letter-spacing:.02em}}
+  .nav{padding:1px 5px 1px 1px;gap:3px}.nav svg{width:16px;height:16px}}
 @media (max-width:380px){.trio{gap:4px}.trio .btn{font-size:10px;letter-spacing:0;padding:1px}.dock .trio .btn.big{font-size:13px;letter-spacing:.03em}}
 /* The public play count belongs in the start menu, away from navigation. */
 #menu .plays{grid-area:plays;display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0;padding:0 0 8px;border-bottom:1px solid var(--line);font-family:var(--display);font-size:12px;letter-spacing:.06em;color:var(--dim);white-space:nowrap}
@@ -362,7 +359,6 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 #gl:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 @media (pointer:coarse){
   .hud{flex-wrap:nowrap}
-  .hud #pauseBtn,.hud #menuBtn{min-height:40px;min-width:44px}
   .dock .bmp{min-height:40px;min-width:44px}
   .dock .trio .btn,.dock .btn.big{min-height:44px}
   .dock .thr .btn{width:44px;height:44px}
@@ -384,7 +380,6 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   .nav{margin-left:0;gap:3px;font-size:11px;padding:1px 5px 1px 2px}
   .nav svg{width:16px;height:16px;flex:none}
   .hud-actions{gap:4px}
-  .hud #pauseBtn,.hud #menuBtn{min-width:44px;min-height:40px;padding:1px 4px;font-size:10px;letter-spacing:.02em}
 }
 @container hud-readouts (max-width:193px){
   .inst .lateral{display:none}
