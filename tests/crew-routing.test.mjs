@@ -102,15 +102,28 @@ test('quay contact follows Gow-zilla’s flare and grounding excludes rigged fen
     const hull=ownPoly(),waterline=ownPoly(false);
     const falseBowContact=[[40,3],[41,3],[41,4],[40,4]];
     const bowFlareContact=[[35,3.1],[36,3.1],[36,3.8],[35,3.8]];
+    const aftContact=(section,from,to,nearSide,farSide)=>[
+      [section.stern+from,nearSide],[section.stern+to,nearSide],
+      [section.stern+to,farSide],[section.stern+from,farSide],
+    ];
+    const sternFlareContact=aftContact(testGowModel.flare,.85,1.1,5.7,5.85);
+    const sternWaterlineContact=aftContact(testGowModel.waterline,.7,1.2,4.9,5.3);
+    const falseSternContact=aftContact(testGowModel.waterline,.7,1.2,6.6,7.1);
     return {
       grounding,
       clearsUnderRake:!sat(hull,falseBowContact),
       contactsBowFlare:!!sat(hull,bowFlareContact),
+      contactsSternFlare:!!sat(hull,sternFlareContact),
+      contactsSternWaterline:!!sat(waterline,sternWaterlineContact),
+      clearsRoundedCorner:!sat(waterline,falseSternContact),
       waterlineBow:Math.max(...waterline.map(([x])=>x)),
     };
   })()`);
   assert.deepEqual(result.grounding, [true,true,true]);
   assert.equal(result.clearsUnderRake, true);
   assert.equal(result.contactsBowFlare, true);
+  assert.equal(result.contactsSternFlare, true);
+  assert.equal(result.contactsSternWaterline, true);
+  assert.equal(result.clearsRoundedCorner, true);
   assert.ok(Math.abs(result.waterlineBow - model.waterline.bow) < 1e-6);
 });

@@ -165,9 +165,14 @@ function sectionOutline(section){
   let outline=sectionOutlines.get(section);
   if(outline)return outline;
   const {stern,bow,widths}=section,points=[];
-  // Reuse the sampled shell with fewer points for contact tests.
+  const spacing=(bow-stern)/(widths.length-1);
+  // Sample the tight transom curve before thinning out the rest of the hull.
+  for(let offset=.25;offset<3*spacing;offset+=.25){
+    const x=stern+offset,z=section.halfWidth(x);
+    points.push([x,z],[x,-z]);
+  }
   for(let i=0;i<widths.length;i+=3){
-    const x=stern+(bow-stern)*i/(widths.length-1),z=widths[i];
+    const x=stern+i*spacing,z=widths[i];
     points.push([x,z],[x,-z]);
   }
   outline=convexOutline(points);
@@ -1025,7 +1030,7 @@ function step(dt){
   }
   if(S.mode==='depart'&&!S.passing){
     const ex=[LV.start[0]*GEO,LV.start[1]*GEO],free=!lines.some(l=>l.state!=='stowed')&&!S.anchors.length;
-    if(Math.hypot(ex[0]-S.x,ex[1]-S.y)<70||Math.hypot(slip.x-S.x,slip.y-S.y)>300){
+    if(Math.hypot(ex[0]-S.x,ex[1]-S.y)<DEPARTURE_EXIT_RADIUS||Math.hypot(slip.x-S.x,slip.y-S.y)>DEPARTURE_BERTH_RANGE){
       if(free){if(S.voyage)passage();else{S.mode='free';finish('dep');}}
       else if(S.t-toastT>5){toast('Still attached · let go the lines'+(S.anchors.length?' and weigh anchor':''),2000);toastT=S.t;}
     }
@@ -1057,6 +1062,7 @@ function routeDistance(x,y,legs){
   }
   return metres;
 }
+const DEPARTURE_EXIT_RADIUS=70,DEPARTURE_BERTH_RANGE=300;
 function scoredLegTime(departure){
   const base=departure?120:LV.par;
   if(GEO===1)return base;
@@ -1066,7 +1072,11 @@ function scoredLegTime(departure){
     const [x,y]=REEF_CH[0];
     extra=routeDistance(x,y,allSlips)-routeDistance(x,y,LV.stops.map(stop=>stop.slip));
   }else{
-    extra=(GEO-1)*Math.hypot(LV.start[0]-LV.slip.x,LV.start[1]-LV.slip.y);
+    const distance=Math.hypot(LV.start[0]-LV.slip.x,LV.start[1]-LV.slip.y);
+    if(departure){
+      const toFinish=range=>clamp(range-DEPARTURE_EXIT_RADIUS,0,DEPARTURE_BERTH_RANGE);
+      extra=toFinish(distance*GEO)-toFinish(distance);
+    }else extra=(GEO-1)*distance;
   }
   return base+Math.max(0,extra)*KN/6;
 }
@@ -2043,7 +2053,7 @@ function sprayKind(q,kind){q.kind=kind;q.broke=false;q.mist=kind==='mist';q.stre
 /* Fine droplets: thousands of tiny drops in a single draw, so spray reads as a dense, fine burst of water instead of a few
    big puffs. Each is a soft disc stretched a little along its flight. A drop too small to see from afar keeps about a
    pixel on screen but fades to match, so distant spray reads as fine haze rather than vanishing or turning blocky. */
-const DROP_MAX=MAXP<3000?2000:4500,DROP_W=10,dS=new Float32Array(DROP_MAX*DROP_W);let dN=0;
+const DROP_MAX=MAXP<3000?2000:4500,DROP_W=11,dS=new Float32Array(DROP_MAX*DROP_W);let dN=0;
 const dGeo=new T3.InstancedBufferGeometry();dGeo.setAttribute('position',new T3.Float32BufferAttribute([-.5,-.5,0,.5,-.5,0,.5,.5,0,-.5,.5,0],3));dGeo.setIndex([0,1,2,0,2,3]);
 const dP=new T3.InstancedBufferAttribute(new Float32Array(DROP_MAX*4),4).setUsage(T3.DynamicDrawUsage),dV=new T3.InstancedBufferAttribute(new Float32Array(DROP_MAX*4),4).setUsage(T3.DynamicDrawUsage);
 dGeo.setAttribute('aP',dP);dGeo.setAttribute('aV',dV);dGeo.instanceCount=0;
@@ -2061,17 +2071,25 @@ void main(){float hx=max(0.,abs(vQ.x)*vL-(vL-1.)*.5)*2.,r=length(vec2(hx,vQ.y*2.
 }`});
 const dropMesh=new T3.Mesh(dGeo,dropMat);dropMesh.frustumCulled=false;dropMesh.renderOrder=3;scene3.add(dropMesh);
 const gj=()=>(Math.random()+Math.random()+Math.random()-1.5)*.8;
-/* throw n droplets from about (x,y,z) with velocity (vx,vy,vz) give or take `spread`, each about `size` across */
+/* A fixed floor is cheap for fine spray. Omit it for droplets that must meet the moving sea. */
 function drops(x,y,z,vx,vy,vz,n,spread,size,life,floor){
   for(let i=0;i<n&&dN<DROP_MAX;i++){const o=dN*DROP_W,sz=size*(.45+1.3*Math.pow(Math.random(),2.2));
     dS[o]=x+gj()*.25;dS[o+1]=y+gj()*.15;dS[o+2]=z+gj()*.25;dS[o+3]=vx+gj()*spread;dS[o+4]=vy+gj()*spread*.8;dS[o+5]=vz+gj()*spread;
-    dS[o+6]=dS[o+7]=life*rnd(.6,1.3);dS[o+8]=sz;dS[o+9]=floor;dN++;}
+    dS[o+6]=dS[o+7]=life*rnd(.6,1.3);dS[o+8]=sz;dS[o+9]=floor??0;dS[o+10]=floor===undefined?dS[o+6]:-1;dN++;}
 }
-function updateDrops(dt){
+function updateDrops(dt,waterCeiling=Infinity){
   const wd=windTo(),ws=windSpd(),wvx=wd[0]*ws,wvz=wd[1]*ws,P=dP.array,V=dV.array;
   const hc=Math.cos(S.psi),hs=Math.sin(S.psi),hullR2=(LEN*.55+4)**2,hullBeamR=BEAM*.62+.3; /* only drops inside her widest beam need the exact hull test */
   for(let i=0;i<dN;){const o=i*DROP_W;dS[o+6]-=dt;
-    if(dS[o+6]<=0||(dS[o+1]<dS[o+9]&&dS[o+4]<0)){dN--;if(i<dN)dS.copyWithin(o,dN*DROP_W,dN*DROP_W+DROP_W);continue;}
+    const life=dS[o+6],y=dS[o+1],vy=dS[o+4],nextProbe=dS[o+10];
+    let landed=nextProbe<0&&vy<0&&y<dS[o+9];
+    if(vy<0&&y<waterCeiling&&nextProbe>=life&&life>0){
+      const gap=y-sternSea(dS[o],dS[o+2]);
+      landed=gap<=.025;
+      // Recheck sooner as the air gap closes, allowing for a rising crest.
+      dS[o+10]=Math.max(0,life-clamp(.72*gap/(-vy+4),0,.12));
+    }
+    if(life<=0||landed){dN--;if(i<dN)dS.copyWithin(o,dN*DROP_W,dN*DROP_W+DROP_W);continue;}
     const dr=.5/(.5+dS[o+8]*4); /* the smallest drops lose their speed to the air soonest */
     dS[o+4]-=9.8*dt;dS[o+3]+=(wvx-dS[o+3])*dr*dt;dS[o+5]+=(wvz-dS[o+5])*dr*dt;
     dS[o]+=dS[o+3]*dt;dS[o+1]+=dS[o+4]*dt;dS[o+2]+=dS[o+5]*dt;
@@ -2106,15 +2124,20 @@ function keepOffHull(q){
   const c0=Math.cos(S.psi),s0=Math.sin(S.psi),nx=-s0*sd,nz=c0*sd,vn=q.vx*nx+q.vz*nz;if(vn<1){q.vx+=(1-vn)*nx;q.vz+=(1-vn)*nz;}
 }
 function settleBowSpray(q){
-  const {scale,strength,fx,fz}=q.bowImpact;
+  const {scale,strength,fx,fz,ox,oz}=q.bowImpact;
   const impact=ssm(1.5,9,-q.vy)*(.64+.36*strength/2.6);
-  // A dense, broken patch marks the impact. A second, smaller fragment curls
-  // aft on stronger hits, using the same drifting foam field as the sea.
-  for(let i=0,n=impact>.32?2:1;i<n;i++){
-    const aft=i*rnd(.45,1.65)*scale,across=i*rnd(-.7,.7)*scale;
-    const patch=spawn(1,q.x-fx*aft-fz*across,q.z-fz*aft+fx*across,q.vx*.15-fx*.52,q.vz*.15-fz*.52,
-      (.68+.85*impact)*(i?.63:1)*scale,rnd(1.65,2.85)+impact*.45,.16*scale);
-    if(patch){patch.bowWash=true;patch.weight=1.25+1.7*impact;patch.sw=rnd(-.42,.42);}
+  const vx=q.vx*.16-fx*.52,vz=q.vz*.16-fz*.52;
+  const patch=spawn(1,q.x,q.z,vx,vz,(.65+.77*impact)*scale,rnd(1.5,2.6)+impact*.45,.16*scale);
+  if(patch){patch.bowWash=true;patch.weight=1.15+1.65*impact;patch.sw=rnd(-.42,.42);}
+  if(impact>.32){
+    // The edge of a stronger strike scatters sideways. The small fleck
+    // drifts away from the landing patch, and a few droplets skip off it.
+    const across=rnd(.32,.72)*scale,aft=rnd(.3,.95)*scale;
+    const fleck=spawn(1,q.x+ox*across-fx*aft,q.z+oz*across-fz*aft,
+      vx+ox*.72-fx*.32,vz+oz*.72-fz*.32,(.39+.39*impact)*scale,rnd(.9,1.55),.24*scale);
+    if(fleck){fleck.bowWash=true;fleck.weight=.72+impact*.62;}
+    drops(q.x+ox*.18*scale,q.y+.11*scale,q.z+oz*.18*scale,
+      vx+ox*1.65*scale,(.72+1.26*impact)*scale,vz+oz*1.65*scale,4,.7*scale,.016*scale,.48);
   }
 }
 /* surf on the reef either side of the pass: as each swell pitches over at the drop-off (the same line the sea shader
@@ -2224,11 +2247,13 @@ function updateSmoke(dt){
         q.vx-=impact.fx*sweep;q.vz-=impact.fz*sweep;}
       q.vy*=1-dr*.25*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;
       if(q.hull)keepOffHull(q);
-      if(!q.hitWater&&q.vy<0&&q.y<=waterCeiling+(impact?.6*impact.scale:.05)&&
-         q.y<=(impact?sternSea(q.x,q.z):waveH(q.x,q.z))+.03){
-        q.hitWater=true;q.life=Math.min(q.life,.15);
-        if(impact)settleBowSpray(q);
-        else spawn(1,q.x,q.z,q.vx*.1,q.vz*.1,clamp(q.s*.35,.12,.45),.7,.2);
+      if(!q.hitWater&&q.vy<0&&q.y<=waterCeiling+(impact?.6*impact.scale:.05)){
+        const surface=impact?sternSea(q.x,q.z):waveH(q.x,q.z);
+        if(q.y<=surface+.03){
+          q.hitWater=true;q.life=Math.min(q.life,.15);
+          if(impact){q.y=surface;settleBowSpray(q);}
+          else spawn(1,q.x,q.z,q.vx*.1,q.vz*.1,clamp(q.s*.35,.12,.45),.7,.2);
+        }
       }
       const f=q.life/q.max;q.sp.position.set(q.x,q.y,q.z);
       if(q.streak){v3a.set(q.x,q.y,q.z).project(camera);v3b.set(q.x+q.vx*.06,q.y+q.vy*.06,q.z+q.vz*.06).project(camera);
@@ -2244,7 +2269,7 @@ function updateSmoke(dt){
       q.sp.position.set(q.x,q.y,q.z);q.sp.scale.set(sc,sc,1);q.sp.material.opacity=(q.faint?.07:q.dk?.3:.22)*f*Math.min(1,(q.max-q.life)*4);continue;}
     q.y+=q.vy*dt;q.x+=wd[0]*ws*dt;q.z+=wd[1]*ws*dt;const f=q.life/q.max,sc=q.s*(q.fire?.6+f:1+(1-f)*3.2);
     q.sp.position.set(q.x,q.y,q.z);q.sp.scale.set(sc,sc,1);q.sp.material.opacity=Math.min(1,(q.fire?f*.9:.6*f*Math.min(1,(q.max-q.life)*3))*(q.ex?(q.dk?.5:.32):1)*(q.bright?1.55:1));}
-  updateDrops(dt);
+  updateDrops(dt,waterCeiling+1.2*SL);
 }
 const handF=[makeFigure('#ff8a3d'),makeFigure('#ff8a3d')];handF.forEach(f=>scene3.add(f));
 // mooring lines
@@ -3191,7 +3216,7 @@ function updateBowSlam(dt,contact){
       const ox=-slam.fz*side,oz=slam.fx*side;
       const peelX=.38*nx+.62*ox,peelZ=.38*nz+.62*oz;
       if(slam.stage===0){
-        const impact={scale,strength,fx:slam.fx,fz:slam.fz};
+        const impact={scale,strength,fx:slam.fx,fz:slam.fz,ox:peelX,oz:peelZ};
         for(let i=0,n=Math.round(4+6*strength);i<n;i++){
           const fan=rnd(-2.1,1.2)*scale,out=rnd(.34,.88)*scale;
           const px=x+peelX*out+slam.fx*fan,pz=z+peelZ*out+slam.fz*fan;
@@ -3202,9 +3227,13 @@ function updateBowSlam(dt,contact){
           const throwSpeed=rnd(3.6,5.8)*reach,aft=fan*.48-rnd(.18,.9)*reach;
           q.vx=slam.vx*.43+peelX*throwSpeed+slam.fx*aft;
           q.vz=slam.vz*.43+peelZ*throwSpeed+slam.fz*aft;
-          q.vy=rnd(2.9,4.2)*reach;q.dr=rnd(.34,.56);q.g=9.8;
+          // The outer part of the fan stays low, while the closer sheets
+          // lift higher and break up in the air.
+          const low=ssm(.34,.88,out/scale);
+          q.vx+=peelX*low*.8*reach;q.vz+=peelZ*low*.8*reach;
+          q.vy=rnd(3.15,4.35)*reach*(1-.22*low);q.dr=rnd(.34,.56);q.g=9.8;
           q.life=q.max=.62+2*q.vy/q.g;q.s=rnd(.23,.43)*reach;
-          q.bowImpact=impact;q.bowTear=rnd(.24,.44);
+          q.bowImpact=impact;q.bowTear=rnd(.23,.41)-.045*low;
         }
       }else{
         for(let i=0;i<Math.round(5+7*strength);i++){
@@ -3212,7 +3241,7 @@ function updateBowSlam(dt,contact){
           const px=x+peelX*out+slam.fx*fan,pz=z+peelZ*out+slam.fz*fan;
           const throwSpeed=rnd(3,6.4)*reach,aft=fan*.5-rnd(.44,2.1)*reach,wy=sternSea(px,pz);
           drops(px,Math.max(y,wy)+rnd(.3,.75)*reach,pz,slam.vx*.34+peelX*throwSpeed+slam.fx*aft,rnd(2.7,4.75)*reach,
-            slam.vz*.34+peelZ*throwSpeed+slam.fz*aft,Math.round(8+6*strength),1.28*reach,.017*scale,rnd(.85,1.55),wy-.5);
+            slam.vz*.34+peelZ*throwSpeed+slam.fz*aft,Math.round(8+6*strength),1.28*reach,.017*scale,rnd(.85,1.55));
         }
       }
     }

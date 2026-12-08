@@ -95,3 +95,42 @@ test('a steep crest throws one flare burst outward and aft, then whitens the wat
     assert.ok(first.strength > 1.5 * other.strength);
   }
 });
+
+test('bow droplets meet the live surface when a crest recedes or rises', t => {
+  const game = createGameHarness();
+  t.after(() => game.close());
+  const result = game.read(`(() => {
+    setShip('super');start();hold=true;env.wk=env.sh=0;setWaves();
+    const x=S.x+90,z=S.y+90,dt=1/60;
+    Object.assign(KW,{on:true,A:1.7,d:[1,0],pos:x});
+    const launchFloor=sternSea(x,z)+.28;
+    drops(x,launchFloor+.9,z,0,0,0,1,0,.02,2);
+    dS[0]=x;dS[2]=z;
+    KW.pos+=12;
+    const surface=sternSea(x,z);
+    let belowLaunchFloor=false,removedAt=null;
+    for(let i=0;i<80&&dN;i++){
+      const previousY=dS[1];
+      updateDrops(dt);
+      if(dN&&dS[1]<launchFloor-.2)belowLaunchFloor=true;
+      if(!dN)removedAt=previousY;
+    }
+    KW.pos=x-10;
+    const risingLaunch=sternSea(x,z);
+    drops(x,risingLaunch+.08,z,0,4.8,0,1,0,.02,3);
+    dS.set([x,risingLaunch+.08,z,0,4.8,0],0);
+    let risingGap=null,risingSurface=null;
+    for(let i=0;i<90&&dN;i++){
+      T+=dt;KW.pos+=11*dt;
+      const y=dS[1],water=sternSea(x,z);
+      updateDrops(dt,2.9);
+      if(!dN){risingGap=y-water;risingSurface=water;}
+    }
+    return {surface,launchFloor,belowLaunchFloor,removedAt,risingLaunch,risingGap,risingSurface};
+  })()`);
+  assert.ok(result.launchFloor-result.surface>.3);
+  assert.ok(result.belowLaunchFloor);
+  assert.ok(result.removedAt!==null&&Math.abs(result.removedAt-result.surface)<.18, JSON.stringify(result));
+  assert.ok(result.risingSurface>result.risingLaunch+.4);
+  assert.ok(result.risingGap!==null&&Math.abs(result.risingGap)<.18, JSON.stringify(result));
+});

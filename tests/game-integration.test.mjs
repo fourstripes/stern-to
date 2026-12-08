@@ -333,3 +333,14 @@ test('larger harbour routes receive a transit allowance without changing the ela
     assert.ok(results[0][field] < results[1][field] && results[1][field] < results[2][field], field);
   }
 });
+
+test('the Inner Basin departure allowance stops at the departure scoring boundary', t => {
+  const h = game(t);
+  const allowances = h.read(`['super','ls','gow'].map(id=>{
+    setShip(id);pick(2);start();
+    return scoredLegTime(true);
+  })`);
+  assert.equal(allowances[0],120);
+  assert.equal(allowances[1],allowances[2]);
+  assert.ok(allowances[2]>126&&allowances[2]<130, JSON.stringify(allowances));
+});
