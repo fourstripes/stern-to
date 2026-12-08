@@ -226,8 +226,29 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     int left=min(62,int(i));
     return mix(uPreviewHullWidths[left],uPreviewHullWidths[left+1],i-float(left));
   }
+  // Project onto the measured stern segments. Extending the first steep
+  // tangent makes water well outside either quarter catch the hull lighting.
+  vec3 previewSternRim(vec2 p,float spacing,float halfBeam){
+    vec2 q=vec2(p.x,abs(p.y));
+    vec2 a=vec2(uPreviewHull.x,uPreviewHullWidths[0]);
+    vec2 offset=q-vec2(a.x,min(q.y,a.y)),tangent=vec2(0.,1.);
+    float nearest=dot(offset,offset);
+    for(int i=1;i<=6;i++){
+      vec2 b=vec2(uPreviewHull.x+float(i)*spacing,uPreviewHullWidths[i]),ab=b-a;
+      vec2 delta=q-a;
+      vec2 fromEdge=delta-ab*clamp(dot(delta,ab)/dot(ab,ab),0.,1.);
+      float distanceSq=dot(fromEdge,fromEdge);
+      if(distanceSq<nearest){nearest=distanceSq;offset=fromEdge;tangent=ab;}
+      a=b;
+    }
+    float signDistance=q.x>=uPreviewHull.x&&q.y<halfBeam?-1.:1.;
+    vec2 outward=nearest>1e-6?offset*(signDistance*inversesqrt(nearest)):normalize(vec2(-tangent.y,tangent.x));
+    return vec3(signDistance*sqrt(nearest),outward.yx);
+  }
   vec3 previewHullRim(vec2 p){
     float halfBeam=previewHalfBeam(p.x);
+    float sternStation=(p.x-uPreviewHull.x)*uPreviewHull.z;
+    if(sternStation<=2.)return previewSternRim(p,1./uPreviewHull.z,halfBeam);
     float slope=previewHalfBeam(p.x+.5)-previewHalfBeam(p.x-.5);
     vec2 side=normalize(vec2(1.,-slope));
     float sideDist=(abs(p.y)-halfBeam)*side.x;
@@ -235,7 +256,13 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     vec2 over=max(vec2(sideDist,endDist),0.);
     float nearEnd=smoothstep(-.4,.9,endDist);
     vec2 normal=normalize(mix(side,vec2(0.,p.x>0.?1.:-1.),nearEnd));
-    return vec3(length(over)+min(max(sideDist,endDist),0.),normal);
+    vec3 rim=vec3(length(over)+min(max(sideDist,endDist),0.),normal);
+    if(sternStation<4.){
+      vec3 stern=previewSternRim(p,1./uPreviewHull.z,halfBeam);
+      rim=mix(stern,rim,smoothstep(2.,4.,sternStation));
+      rim.yz=normalize(rim.yz);
+    }
+    return rim;
   }
   varying float vWakeRidge;
   uniform float uWakeRidgeTexel;
