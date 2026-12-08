@@ -6,17 +6,23 @@ import path from 'node:path';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const source = await readFile(path.join(root, 'src/game.js'), 'utf8');
+const preview = await readFile(path.join(root, 'src/gow-preview.js'), 'utf8');
+const addons = ['GLTFLoader', 'mergeGeometries'];
 const names = [...new Set([
-  ...[...source.matchAll(/\bT3\.([A-Za-z0-9_]+)/g)].map(match => match[1]),
+  ...[...(source + preview).matchAll(/\bT3\.([A-Za-z0-9_]+)/g)].map(match => match[1]),
   'REVISION', 'ShaderChunk'
-])].sort();
+])].filter(name => !addons.includes(name)).sort();
 const packageJson = JSON.parse(await readFile(path.join(root, 'node_modules/three/package.json'), 'utf8'));
 const lock = JSON.parse(await readFile(path.join(root, 'package-lock.json'), 'utf8'));
 const vendor = path.join(root, 'vendor');
 await mkdir(vendor, { recursive: true });
 await build({
   stdin: {
-    contents: `export { ${names.join(', ')} } from 'three';`,
+    contents: [
+      `export { ${names.join(', ')} } from 'three';`,
+      "export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';",
+      "export { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';"
+    ].join('\n'),
     resolveDir: root,
     sourcefile: 'stern-to-three-entry.js',
     loader: 'js'
@@ -36,6 +42,6 @@ await writeFile(path.join(vendor, 'manifest.json'), JSON.stringify({
   source: `https://www.npmjs.com/package/three/v/${packageJson.version}`,
   integrity: lock.packages['node_modules/three'].integrity,
   sha256: createHash('sha256').update(output).digest('hex'),
-  exports: names
+  exports: [...names, ...addons].sort()
 }, null, 2) + '\n');
 console.log(`Vendored Three.js ${packageJson.version}: ${names.length} exports, ${output.length.toLocaleString('en-AU')} bytes.`);

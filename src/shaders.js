@@ -29,7 +29,7 @@ vec3 sky(vec3 d,float fine){
 /* Water displaced by the hull, from the leading hump to the recorded stern wake. */
 export const HULL_GLSL=`
 #define SQ(x) ((x)*(x))
-uniform vec4 uShip,uHull;uniform float uQuarter;uniform vec2 uStern;uniform vec4 uHullPl;
+uniform vec4 uShip,uHull,uPreviewHull;uniform float uQuarter;uniform vec2 uStern;uniform vec4 uHullPl;
 const int STERN_TRACK_N=24;
 uniform vec4 uSternTrack[STERN_TRACK_N],uSternTrackBox;uniform float uSternTrackN;
 uniform float uSternTrackBank[STERN_TRACK_N];
@@ -99,12 +99,13 @@ float hullH(vec2 p){
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
   if(dot(d,d)>L*L*36.)return 0.;
   float lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),U=uHull.z,V=uHull.w,sc=clamp(L/25.,.35,1.6),fw=U<0.?-1.:1.;
-  float back=(fw*L-lx)*fw;
+  float bow=uPreviewHull.w>.5?uPreviewHull.y:L;
+  float back=fw>0.?bow-lx:L+lx;
   float h=min(.5,.03*U*U)*sc*exp(-SQ((back+1.)/(4.5*sc))-SQ(ly/(B*1.6)));
   float sv=V<0.?-1.:1.;
   h+=min(.3,.45*V*V)*sc*exp(-SQ((ly-sv*(B+1.2*sc))/(2.2*sc)))*(1.-smoothstep(L*.6,L*1.1,abs(lx)));
   h+=sternQuarterH(vec2(lx,ly),L,B,U,sc);
-  if(U<0.)h-=min(.22,.012*U*U)*sc*exp(-SQ((lx-L-3.*sc)/(6.5*sc))-SQ(ly/(B*.95)));
+  if(U<0.)h-=min(.22,.012*U*U)*sc*exp(-SQ((lx-bow-3.*sc)/(6.5*sc))-SQ(ly/(B*.95)));
   return h;
 }
 float sternCrestDrop(float excess,float sc){
@@ -212,6 +213,24 @@ export const SEA_VERT=`uniform float uT;uniform vec2 uCtr;uniform vec4 uLand[16]
 const FOAM_COLOR_GLSL=`vec3 foamC(vec3 n){return vec3(.78,.85,.87)*(1.-.66*uNight)*(.78+.22*max(dot(n,uSun),0.));}`;
 export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WAKE_RIDGE_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32],uLand[16];uniform float uLandN;uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
   varying vec4 vSternShape;
+  uniform float uPreviewHullWidths[64];
+  // Waterline offsets sampled from the imported shell at game scale.
+  float previewHalfBeam(float x){
+    float i=clamp((x-uPreviewHull.x)*uPreviewHull.z,0.,63.);
+    int left=min(62,int(i));
+    return mix(uPreviewHullWidths[left],uPreviewHullWidths[left+1],i-float(left));
+  }
+  vec3 previewHullRim(vec2 p){
+    float halfBeam=previewHalfBeam(p.x);
+    float slope=previewHalfBeam(p.x+.5)-previewHalfBeam(p.x-.5);
+    vec2 side=normalize(vec2(1.,-slope));
+    float sideDist=(abs(p.y)-halfBeam)*side.x;
+    float endDist=max(uPreviewHull.x-p.x,p.x-uPreviewHull.y);
+    vec2 over=max(vec2(sideDist,endDist),0.);
+    float nearEnd=smoothstep(-.4,.9,endDist);
+    vec2 normal=normalize(mix(side,vec2(0.,p.x>0.?1.:-1.),nearEnd));
+    return vec3(length(over)+min(max(sideDist,endDist),0.),normal);
+  }
   varying float vWakeRidge;
   uniform float uWakeRidgeTexel;
   vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
@@ -301,10 +320,15 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     vec2 qa=vec2(dSide,dEnd)+rc,qp=max(qa,0.);float ql=length(qp),hd0=ql+min(max(qa.x,qa.y),0.)-rc;
     vec2 nl=ql>1e-4?qp/ql:(dEnd>dSide?vec2(0.,1.):vec2(1.,0.));
     if(slx<-uHull.x*.7&&slx>-uHull.x-15.&&abs(sly)<uHull.y+15.){vec3 stern=sternOutline(vec2(slx,sly),uHull.x,uHull.y);hd0=stern.x;nl=stern.yz;}
+    bool tracedHull=uPreviewHull.w>.5&&slx>uPreviewHull.x-15.&&slx<uPreviewHull.y+15.&&abs(sly)<uHull.y+15.;
+    if(tracedHull){
+      vec3 rim=previewHullRim(vec2(slx,sly));
+      hd0=rim.x;nl=rim.yz;
+    }
     float acrossTransom=1.-smoothstep(-uHull.x,-uHull.x*.88,slx);
     float shadowRange=mix(2.2,1.05,acrossTransom);
     float shade=mix(.4,.28,acrossTransom)*exp(-max(hd0,0.)/shadowRange);
-    vec2 fwd=uShip.zw,sideN=normalize(fwd*(slx<0.?-1.:1.)*nl.y+vec2(-uShip.w,uShip.z)*(sly<0.?-1.:1.)*nl.x+1e-5);
+    vec2 fwd=uShip.zw,sideN=normalize(fwd*(tracedHull?1.:slx<0.?-1.:1.)*nl.y+vec2(-uShip.w,uShip.z)*(sly<0.?-1.:1.)*nl.x+1e-5);
     float incid=max(0.,-dot(sideN,uW[0].xy))+.15,nearH=exp(-max(hd0,0.)/1.3)*step(-.2,hd0);
     float swPh=uW[0].z*dot(uW[0].xy,p)-uPh[0];
     g+=sideN*(uW[0].w*.55+uSlop*.3)*nearH*incid*.45*sin(3.6*max(hd0,0.)-uT*3.4+swPh);
@@ -387,7 +411,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     if(uUW>0.&&abs(slx)<sL+14.*sSc&&abs(sly)<sB+14.*sSc){
       // Blend the rounded transom into the side outline. The light must
       // remain continuous where the shorter wave-distance test changes shape.
-      float clearance=mix(sternOutline(vec2(slx,sly),sL,sB).x,max(dSide,dEnd),smoothstep(-.84*sL,-.62*sL,slx));
+      float clearance=tracedHull?hd0:mix(sternOutline(vec2(slx,sly),sL,sB).x,max(dSide,dEnd),smoothstep(-.84*sL,-.62*sL,slx));
       float visible=smoothstep(-.24,.29,clearance)*(1.-smoothstep(9.*sSc,11.*sSc,clearance));
       if(visible>.001){
         vec3 ray=refract(-V,normalize(mix(normalize(baseNormal),n,.30)),.75);
