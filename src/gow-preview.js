@@ -112,7 +112,7 @@ function deckSampler(geometries) {
 const deckSurface = /^(Closed_main_aft_deck|Closed_forebody_deck|Closed_swim_platform|Recessed_timber_foredeck)/i;
 
 export async function loadGowPreview() {
-  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261208-gow-model', import.meta.url);
+  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261208-gow-matching-domes', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   const group = new T3.Group(), batches = new Map(), hull = [], decks = [], hawse = [];
   group.name = 'Gow-zilla • Y706 exterior';
