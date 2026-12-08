@@ -210,23 +210,64 @@ test('context loss freezes the run and restoration clears visuals and remains pa
   finiteScene(h, 'restored context');
 });
 
-test('hidden tabs pause the simulation and require an explicit resume', t => {
+test('returning to an active tab restores the helm without replaying the time away', t => {
   const h = game(t);
   h.click('go');
   h.advance(500);
+  const ahead = h.element('lvP').querySelector('[data-d="1"]');
+  h.pointer(ahead, 'pointerdown');
+  assert.equal(h.run('S.lever[0]'), .02);
+
   h.setVisibility('hidden');
+  h.window.dispatchEvent(new h.window.Event('pagehide'));
   const state = h.read('[S.x,S.y,S.t]');
+  assert.equal(h.run('S.lever[0]'), 0, 'the momentary helm input is released');
   assert.equal(h.pendingFrames, 0);
   h.advance(60_000, 1000);
   assert.deepEqual(h.read('[S.x,S.y,S.t]'), state);
+  h.window.dispatchEvent(new h.window.Event('pageshow'));
+  assert.equal(h.run('hold'), true, 'pageshow can arrive while the document is still hidden');
+
   h.setVisibility('visible');
-  h.advance(1000);
-  assert.equal(h.run('hold'), true);
-  assert.deepEqual(h.read('[S.x,S.y,S.t]'), state);
-  h.click('pauseBtn');
+  assert.equal(h.element('pauseLabel').textContent, 'Pause');
+  assert.equal(h.run('S.lever[0]'), 0, 'returning does not reapply the old press');
+  h.pointer(ahead, 'pointerdown', { pointerId: 2 });
+  assert.equal(h.run('S.lever[0]'), .02, 'the helm responds to a fresh press');
+  h.pointer(ahead, 'pointerup', { pointerId: 2 });
   h.advance(500);
   assert.ok(Math.abs(h.run('S.t') - state[2] - .5) < 1e-8);
   finiteScene(h, 'visible tab');
+});
+
+test('pagehide and pageshow restore an active run and preserve a manual pause', t => {
+  const h = game(t);
+  const hide = () => h.window.dispatchEvent(new h.window.Event('pagehide'));
+  const show = () => h.window.dispatchEvent(new h.window.Event('pageshow'));
+  h.click('go');
+
+  hide();
+  assert.equal(h.run('hold'), true);
+  show();
+  assert.equal(h.run('hold'), false);
+
+  h.click('pauseBtn');
+  hide();
+  h.setVisibility('hidden');
+  h.setVisibility('visible');
+  show();
+  assert.equal(h.run('hold'), true);
+  assert.equal(h.element('pauseLabel').textContent, 'Play');
+});
+
+test('a graphics interruption in the background keeps the run paused after return', t => {
+  const h = game(t);
+  h.click('go');
+  h.setVisibility('hidden');
+  h.loseContext();
+  h.restoreContext();
+  h.setVisibility('visible');
+  assert.equal(h.run('hold'), true);
+  assert.equal(h.element('pauseLabel').textContent, 'Play');
 });
 
 test('a failing first frame reports an error without claiming that the game is ready', t => {

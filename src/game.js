@@ -4206,10 +4206,34 @@ function start(){
   reset();state='play';acc=0;setPaused(false,false);refreshModalState(glc);
   toast(explore?'Explore · the whole harbour is yours, out through the reef if you like':reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
 }
-let paused=false,hold=false;
+let paused=false,hold=false,resumeOnReturn=false;
 function setPaused(value,announce=true){
+  resumeOnReturn=false;
   hold=!!value;releaseControls();resetFrameClock();const b=$('pauseBtn');($('pauseLabel')||b).textContent=hold?'Play':'Pause';b.classList.toggle('on',hold);b.setAttribute('aria-pressed',String(hold));
   if(announce)toast(hold?'Paused':'Under way',hold?1e9:900);syncWakeLock();invalidateFrame();
+}
+function suspendForPage(){
+  if(state==='play'&&!hold&&!contextUnavailable){
+    setPaused(true,false);
+    resumeOnReturn=true;
+  }else{
+    releaseControls();
+    resetFrameClock();
+  }
+  cancelAnimationFrame(rafId);rafId=0;
+  syncWakeLock();
+}
+function returnToPage(){
+  if(document.hidden)return;
+  if(resumeOnReturn&&state==='play'&&!contextUnavailable){
+    setPaused(false,false);
+    return;
+  }
+  resumeOnReturn=false;
+  releaseControls();
+  resetFrameClock();
+  invalidateFrame();
+  syncWakeLock();
 }
 function togglePause(){if(state==='play')setPaused(!hold);}
 function openMenu(){
@@ -4253,13 +4277,9 @@ function boot(d){
   const ro=new ResizeObserver(invalidateLayout);[app,hudEl,$('dock'),$('gLines')].forEach(el=>ro.observe(el));
   const mo=new MutationObserver(invalidateLayout);[app,$('dock')].forEach(el=>mo.observe(el,{attributes:true,attributeFilter:['class']}));
   for(const type of ['pointerdown','pointermove','pointerup','wheel','keydown','keyup','input','click','focusin'])document.addEventListener(type,invalidateFrame,{capture:true,passive:true});
-  document.addEventListener('visibilitychange',()=>{
-    releaseControls();resetFrameClock();
-    if(document.hidden){if(state==='play'&&!hold)setPaused(true,false);cancelAnimationFrame(rafId);rafId=0;}
-    else invalidateFrame();syncWakeLock();
-  });
-  addEventListener('pagehide',()=>{if(state==='play'&&!hold)setPaused(true,false);else releaseControls();cancelAnimationFrame(rafId);rafId=0;syncWakeLock();});
-  addEventListener('pageshow',()=>{resetFrameClock();invalidateLayout();syncWakeLock();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendForPage();else returnToPage();});
+  addEventListener('pagehide',suspendForPage);
+  addEventListener('pageshow',()=>{returnToPage();invalidateLayout();});
   lvI=d&&Number.isInteger(d.level)&&d.level>=0&&d.level<LEVELS.length?d.level:0;setShip(d&&SHIPS[d.ship]?d.ship:'super');
   resetFrameClock();invalidateLayout();
 }

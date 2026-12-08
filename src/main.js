@@ -36,7 +36,7 @@ function failed(error) {
 retry.addEventListener('click', () => location.reload());
 
 try {
-  const { startGame } = await import('./game.js?v=20261208-gow-berth-fit');
+  const { startGame } = await import('./game.js?v=20261208-helm-resume');
   startGame({
     loadGowModel: async () => (await import('./gow-preview.js?v=20261208-gow-matching-domes')).loadGowPreview(),
     onReady: ready,
