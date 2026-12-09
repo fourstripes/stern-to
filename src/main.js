@@ -38,7 +38,7 @@ retry.addEventListener('click', () => location.reload());
 try {
   const { startGame } = await import('./game.js?v=20261208-splash-audit');
   startGame({
-    loadGowModel: async () => (await import('./gow-preview.js?v=20261208-gow-mast-scale')).loadGowPreview(),
+    loadGowModel: async () => (await import('./gow-preview.js?v=20261209-gow-slender-bow')).loadGowPreview(),
     onReady: ready,
     onError: failed,
     onContextLost: () => showStatus(
