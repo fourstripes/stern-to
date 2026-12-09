@@ -21,6 +21,8 @@ Open `http://127.0.0.1:8080/` in a current browser with WebGL 2 enabled. The ES 
 | `index.html` | Page structure, controls, menus and startup status |
 | `assets/game.css` | Desktop, touch and responsive presentation |
 | `src/main.js` | Loading, first-frame readiness and graphics recovery messages |
+| `src/presence.js` | Optional active-player connection, anonymous identity, freshness and reconnects |
+| `workers/presence/` | Cloudflare Worker and Durable Object for the shared active-player count |
 | `src/game.js` | Vessel data, simulation, scene construction, controls and mission flow |
 | `src/physics.js` | Vessel forces, added mass, rudder response and contact impulses |
 | `src/navigation.js` | Traffic encounters, collision avoidance and clear-water guidance |
@@ -80,6 +82,16 @@ Drop inside the marked circle, use + to reach at least the displayed target, rel
 The Controls page shows one shared total across all players on the public GitHub Pages game. The existing server-side counter and its history are retained. Each successfully started game adds one, including a new Cast off, restart or retry. Page loads, menu visits, pause/resume and continuing a voyage do not add plays. This counts games, so one person can contribute more than one game.
 
 The total sits at the top of the Controls page and refreshes when the menu opens, with a short cooldown and duplicate-read protection. Slow requests have up to 30 seconds to finish without blocking play. A failed read retries once; Retry and reconnection can request another read. Failed increments are never retried, because the service may already have counted them. Local development and preview URLs never contact the public counter. If the service cannot be reached, the menu shows an unavailable state or labels its last confirmed total as Last known; it does not invent a local total or silently reset the shared count.
+
+## Active players
+
+The compact badge beside the berth navigation shows active players across the public game, including you. It counts anonymous browser identities with visible, unpaused gameplay. Menu visits, result screens, background tabs and graphics interruptions leave the count. Two active tabs in one browser count once; separate devices or browsers can count separately. This is independent of the cumulative games-played total.
+
+Connections refresh every 20 seconds. A server-owned 60-second expiry removes sessions that disappear without closing cleanly. A disconnected client clears its number and reconnects automatically; it never substitutes a local estimate or a stale total. Presence is optional and cannot stop the simulation from loading or running.
+
+The browser identity is a random UUID saved as `sternto-presence-client`, with an in-memory fallback when storage is unavailable. The service stores only temporary socket metadata. It does not share yacht positions or run multiplayer physics.
+
+The public endpoint lives in `src/presence-config.js`. An empty endpoint disables the feature. It must be configured after the Worker is deployed to the intended Cloudflare account and verified. Local and preview URLs never join the public count. See [presence setup and deployment](workers/presence/README.md) for protocol, limits, verification and rollback.
 
 ## Development checks
 

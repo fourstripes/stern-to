@@ -1101,15 +1101,17 @@ function finish(won){
     let bst=0;try{const b=JSON.parse(localStorage.getItem('sternto-best')||'{}');bst=b.reef||0;if(sc>bst){b.reef=sc;localStorage.setItem('sternto-best',JSON.stringify(b));}}catch(e){}
     $('rEyebrow').textContent='Reef run · '+(tideV>0?'tide setting out':'tide flooding in');$('rTitle').textContent=sc>=90?'Clean through the pass':sc>=70?'Out to sea':'Out, with scars';
     $('rText').textContent=(sc>=90?'Through the reef and out into the swell without a mark.':sc>=70?'Clear of the reef and out to sea.':'She made it out, but the reef left its marks.')+(bst>sc?' Your best is '+bst+'.':'');
-    $('rTime').textContent=fmt(t);$('rHits').textContent=hits;$('rScore').textContent=sc;$('rKeep').textContent='Keep playing';$('rNext').hidden=true;$('result').hidden=false;return;}
+    $('rTime').textContent=fmt(t);$('rHits').textContent=hits;$('rScore').textContent=sc;$('rKeep').textContent='Keep playing';$('rNext').hidden=true;$('result').hidden=false;syncActivity();return;}
   $('rTime').textContent=fmt(t);$('rHits').textContent=hits;$('rScore').textContent=score;
   $('rKeep').textContent=banner==='won'?'Practice leaving':banner==='dep'?'Dock again':'Keep playing';
   $('rNext').hidden=banner==='lost'||banner==='mission';$('rNext').textContent='Next: '+nextName();
   $('result').hidden=false;
+  syncActivity();
 }
 // leaving: let everything go and take her out to the arrow; on a voyage that leads straight to the next harbour
 function startDepart(voyage){
   S.mode='depart';S.voyage=voyage;S.legT0=S.t;S.legHits0=S.hits;$('result').hidden=true;
+  syncActivity();
   toast(voyage?'Let go, take her out and follow the arrow to '+nextName():'Let go the lines and take her out to the arrow',3600);
 }
 function passage(){
@@ -3751,6 +3753,14 @@ function hud(){
 /* ---------- loop ---------- */
 let last=performance.now(),acc=0,topH=0,botH=0,viewOffsetX=0,RX=0,RY=0,RP=0,hudLast=-Infinity;
 let rafId=0,renderUntil=0,frameEpoch=0,initialFrameDrawn=false,contextUnavailable=false,drawingFrame=false;
+let reportedActivity=null;
+function syncActivity(){
+  const active=initialFrameDrawn&&state==='play'&&!hold&&!contextUnavailable&&!document.hidden&&
+    $('menu').hidden&&$('help').hidden&&$('result').hidden;
+  if(active===reportedActivity)return;
+  reportedActivity=active;
+  lifecycle.onActivityChange?.(active);
+}
 let layoutDirty=true,projectionDirty=true,bufferWidth=0,bufferHeight=0,bufferRatio=0;
 const qualityController=new AdaptiveQuality();
 function resetFrameClock(){
@@ -4278,6 +4288,7 @@ function refreshModalState(preferred){
     (focus&&focus.isConnected&&!focus.closest('[hidden],[inert]')?focus:glc).focus({preventScroll:true});
   }
   modalFocus=modal;
+  syncActivity();
 }
 function trapModalFocus(e,modal){
   const items=modalItems(modal),i=items.indexOf(document.activeElement);
@@ -4427,7 +4438,7 @@ let paused=false,hold=false,resumeOnReturn=false;
 function setPaused(value,announce=true){
   resumeOnReturn=false;
   hold=!!value;releaseControls();resetFrameClock();const b=$('pauseBtn');($('pauseLabel')||b).textContent=hold?'Play':'Pause';b.classList.toggle('on',hold);b.setAttribute('aria-pressed',String(hold));
-  if(announce)toast(hold?'Paused':'Under way',hold?1e9:900);syncWakeLock();invalidateFrame();
+  if(announce)toast(hold?'Paused':'Under way',hold?1e9:900);syncActivity();syncWakeLock();invalidateFrame();
 }
 function suspendForPage(){
   if(state==='play'&&!hold&&!contextUnavailable){
@@ -4467,7 +4478,7 @@ $('rKeep').onclick=()=>{
       const view=S.cineView;if(view){({pitch,zoomMul,rotv,topDown,chase}=view);camOff.x=view.x;camOff.y=view.y;}
       S.cineT=null;refreshModalState(glc);
     }
-    $('result').hidden=true;invalidateFrame();
+    $('result').hidden=true;syncActivity();invalidateFrame();
   }
 };
 $('helpBtn').onclick=openHelp;$('helpClose').onclick=closeHelp;
@@ -4486,7 +4497,7 @@ $('go').onclick=start;$('resume').onclick=resume;$('pauseBtn').onclick=togglePau
  try{const c=localStorage.getItem('sternto-dockpos');if(P.includes(c))setP(c);}catch(e){}
  $('dockPos').onclick=()=>{const cur=P.find(k=>d.classList.contains(k))||'pos-m';setP(P[(P.indexOf(cur)+1)%3]);};}$('menuBtn').onclick=openMenu;
 $('midBtn').onclick=()=>{if(canDrive())setRud(0);};$('rMenu').onclick=openMenu;$('rRetry').onclick=start;
-$('rNext').onclick=()=>{if(banner==='dep'){$('result').hidden=true;passage();}else startDepart(true);};
+$('rNext').onclick=()=>{if(banner==='dep'){$('result').hidden=true;syncActivity();passage();}else startDepart(true);};
 
 /* ---------- boot ---------- */
 function boot(d){

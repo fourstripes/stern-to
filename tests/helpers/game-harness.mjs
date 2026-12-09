@@ -14,7 +14,7 @@ import * as levels from '../../src/levels.js';
 // Layout measurements, the clock, 2D drawing and the WebGL submission boundary are fake.
 export function createGameHarness(options = {}) {
   const width = options.width ?? 1280, height = options.height ?? 800;
-  const errors = [], warnings = [], fetchCalls = [], lifecycleEvents = [];
+  const errors = [], warnings = [], fetchCalls = [], lifecycleEvents = [], activityEvents = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => errors.push(error));
   const dom = new JSDOM(readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), {
@@ -181,6 +181,7 @@ export function createGameHarness(options = {}) {
         document.getElementById('app').setAttribute('aria-busy', 'false');
       },
       onError(error) { errors.push(error); lifecycleEvents.push('error'); },
+      onActivityChange(active) { activityEvents.push(active); },
       onContextLost() { lifecycleEvents.push('context-lost'); },
       onContextRestored() { lifecycleEvents.push('context-restored'); }
     });
@@ -195,7 +196,7 @@ export function createGameHarness(options = {}) {
     throw new Error('Test timers failed to settle');
   }
   const harness = {
-    window, document, renderer, errors, warnings, fetchCalls, lifecycleEvents, element,
+    window, document, renderer, errors, warnings, fetchCalls, lifecycleEvents, activityEvents, element,
     get readyCount() { return readyCount; },
     get now() { return now; },
     get pendingFrames() { return frames.size; },
