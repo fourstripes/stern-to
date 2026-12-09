@@ -6,9 +6,11 @@
   "description": "A browser docking simulator, hosted as static files.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check src/main.js && node --check src/game.js && node --check src/runtime.js && node --check src/physics.js && node --check src/navigation.js && node --check src/water.js && node --check src/shaders.js && node --check src/levels.js",
+    "check": "node --check src/main.js && node --check src/game.js && node --check src/runtime.js && node --check src/physics.js && node --check src/navigation.js && node --check src/water.js && node --check src/shaders.js && node --check src/levels.js && node --check src/presence.js && node --check src/presence-config.js && node --check workers/presence/worker.js",
     "serve": "python3 -m http.server 8080 --bind 127.0.0.1",
-    "vendor": "node scripts/update-vendor.mjs"
+    "vendor": "node scripts/update-vendor.mjs",
+    "presence:dev": "wrangler dev --config workers/presence/wrangler.jsonc",
+    "presence:deploy": "wrangler deploy --config workers/presence/wrangler.jsonc"
   },
   "engines": {
     "node": "^24.15.0 || >=26"
@@ -16,6 +18,7 @@
   "devDependencies": {
     "esbuild": "0.28.2",
     "jsdom": "31.0.1",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "wrangler": "4.172.1"
   }
 }

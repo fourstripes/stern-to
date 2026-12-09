@@ -174,6 +174,11 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 .inst .sog dt{display:block}
 .inst dd{font-size:14px;line-height:1.2}.inst dd small{font-size:9px}
 .nav{order:3;margin-left:auto;font-size:12px;padding:1px 9px 1px 2px;flex:none}.nav svg{width:18px;height:18px}
+.presence{order:3;display:flex;align-items:center;gap:4px;flex:none;min-width:32px;color:var(--dim);font:600 12px/1.2 var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.presence svg{flex:none}
+.presence[data-state=online]{color:var(--stbd)}
+.presence-label{font-weight:500;color:var(--dim)}
+.hud:has(.nav[hidden]) .presence{margin-left:auto}
 .dock{position:absolute;left:0;right:0;bottom:0;z-index:2;display:grid;
   grid-template-columns:minmax(0,1fr) auto minmax(230px,287.5px) auto minmax(0,1fr);grid-template-areas:"moor port mid stbd lines";
   align-items:center;gap:6.9px 11.5px;padding:6.9px max(11.5px,env(safe-area-inset-right,0px)) max(6.9px,env(safe-area-inset-bottom,0px)) max(11.5px,env(safe-area-inset-left,0px));
@@ -380,6 +385,9 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   .nav{margin-left:0;gap:3px;font-size:11px;padding:1px 5px 1px 2px}
   .nav svg{width:16px;height:16px;flex:none}
   .hud-actions{gap:4px}
+  .presence{gap:3px;font-size:11px;min-width:28px}
+  .presence svg{width:10px;height:10px}
+  .presence-label{display:none}
 }
 @container hud-readouts (max-width:193px){
   .inst .lateral{display:none}
@@ -387,6 +395,10 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 @container hud-readouts (max-width:124px){
   .inst .sog{position:relative}
   .inst .sog dt{position:absolute;inset:auto 0 calc(100% + 2px);text-align:center}
+}
+@media (max-width:360px){
+  .hud:has(#activePlayers:not([hidden])){gap:3px}
+  .hud:has(#activePlayers:not([hidden])) .berth .t{display:none}
 }
 
 /* Compact phone panels without scaling down their touch targets. */
