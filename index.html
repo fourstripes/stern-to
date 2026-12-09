@@ -21,11 +21,12 @@
 <meta name="twitter:image" content="https://fourstripes.github.io/stern-to/assets/share.jpg">
 <meta name="twitter:image:alt" content="A white superyacht under way past an island, with the Stern-To wordmark.">
 <meta name="theme-color" content="#131b22">
+<meta name="stern-to-presence" content="https://stern-to-presence.team-b05.workers.dev/active">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261208-gow-model">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261208-scale-audit">
+<link rel="stylesheet" href="assets/game.css?v=20261209-active-players">
 <link rel="stylesheet" href="assets/helm.css?v=20261208-hud-pills">
 </head>
 <body>
@@ -161,7 +162,13 @@
 
   <div class="sheet" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuTitle" tabindex="-1">
     <div class="card">
-      <div class="hd"><h1 id="menuTitle">Stern<span>-</span>To</h1><div class="eyebrow" id="spec">50 m · 500 t · twin screw · bow thruster</div></div>
+      <div class="hd">
+        <div class="menu-heading">
+          <h1 id="menuTitle">Stern<span>-</span>To</h1>
+          <div id="activePlayers" class="active-players" role="status" hidden><span>Active now</span><b id="activePlayersValue"></b></div>
+        </div>
+        <div class="eyebrow" id="spec">50 m · 500 t · twin screw · bow thruster</div>
+      </div>
       <div class="shipsel" id="shipSel"></div>
       <div class="berths" id="berths"></div>
       <div class="mstart" id="mStart" hidden><span>Mission from</span><button class="btn" data-k="0" aria-pressed="true">1 · Fuel</button><button class="btn" data-k="1">2 · Yard</button><button class="btn" data-k="2">3 · Owner</button><button class="btn" data-k="3">4 · Anchorage</button></div>
@@ -232,7 +239,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261209-gow-slender-bow"></script>
+<script type="module" src="src/main.js?v=20261209-active-players"></script>
 
 
 </body>

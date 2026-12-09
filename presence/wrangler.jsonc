@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "stern-to-presence",
+  "main": "worker.js",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "PRESENCE_DB",
+      "database_name": "stern-to-presence",
+      "database_id": "32e9a513-4753-45e9-9491-51751420eac2"
+    }
+  ],
+  "triggers": { "crons": ["* * * * *"] }
+}

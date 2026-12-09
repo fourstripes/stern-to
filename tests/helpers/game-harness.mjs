@@ -174,6 +174,7 @@ export function createGameHarness(options = {}) {
   let inspector;
   try {
     inspector = window.startGame({
+      onPresenceMode: options.onPresenceMode,
       onReady() {
         readyCount++; lifecycleEvents.push('ready');
         document.getElementById('startup').hidden = true;

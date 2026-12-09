@@ -35,10 +35,36 @@ function failed(error) {
 
 retry.addEventListener('click', () => location.reload());
 
+let presence;
+let presenceMode = 'idle';
+const presenceEndpoint = document.querySelector('meta[name="stern-to-presence"]')?.content;
+if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
+    /^\/stern-to\/(?:index\.html)?$/.test(location.pathname)) {
+  const badge = document.getElementById('activePlayers');
+  const value = document.getElementById('activePlayersValue');
+  value.textContent = 'Checking…';
+  badge.hidden = false;
+  import('./presence.js?v=20261209-active-players').then(({ createPlayerPresence }) => {
+    presence = createPlayerPresence({
+      endpoint: presenceEndpoint,
+      onCount(active) {
+        const count = active === null ? 'Unavailable' : active.toLocaleString('en-AU');
+        if (value.textContent !== count) value.textContent = count;
+        badge.hidden = false;
+      },
+    });
+    presence.setMode(presenceMode);
+  }).catch(() => { value.textContent = 'Unavailable'; });
+}
+
 try {
-  const { startGame } = await import('./game.js?v=20261208-splash-audit');
+  const { startGame } = await import('./game.js?v=20261209-active-players');
   startGame({
     loadGowModel: async () => (await import('./gow-preview.js?v=20261209-gow-slender-bow')).loadGowPreview(),
+    onPresenceMode(mode) {
+      presenceMode = mode;
+      presence?.setMode(mode);
+    },
     onReady: ready,
     onError: failed,
     onContextLost: () => showStatus(
