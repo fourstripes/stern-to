@@ -27,7 +27,7 @@
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261208-gow-model">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="assets/game.css?v=20261209-active-players">
-<link rel="stylesheet" href="assets/helm.css?v=20261208-hud-pills">
+<link rel="stylesheet" href="assets/helm.css?v=20261209-helm-spacing">
 </head>
 <body>
 <section id="startup" class="startup" role="status" aria-live="polite" aria-atomic="true">
@@ -74,11 +74,31 @@
       <div class="helm-thrusters" role="group" aria-label="Thrusters">
         <label class="helm-rail" id="bowThrRow">
           <input type="range" id="bowThr" aria-label="Bow thruster" aria-valuetext="Neutral" min="-100" max="100" step="1" value="0">
-          <span class="helm-path" aria-hidden="true"><span class="helm-grip"><span class="helm-end">↑</span><span id="bowThrPct">0%</span></span></span>
+          <span class="helm-path" aria-hidden="true"><span class="helm-grip">
+            <svg class="helm-icon" viewBox="0 0 24 24" focusable="false">
+              <defs>
+                <g id="helmPropeller" fill="currentColor">
+                  <circle cx="12" cy="12" r="10.25" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                  <path d="M12 12 7.6 2.75Q12 .8 16.4 2.75ZM12 12 21.25 7.6Q23.2 12 21.25 16.4ZM12 12 16.4 21.25Q12 23.2 7.6 21.25ZM12 12 2.75 16.4Q.8 12 2.75 7.6Z"/>
+                  <circle cx="12" cy="12" r="2.45"/>
+                </g>
+                <path id="helmPropellerArrow" d="M12 3.1 9.4 6.25h1.72V8.8h1.76V6.25h1.72Z"/>
+              </defs>
+              <use href="#helmPropeller"/>
+              <use class="helm-icon-arrow" href="#helmPropellerArrow"/>
+            </svg>
+            <span class="helm-thrust-value" id="bowThrPct">0%</span>
+          </span></span>
         </label>
         <label class="helm-rail" id="sternThrRow" hidden>
           <input type="range" id="sternThr" aria-label="Stern thruster" aria-valuetext="Neutral" min="-100" max="100" step="1" value="0" disabled>
-          <span class="helm-path" aria-hidden="true"><span class="helm-grip"><span class="helm-end">↓</span><span id="sternThrPct">0%</span></span></span>
+          <span class="helm-path" aria-hidden="true"><span class="helm-grip">
+            <svg class="helm-icon" viewBox="0 0 24 24" focusable="false">
+              <use href="#helmPropeller"/>
+              <use class="helm-icon-arrow" href="#helmPropellerArrow" transform="rotate(180 12 12)"/>
+            </svg>
+            <span class="helm-thrust-value" id="sternThrPct">0%</span>
+          </span></span>
         </label>
       </div>
       <div class="trio helm-actions">
@@ -88,7 +108,16 @@
       </div>
       <label class="helm-rail rud" id="rudRow" for="rud">
         <input type="range" id="rud" aria-label="Rudder" aria-valuetext="Midships" min="-35" max="35" step="1" value="0">
-        <span class="helm-path" aria-hidden="true"><span class="helm-grip rudrow"><span id="rudV" hidden>midships</span><svg viewBox="0 0 24 24" width="13" height="13" focusable="false"><path id="rudG" d="M12 4l5 14-5-3-5 3z" fill="currentColor"/></svg></span></span>
+        <span class="helm-path" aria-hidden="true"><span class="helm-grip rudrow">
+          <span id="rudV" hidden>midships</span>
+          <svg class="helm-icon" viewBox="0 1 24 24" focusable="false">
+            <path d="M3.8 6.6h16.4l-1.6 4H5.4Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+            <!-- Mirror the line so its tip follows the port or starboard helm order. -->
+            <g transform="translate(24 0) scale(-1 1)">
+              <line id="rudG" x1="12" y1="11" x2="12" y2="20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </g>
+          </svg>
+        </span></span>
       </label>
     </div>
     <div class="lever stbd" id="lvS">

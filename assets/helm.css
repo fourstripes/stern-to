@@ -161,8 +161,8 @@
   border-radius: 7px;
   color: var(--helm-muted);
   background: transparent;
-  font: 600 10.45px/1 system-ui, sans-serif;
-  letter-spacing: .04em;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0;
   opacity: 1;
 }
 
@@ -172,7 +172,6 @@
 
 #app #dock .bmp .helm-face {
   width: 36px;
-  height: 20px;
   border: 0;
   background: color-mix(in srgb, var(--helm-surface) 42%, var(--helm-recess));
 }
@@ -184,6 +183,8 @@
 }
 
 #app #dock .helm-thrusters {
+  --helm-grip-width: 52px;
+  --helm-rail-overhang: 19px;
   grid-row: 1;
   align-self: start;
   display: grid;
@@ -290,29 +291,45 @@
   top: 50%;
 }
 
-#app #dock .helm-thrusters .helm-grip {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 3px;
+#app #dock .helm-icon {
+  width: 18px;
+  height: 18px;
 }
 
-#app #dock .helm-end { font-size: 12px; line-height: 1 }
+#app #dock .helm-icon-arrow {
+  fill: var(--helm-direction, var(--helm-metal));
+}
 
 #app #dock .rudrow { justify-content: center }
 
-#app #dock .rudrow svg {
+#app #dock .rudrow > .helm-icon {
   position: static;
-  width: 14px;
-  height: 14px;
   transform: none;
 }
 
-#app #dock #rudG { fill: currentColor }
+#app #dock .helm-thrusters .helm-grip {
+  grid-template-columns: 13px max-content;
+  justify-content: center;
+  column-gap: 4px;
+}
+
+#app #dock .helm-thrusters .helm-icon {
+  width: 13px;
+  height: 13px;
+}
+
+#app #dock .helm-thrust-value {
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+#app #dock #rudG {
+  transform-origin: 12px 11px;
+}
 
 #app #dock .helm-actions {
   grid-row: 2;
-  grid-template-columns: minmax(44px, 1fr) minmax(46px, 1.15fr) minmax(54px, 1fr);
+  grid-template-columns: minmax(min-content, 1fr) minmax(min-content, 1.15fr) minmax(min-content, 1fr);
   margin-inline: calc(-1 * var(--helm-action-bleed));
   gap: var(--helm-gap);
 }
@@ -325,7 +342,7 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font: 500 10.45px/1 system-ui, sans-serif;
+  font: 600 10px/1 system-ui, sans-serif;
   letter-spacing: 0;
   text-transform: uppercase;
 }
@@ -350,11 +367,13 @@
   display: grid;
   place-items: center;
   height: var(--helm-grip-height);
+  padding-inline: 4px;
   box-sizing: border-box;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--panel-raised);
   pointer-events: none;
+  white-space: nowrap;
 }
 
 #app #dock #syncBtn .helm-face {
@@ -404,8 +423,5 @@
   #app #dock {
     --helm-column: 46px;
     --helm-action-bleed: 3px;
-  }
-  #app #dock .helm-actions {
-    grid-template-columns: minmax(44px, 1fr) minmax(46px, 1.15fr) minmax(59px, 1fr);
   }
 }
