@@ -112,7 +112,7 @@ function deckSampler(geometries) {
 const deckSurface = /^(Closed_main_aft_deck|Closed_forebody_deck|Closed_swim_platform|Recessed_timber_foredeck)/i;
 
 export async function loadGowPreview() {
-  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261209-gow-slender-bow', import.meta.url);
+  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261210-gow-lines', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   const group = new T3.Group(), batches = new Map(), hull = [], decks = [], hawse = [];
   group.name = 'Gow-zilla • Y706 exterior';
@@ -147,6 +147,11 @@ export async function loadGowPreview() {
     geometry.computeBoundingSphere();
     if (geometries.length > 1) geometries.forEach(part => part.dispose());
     if (/glazing/i.test(material.name)) glass.push(material);
+    if (/teak/i.test(material.name)) {
+      for (const map of [material.map, material.normalMap, material.roughnessMap]) {
+        if (map) map.anisotropy = 8;
+      }
+    }
     group.add(new T3.Mesh(geometry, material));
     triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
   }

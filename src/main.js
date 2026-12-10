@@ -60,7 +60,7 @@ if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
 try {
   const { startGame } = await import('./game.js?v=20261209-active-players');
   startGame({
-    loadGowModel: async () => (await import('./gow-preview.js?v=20261209-gow-slender-bow')).loadGowPreview(),
+    loadGowModel: async () => (await import('./gow-preview.js?v=20261210-gow-lines')).loadGowPreview(),
     onPresenceMode(mode) {
       presenceMode = mode;
       presence?.setMode(mode);
