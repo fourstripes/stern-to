@@ -168,6 +168,25 @@ test('repeated camera and restart keys do not retrigger one-shot actions',t=>{
   h.run('S.t=37');h.key('keydown','r',{target:'gl',repeat:true});assert.equal(h.read('S.t'),37);
 });
 
+test('Yacht view frames the boat while paused and restores the docking view',t=>{
+  const h=fixture(t,{width:390,height:844});
+  h.run("setShip('gow')");
+  play(h);
+  h.run('pitch=.33;zoomMul=2;rotv=.4;camOff.x=7;camOff.y=-4');
+  h.click('pauseBtn');
+  const docking=h.read('[pitch,zoomMul,rotv,topDown,chase,camOff.x,camOff.y]');
+  h.click('yachtView');
+  h.frame();
+  assert.equal(h.element('yachtView').getAttribute('aria-pressed'),'true');
+  assert.ok(h.read('yachtCamera.corners.length')>0);
+  assert.ok(h.read('Math.abs(camD-yachtViewDistance(yachtCamera,yawE+RP,pitchE))<1e-6'));
+  h.click('yachtView');
+  h.frame();
+  assert.equal(h.element('yachtView').getAttribute('aria-pressed'),'false');
+  assert.deepEqual(h.read('[pitch,zoomMul,rotv,topDown,chase,camOff.x,camOff.y]'),docking);
+  assert.deepEqual(h.errors,[]);
+});
+
 test('keyboard restart keeps the selected mission stop and resets the run',t=>{
   const h=fixture(t);h.run('pick(3)');h.click('#mStart [data-k="2"]');play(h);
   const initial=h.read('[S.stage,S.x,S.y,S.psi]');

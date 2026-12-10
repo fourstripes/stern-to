@@ -164,6 +164,13 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   background:var(--panel-solid);border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;z-index:2}
 .berth{display:contents}
 .hud-actions{order:4;display:flex;align-items:center;gap:6px;flex:none;pointer-events:auto}
+#app .hud-actions #yachtView{width:72px}
+.yacht-view-short{display:none}
+@media (max-width:560px){
+  #app .hud-actions #yachtView{width:44px}
+  .yacht-view-label{display:none}
+  .yacht-view-short{display:inline}
+}
 #bName,.berth .t{font-family:var(--display);font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;flex:none}
 #bName{max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .dmgl{display:none}.dmg{flex:0 0 56px;min-width:0;height:5px}

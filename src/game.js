@@ -9,7 +9,7 @@ import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRA
 export function startGame(lifecycle = {}) {
 let candidate=null;
 const $=id=>document.getElementById(id);
-const app=$('app'),glc=$('gl'),cv=glc;
+const app=$('app'),glc=$('gl'),cv=glc,yachtViewBtn=$('yachtView');
 const KN=1.94384,D2R=Math.PI/180,TAU=Math.PI*2;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, sgn=Math.sign, rnd=(a,b)=>a+Math.random()*(b-a);
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1140,6 +1140,7 @@ function toastNext(){const q=toast.q&&toast.q.shift();if(q)toastShow(q[0],q[1]);
 
 let AW=0,AH=0,qual=1,rotv=0,yawE=0,pitch=.27,pitchE=.27,zoomMul=1,chase=false,topDown=false,camD=220;
 const cam={x:0,y:0};
+let yachtCamera=null,camLookY=4,snapYachtCamera=false;
 // Hex and CSS colours are converted to linear working space by modern Three.js.
 const col=h=>new T3.Color(h);
 const renderer=new T3.WebGLRenderer({canvas:glc,antialias:true});
@@ -1155,12 +1156,16 @@ glc.addEventListener('webglcontextrestored',()=>{
 });
 renderer.toneMapping=T3.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;renderer.outputColorSpace=T3.SRGBColorSpace;
 const scene3=new T3.Scene(),camera=new T3.PerspectiveCamera(38,1,1,7000);
-const FOG=new T3.Color(.3,.345,.375),SUN=new T3.Vector3(-.86,.34,-.38).normalize(); /* low in the west-north-west: its glare lies off to port coming in through the pass, not down the channel */
+const FOG=new T3.Color(.3,.345,.375),SUN=new T3.Vector3(-.68,.67,-.30).normalize(); // Keep the afternoon sun west-north-west and high enough to light the decks.
 scene3.fog=new T3.FogExp2(FOG,.0007);
 // r155 removed the old internal PI multiplier for these lights. Preserve the art direction.
 const LIGHT_SCALE=Math.PI;
-const hemiL=new T3.HemisphereLight(col(0xb7c4ca),col(0x161d22),.62*LIGHT_SCALE);scene3.add(hemiL);
-const sunL=new T3.DirectionalLight(col(0xfff0da),.85*LIGHT_SCALE);sunL.position.copy(SUN).multiplyScalar(100);scene3.add(sunL);
+const DAYLIGHT={sun:new T3.Color(1,.965,.923),sky:new T3.Color(.78,.83,.87),
+  water:new T3.Color(.04,.054,.066),key:.91,fill:.76};
+const MOONLIGHT={sun:new T3.Color(.75,.82,1),sky:new T3.Color(.32,.40,.58),
+  water:col(0x161d22),key:.30,fill:.16};
+const hemiL=new T3.HemisphereLight(DAYLIGHT.sky,DAYLIGHT.water,DAYLIGHT.fill*LIGHT_SCALE);scene3.add(hemiL);
+const sunL=new T3.DirectionalLight(DAYLIGHT.sun,DAYLIGHT.key*LIGHT_SCALE);sunL.position.copy(SUN).multiplyScalar(100);scene3.add(sunL);
 
 /* waves: one definition drives the sea surface, the lighting and how the boats ride */
 const waterCoarse=matchMedia('(pointer: coarse)').matches||innerWidth<600;
@@ -3030,8 +3035,11 @@ function applyNight(n){
   const e=n*n*(3-2*n);U.uNight.value=e;
   {const gm=M('#0c1821',.12,'#1c2633');if(EX.boatWindows)gm.emissive.setRGB(.11+.3*e,.15+.2*e,.2+.05*e);else gm.emissive.set('#1c2633');}chainLinks.material.emissive.setScalar(.95*e);
   SUN.copy(SUN0).lerp(MOON,e).normalize();sunL.position.copy(SUN).multiplyScalar(100);
-  sunL.intensity=(.85-.55*e)*LIGHT_SCALE;sunL.color.setRGB(1-.25*e,.94-.12*e,.86+.14*e);
-  hemiL.intensity=(.62-.46*e)*LIGHT_SCALE;hemiL.color.setRGB(.72-.4*e,.77-.37*e,.79-.21*e);
+  sunL.intensity=(DAYLIGHT.key+(MOONLIGHT.key-DAYLIGHT.key)*e)*LIGHT_SCALE;
+  sunL.color.copy(DAYLIGHT.sun).lerp(MOONLIGHT.sun,e);
+  hemiL.intensity=(DAYLIGHT.fill+(MOONLIGHT.fill-DAYLIGHT.fill)*e)*LIGHT_SCALE;
+  hemiL.color.copy(DAYLIGHT.sky).lerp(MOONLIGHT.sky,e);
+  hemiL.groundColor.copy(DAYLIGHT.water).lerp(MOONLIGHT.water,e);
   FOG.copy(FOG0).lerp(FOGN,e);scene3.fog.color.copy(FOG);
   if(nightEnv0){env.wk=nightEnv0.wk*(1-e);env.sh=nightEnv0.sh*(1-e);}
 }
@@ -3411,6 +3419,7 @@ function sync3D(dt){
   // The camera and lights follow the fixed-step mission state.
   {const q=S.cineT==null?0:clamp((S.cineT-1.2)/2.2,0,1);anchMast.scale.y=Math.max(.001,q);anchMast.visible=q>0;anchLamp.visible=q>=1;}
   {const nv=U.uNight.value;navGlow.forEach(g=>{g.material.opacity=nv*.55;g.visible=nv>.02;});}
+  previewHull()?.setReflectionNight?.(U.uNight.value);
   U.uUW.value=Math.max(S.uw||0,ssm(.4,.75,U.uNight.value)); /* the yacht's underwater lights come on after dark */
   ropePx=.75*2*Math.tan(camera.fov*D2R/2)/Math.max(200,AH||720);
   U.uT.value=T;if(state!=='play'||hold)setWaves(); /* in play only the fixed sim step rebuilds the sea, so the swell is identical at any refresh rate */
@@ -3852,6 +3861,20 @@ function advanceDeckWork(dt){
     }
   }
 }
+function yachtViewDistance(view,yaw,tilt){
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(tilt),sp=Math.sin(tilt);
+  const tangent=Math.tan(camera.fov*D2R/2);
+  const width=Math.max(AW*.30,AW-2*Math.abs(viewOffsetX));
+  const height=Math.max(AH*.24,AH-botH);
+  const fitX=tangent*width/AH*.90,fitY=tangent*height/AH*.86;
+  let distance=0;
+  for(const [x,y,z] of view.corners){
+    const along=x*sy+z*cy,across=x*cy-z*sy;
+    const vertical=y*cp-along*sp,depth=along*cp+y*sp;
+    distance=Math.max(distance,depth+Math.max(Math.abs(across)/fitX,Math.abs(vertical)/fitY));
+  }
+  return distance;
+}
 function drawFrame(now){
   const raw=Math.max(0,(now-last)/1000),rdt=Math.min(MAX_FRAME_TIME,raw),active=state==='play'&&!hold;
   let dt=active?rdt:0;last=now;measureLayout();
@@ -3891,16 +3914,23 @@ function drawFrame(now){
     rotv=start.rotv+elapsed*.1;
     if(S.cineDone)start.endFramed=true;
   }
-  const cs=Math.cos(RP),sn=Math.sin(RP),ld=Math.min(1.2,camD/160),lx=RX+(S.u*cs-S.v*sn)*ld+camOff.x,ly=RY+(S.u*sn+S.v*cs)*ld+camOff.y;
-  {const k=1-Math.exp(-rdt*3);cam.x+=(lx-cam.x)*k;cam.y+=(ly-cam.y)*k;}
+  const view=S.cineT==null||reduceMotion?yachtCamera:null,snap=snapYachtCamera;
+  snapYachtCamera=false;
+  const cs=Math.cos(RP),sn=Math.sin(RP),ld=view?0:Math.min(1.2,camD/160);
+  const lx=RX+(S.u*cs-S.v*sn)*ld+camOff.x+(view?view.x*cs-view.z*sn:0);
+  const ly=RY+(S.u*sn+S.v*cs)*ld+camOff.y+(view?view.x*sn+view.z*cs:0);
+  {const k=snap?1:1-Math.exp(-rdt*3);cam.x+=(lx-cam.x)*k;cam.y+=(ly-cam.y)*k;}
   yawE=rotv+(chase?Math.atan2(-cs,-sn):0);
-  pitchE+=((topDown?1.5:pitch)-pitchE)*(1-Math.exp(-rdt*4));
+  pitchE+=((topDown?1.5:pitch)-pitchE)*(snap?1:1-Math.exp(-rdt*4));
+  camLookY+=((view?.y??4)-camLookY)*(snap?1:1-Math.exp(-rdt*4));
   const dist=Math.hypot(slip.x-S.x,slip.y-S.y),near=clamp((dist-50)/140,0,1);
-  const dT=(95+120*near)*clamp(Math.pow(SL,.7),.4,1.6)*(.7+.55*Math.sin(pitchE))/zoomMul*clamp(.62*AH/VW,1,1.8);camD+=(dT-camD)*(1-Math.exp(-rdt*2));
+  const dT=view?yachtViewDistance(view,yawE+RP,pitchE)/zoomMul:
+    (95+120*near)*clamp(Math.pow(SL,.7),.4,1.6)*(.7+.55*Math.sin(pitchE))/zoomMul*clamp(.62*AH/VW,1,1.8);
+  camD+=(dT-camD)*(snap?1:1-Math.exp(-rdt*2));
   S.shake=Math.max(0,S.shake-dt*2.5);const sh=reduceMotion?0:S.shake*1.2;
   const cp=Math.cos(pitchE);
-  camera.position.set(cam.x+Math.sin(yawE)*cp*camD+rnd(-sh,sh),4+Math.sin(pitchE)*camD+rnd(-sh,sh),cam.y+Math.cos(yawE)*cp*camD);
-  camera.up.set(0,1,0);camera.lookAt(cam.x,4,cam.y);
+  camera.position.set(cam.x+Math.sin(yawE)*cp*camD+rnd(-sh,sh),camLookY+Math.sin(pitchE)*camD+rnd(-sh,sh),cam.y+Math.cos(yawE)*cp*camD);
+  camera.up.set(0,1,0);camera.lookAt(cam.x,camLookY,cam.y);
   /* the near plane follows the zoom: depth precision grows with it, so flush surfaces don't flicker on coarse depth buffers */
   {const nr=clamp(camD*.08,1,12);if(Math.abs(nr-camera.near)>camera.near*.04){camera.near=nr;camera.updateProjectionMatrix();}}
   // keep the boat in the middle of whatever screen the panels leave free
@@ -4168,6 +4198,59 @@ cv.addEventListener('wheel',e=>{
 },{passive:false});
 // view: drag orbits, right-drag (or shift-drag) pans, two fingers twist and pinch, double-click resets
 const camOff={x:0,y:0},pts=new Map();let g2=null;
+function yachtViewBounds(){
+  const min=new T3.Vector3(Infinity,Infinity,Infinity),max=new T3.Vector3(-Infinity,-Infinity,-Infinity);
+  const matrix=new T3.Matrix4(),corners=[];
+  let part;
+  const includeVisibleBounds=(low,high)=>{
+    if(high.y<0)return;
+    for(const x of [low.x,high.x])for(const y of [Math.max(0,low.y),high.y])
+      for(const z of [low.z,high.z])corners.push([x,y,z]);
+  };
+  own.updateMatrixWorld(true);
+  const local=new T3.Matrix4().copy(own.matrixWorld).invert();
+  ownModel?.traverse(object=>{
+    if(!object.isMesh)return;
+    const geometry=object.geometry;
+    if(!geometry.boundingBox)geometry.computeBoundingBox();
+    part??=geometry.boundingBox.clone();
+    part.copy(geometry.boundingBox).applyMatrix4(matrix.multiplyMatrices(local,object.matrixWorld));
+    min.min(part.min);max.max(part.max);
+    includeVisibleBounds(part.min,part.max);
+  });
+  if(!corners.length){
+    min.set(-LEN/2,0,-BEAM/2);max.set(LEN/2,11.75*SL,BEAM/2);
+    includeVisibleBounds(min,max);
+  }
+  const x=(min.x+max.x)/2,z=(min.z+max.z)/2,y=Math.max(4,max.y*.43);
+  return {x,y,z,corners:corners.map(([px,py,pz])=>[px-x,py-y,pz-z])};
+}
+function exitYachtView(restore=true){
+  if(!yachtCamera)return;
+  const saved=yachtCamera.docking;
+  yachtCamera=null;
+  if(restore){
+    ({pitch,zoomMul,rotv,topDown,chase}=saved);camOff.x=saved.x;camOff.y=saved.y;
+  }
+  snapYachtCamera=hold||reduceMotion;
+  yachtViewBtn?.setAttribute('aria-pressed','false');
+}
+if(yachtViewBtn)yachtViewBtn.onclick=event=>{
+  if(state!=='play'||cv.inert||S.cineT!=null)return;
+  if(yachtCamera)exitYachtView();
+  else{
+    yachtCamera={...yachtViewBounds(),docking:{pitch,zoomMul,rotv,topDown,chase,x:camOff.x,y:camOff.y}};
+    const aft=Math.atan2(-Math.cos(RP),-Math.sin(RP));
+    const side=Math.sin(yawE-aft)<0?-1:1;
+    rotv=aft+side*(AW<AH*.8?.49:.83);
+    pitch=.51;zoomMul=1;topDown=chase=false;camOff.x=camOff.y=0;
+    snapYachtCamera=hold||reduceMotion;
+    yachtViewBtn.setAttribute('aria-pressed','true');
+  }
+  // Return keyboard helm shortcuts after activating the camera with mouse or touch.
+  if(event.detail)cv.focus({preventScroll:true});
+  invalidateFrame();
+};
 const gest=()=>{const[a,b]=pts.values();return{a:Math.atan2(b.y-a.y,b.x-a.x),d:Math.hypot(b.x-a.x,b.y-a.y)};};
 cv.addEventListener('pointerdown',e=>{
   if(cv.inert||pts.size===2||(e.button!==0&&e.button!==2))return;
@@ -4193,7 +4276,7 @@ cv.addEventListener('pointermove',e=>{
   forgetPointer(cv,e.pointerId);g2=null;
 }));
 cv.addEventListener('contextmenu',e=>e.preventDefault());
-cv.addEventListener('dblclick',()=>{if(cv.inert)return;camOff.x=camOff.y=0;zoomMul=1;rotv=0;pitch=.27;topDown=false;chase=false;invalidateFrame();});
+cv.addEventListener('dblclick',()=>{if(cv.inert)return;if(S.cineT==null)exitYachtView(false);camOff.x=camOff.y=0;zoomMul=1;rotv=0;pitch=.27;topDown=false;chase=false;invalidateFrame();});
 
 function setMooringSection(section){
   const panels={anchors:'anchorBody',lines:'lnBody',fenders:'fenderBody'};
@@ -4271,6 +4354,7 @@ function syncPlayerPresence(){
 function refreshModalState(preferred){
   const modal=currentModal();
   const cinematic=S&&S.cineT!=null&&!S.cineDone;
+  if(yachtViewBtn)yachtViewBtn.disabled=S?.cineT!=null;
   for(const el of [hudEl,$('dock'),$('gLines'),$('result'),glc])el.inert=!!modal||!!(cinematic&&el!==hudEl&&el!==$('result'));
   $('menu').inert=modal===$('help');
   if(modal){
@@ -4344,6 +4428,7 @@ async function chooseShip(id,button){
   setShip(id);
 }
 function setShip(id){
+  if(id!==shipId)exitYachtView();
   setShipParams(id);buildOwn();$('spec').textContent=SHIPS[id].spec;
   [...sEl.children].forEach((b,i)=>b.setAttribute('aria-pressed',Object.keys(SHIPS)[i]===id));
   pick(lvI,reefRun?'reef':explore);
@@ -4425,6 +4510,7 @@ plays('get');
 function start(){
   if(pendingShip)return;
   releaseControls();paused=false;
+  exitYachtView();
   camOff.x=camOff.y=0;$('menu').hidden=true;$('help').hidden=true;$('result').hidden=true;
   reset();state='play';acc=0;setPaused(false,false);refreshModalState(glc);
   toast(explore?'Explore · the whole harbour is yours, out through the reef if you like':reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
