@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
-import { withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
+import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
 
 const luminance = await withLocalModelEnvironment(loadLuminanceModel);
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -141,5 +141,23 @@ test('Luminance keeps the matte teak and polished paint separate in the exported
   for (const paint of [pearl, navy]) {
     assert.ok(paint?.clearcoat >= .4);
     assert.ok(paint.clearcoatRoughness < .2);
+  }
+});
+
+test('Luminance and Gow-zilla export the same guard and paint finish', async () => {
+  const gow = await localGowModel();
+  const material = (yacht, name) => yacht.group.children.find(mesh => mesh.material.name === name)?.material;
+  const finish = m => [m.roughness, m.metalness, m.clearcoat, m.clearcoatRoughness];
+  const guard = 'Satin stainless guard rails';
+  const luminanceRails = material(luminance, guard), gowRails = material(gow, guard);
+  assert.deepEqual(luminanceRails.color.toArray(), gowRails.color.toArray());
+  assert.deepEqual(finish(luminanceRails), finish(gowRails));
+  for (const [luminanceName, gowName] of [
+    ['hull_paint', 'Deep navy hull enamel'],
+    ['Pearl white painted aluminium', 'Ivory topsides'],
+  ]) {
+    const luminancePaint = material(luminance, luminanceName), gowPaint = material(gow, gowName);
+    assert.deepEqual(finish(luminancePaint), finish(gowPaint));
+    assert.notDeepEqual(luminancePaint.color.toArray(), gowPaint.color.toArray());
   }
 });

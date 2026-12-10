@@ -8,6 +8,7 @@ export const SHIPS={
  standard102:{...STANDARD_102},
  // Gross tonnage describes enclosed volume. Displacement and engine power are game estimates.
  gow:{name:'M/Y Gow-zilla',spec:'102 m · 4,014 GT · 2 × 3,200 kW · about 18 kn',L:102,B:15.4,m:3.25e6,tA:630e3,tS:420e3,thr:85e3,sternThr:60e3,kW:3200,kn:18,geo:2,missionIsland:[420,307.5],berthFingerExtension:18},
+ ziggy:{...STANDARD_102},
  luminance:{name:'Luminance',spec:'138.8 m · 21 m beam · Twin screw',L:138.8,B:21,m:8.1e6,tA:1.12e6,tS:.72e6,thr:135e3,
    propArm:4.45,propAlong:-58.55,propDepth:3.55,rudderArm:-62.7,bowThrusterArm:52.65,bowThrusterDepth:2.15,kW:5600,kn:19,
    sternThr:110e3,sternThrusterArm:-56.25,sternThrusterDepth:1.65,sternThrusterHalfWidth:7.77,

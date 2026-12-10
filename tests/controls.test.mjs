@@ -168,7 +168,7 @@ test('repeated camera and restart keys do not retrigger one-shot actions',t=>{
   h.run('S.t=37');h.key('keydown','r',{target:'gl',repeat:true});assert.equal(h.read('S.t'),37);
 });
 
-test('the View panel selects each bridge view and restores docking while paused',t=>{
+test('the View panel prioritises forward and aft wing presets and restores docking while paused',t=>{
   const h=fixture(t,{width:390,height:844});
   h.run("setShip('gow')");
   play(h);
@@ -180,7 +180,9 @@ test('the View panel selects each bridge view and restores docking while paused'
   h.click('viewT');
   assert.equal(h.element('viewT').getAttribute('aria-expanded'),'true');
   assert.equal(h.element('viewBody').hidden,false);
+  assert.deepEqual([...h.element('viewBody').querySelectorAll('[data-view]')].map(b=>+b.dataset.view),[2,5,3,6,0,1,4]);
   const view=mode=>{h.click(`[data-view="${mode}"]`);h.frame();
+    assert.equal(h.element('viewBody').hidden,false);
     assert.deepEqual([...h.element('viewBody').querySelectorAll('[data-view][aria-pressed="true"]')].map(b=>+b.dataset.view),[mode]);};
   view(1);
   assert.equal(h.read('yachtCamera.mode'),1);
@@ -193,14 +195,21 @@ test('the View panel selects each bridge view and restores docking while paused'
       hud:-ray.x*Math.sin(yawE)-ray.z*Math.cos(yawE),
       across:yachtCamera.wing?.across??yachtCamera.bridge.across};
   })()`);
-  for(const [mode,side,label] of [[2,-1,'Port bridge wing'],[3,1,'Starboard bridge wing']]){
-    view(mode);
-    assert.equal(h.element('yachtViewStatus').textContent,label);
+  for(const [forward,backward,side,label] of [[2,5,-1,'Port'],[3,6,1,'Starboard']]){
+    view(forward);
+    assert.equal(h.element('yachtViewStatus').textContent,label+' wing forward');
+    assert.ok(direction().forward>.9,'the forward button looks ahead');
+    assert.equal(Math.sign(direction().across),side);
+    const eye=h.read('camera.position.toArray()');
+    h.run('zoomMul=1.25;pitch=.35;');
+    view(backward);
+    assert.equal(h.element('yachtViewStatus').textContent,label+' wing aft');
     const aft=direction();
-    assert.ok(aft.forward<-.9,'the bridge wing defaults to looking aft');
+    assert.ok(aft.forward<-.9,'the aft button looks astern');
     assert.ok(aft.hud>.9,'navigation shares the camera bearing');
     assert.equal(Math.sign(aft.across),side);
-    const eye=h.read('camera.position.toArray()');
+    assert.deepEqual(h.read('camera.position.toArray()'),eye);
+    assert.deepEqual(h.read('[zoomMul,pitch]'),[1.25,.35]);
     h.pointer('gl','pointerdown',{clientX:195,clientY:160});
     h.pointer('gl','pointermove',{clientX:195+side*175,clientY:160});h.frame();
     assert.ok(direction().lateral*side>.9,'the view passes through abeam on the selected side');
@@ -209,6 +218,8 @@ test('the View panel selects each bridge view and restores docking while paused'
     const ahead=direction();
     assert.ok(ahead.forward>.9 && Math.abs(ahead.lateral)<1e-8,'the outboard sweep reaches straight ahead');
     assert.deepEqual(h.read('camera.position.toArray()'),eye,'turning cannot send the eye through the boat');
+    view(backward);
+    assert.ok(direction().forward<-.9,'tapping the selected preset centres it after a drag');
   }
 
   view(4);

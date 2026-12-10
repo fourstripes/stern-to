@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as T3 from '../vendor/three.module.min.js?v=20261210-yacht-lighting';
+import * as T3 from '../vendor/three.module.min.js?v=20261210-performance-pass';
 import { createYachtLighting } from '../src/yacht-lighting.js';
 
 function canvasFixture() {
@@ -74,6 +74,38 @@ test('detaching restores the material environment and preserves an explicit matt
   lighting.attach(null);
   assert.equal(paint.envMap, priorTexture);
   assert.equal(paint.envMapIntensity, .37);
+});
+
+test('the latest yachts opt into one softer environment and leave the classic finish available', () => {
+  let builds = 0;
+  const lighting = createYachtLighting({ createCanvas: () => { builds++; return canvasFixture(); } });
+  const paint = finish('hull_paint');
+  const teak = finish('Weathered natural teak');
+  const standard = yachtWith(paint, teak);
+  const satin = yachtWith(paint, teak);
+  satin.userData.yachtFinish = 'satin';
+
+  lighting.attach(standard);
+  const classicEnvironment = paint.envMap;
+  const classicStrength = paint.envMapIntensity;
+  lighting.attach(satin);
+  const satinEnvironment = paint.envMap;
+  const satinStrength = paint.envMapIntensity;
+  assert.notEqual(satinEnvironment, classicEnvironment);
+  assert.ok(satinStrength > classicStrength);
+  assert.equal(teak.envMap, null);
+
+  lighting.setNight(1);
+  assert.ok(paint.envMapIntensity < satinStrength * .2);
+  lighting.setNight(0);
+  lighting.attach(standard);
+  assert.equal(paint.envMap, classicEnvironment);
+  assert.equal(paint.envMapIntensity, classicStrength);
+  lighting.attach(satin);
+  assert.equal(paint.envMap, satinEnvironment);
+  assert.equal(builds, 2);
+  lighting.attach(null);
+  assert.equal(paint.envMap, null);
 });
 
 test('yacht materials still load when a drawing context is unavailable', () => {

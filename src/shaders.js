@@ -218,6 +218,13 @@ float lookIntoWater(vec3 viewDirection){return smoothstep(.46,.87,viewDirection.
 float waterSkyReflection(float fresnel,float downwardView){return fresnel*mix(1.,.20,downwardView);}
 `;
 export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WAKE_RIDGE_GLSL+WATER_REFLECTION_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32],uLand[16];uniform float uLandN;uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
+  uniform sampler2D tBathymetry;
+  uniform vec4 uBathymetryArea;
+  float deepChannel(vec2 p){
+    vec2 uv=(p-uBathymetryArea.xy)*uBathymetryArea.zw;
+    if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return 0.;
+    return texture2D(tBathymetry,uv).r;
+  }
   varying vec4 vSternShape;
   uniform float uPreviewHullWidths[64];
   // Waterline offsets sampled from the imported shell at game scale.
@@ -405,7 +412,10 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     /* sunlight passing through the thin tops of the waves: a turquoise glow on crests seen towards the sun */
     float back=pow(max(dot(V,-normalize(Ls+n*.75)),0.),2.5)*(.25+.75*crestT*crestT),face=pow(max(dot(n,normalize(V*vec3(1.,0.,1.)+vec3(0.,.4,0.))),0.),3.)*crestT;
     sss+=vec3(.03,.27,.24)*(back+.18*face)*sunUp*(.55+.45*smoothstep(.8,1.5,uDet));
-    vec3 c=mix(body+sss,sky(R,(uLow>0.||dist>520.)?-1.:0.),skyWeight);
+    // Deep blue comes from the water body. Reflections and surface foam keep their own colour.
+    float channel=deepChannel(vQ);
+    vec3 waterBody=(body+sss)*mix(vec3(1.),vec3(.42,.55,.82),channel*(1.-.58*uNight));
+    vec3 c=mix(waterBody,sky(R,(uLow>0.||dist>520.)?-1.:0.),skyWeight);
     float surfacedWash=0.;
     // The refracted ray sees a shallow bubble layer and a deeper, bluer layer.
     if(uThrustWashArea.w>0.&&foot<2.8&&all(greaterThanEqual(p,uThrustWashBounds.xy))&&all(lessThanEqual(p,uThrustWashBounds.zw))){
@@ -443,8 +453,19 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
       }
     }
     /* reflections of the yachts, quays and town (High graphics), rippled by the surface */
-    if(uRefl>0.){vec4 rp=uReflMat*vec4(vP.x,0.,vP.z,1.);vec2 ruv=rp.xy/rp.w+n.xz*(.022+.03*min(uDet,1.4))/(1.+dist*.004);
-      vec4 rc=texture2D(tRefl,clamp(ruv,.001,.999));c=mix(c,rc.rgb*.92,rc.a*uRefl*clamp(fres*1.5+.07,0.,.85)*exp(-dist/420.)*mix(.82,.09,downView));} /* local: boats and quays, fading with distance */
+    if(uRefl>0.){
+      vec4 rp=uReflMat*vec4(vP.x,0.,vP.z,1.);
+      if(rp.w>0.){
+        vec2 ruv=rp.xy/rp.w+n.xz*(.022+.03*min(uDet,1.4))/(1.+dist*.004);
+        vec2 edge=min(ruv,1.-ruv);
+        float coverage=smoothstep(0.,.035,min(edge.x,edge.y));
+        // Fade into the sky reflection at the texture edge instead of smearing its last pixels.
+        if(coverage>0.){
+          vec4 rc=texture2D(tRefl,ruv);
+          c=mix(c,rc.rgb*.92,coverage*rc.a*uRefl*clamp(fres*1.5+.07,0.,.85)*exp(-dist/420.)*mix(.82,.09,downView));
+        }
+      }
+    }
     c*=1.-shade;
     if(uUW>0.&&abs(slx)<sL+14.*sSc&&abs(sly)<sB+14.*sSc){
       // Blend the rounded transom into the side outline. The light must
@@ -476,7 +497,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
           float patches=smoothstep(.32,.75,noise(vQ*.17+baseNormal.xz*1.7));
           sh+=vec3(.095,.135,.105)*light*(.22+.78*patches)*visible;
         }
-        c=mix(c,c*.3+sh*lit,smoothstep(-45.,5.,rd)*.85);
+        c=mix(c,c*.3+sh*lit,smoothstep(-45.,5.,rd)*.85*(1.-.85*channel));
         float sw=.5+.5*sin(uW[0].z*dot(uW[0].xy,p)-uPh[0]),so=.5+.5*sin(uW[6].z*oceanWrap(p,uW[6].xy).x-uPh[6]),ex=smoothstep(1050.,1350.,length(p));
         vec2 fl=vec2(uT*.35,-uT*.27);float lace=smoothstep(.32,.78,noise(p*.33+fl)*.6+noise(p*1.4-fl*1.7)*.4); /* broken white water, not haze */
         float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex)*(1.-.75*ex*exp(-SQ(length(p-vec2(0.,1440.))/170.))); /* the mouth itself shelves gently: little white there */

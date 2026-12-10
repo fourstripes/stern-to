@@ -16,3 +16,23 @@ test('SOG shows combined surge, sway and tide in knots, including when drifting 
   assert.equal(update('tideV=0; S.u=-2'), '3.9');
   assert.equal(speed.lastChild.textContent, 'kn');
 });
+
+test('steady helm and mooring readouts only announce changed values', t => {
+  const h = createGameHarness();
+  t.after(() => h.close());
+  h.click('go');
+  h.run('hudLast=-Infinity;hud();');
+  const observer = new h.window.MutationObserver(() => {});
+  t.after(() => observer.disconnect());
+  observer.observe(h.element('app'),{
+    subtree:true, characterData:true, attributes:true,
+    attributeFilter:['aria-label','aria-pressed','aria-valuenow','aria-valuetext'],
+  });
+  h.run('hudLast=-Infinity;hud();');
+  assert.deepEqual(observer.takeRecords(),[]);
+  h.run("S.anchors.push({side:-1,L0:25,held:true,drag:true});hudLast=-Infinity;hud();");
+  assert.equal(h.element('anchorsStatus').textContent,'Dragging');
+  assert.ok(observer.takeRecords().some(mutation => mutation.attributeName === 'aria-label'));
+  h.run('hudLast=-Infinity;hud();');
+  assert.deepEqual(observer.takeRecords(),[]);
+});

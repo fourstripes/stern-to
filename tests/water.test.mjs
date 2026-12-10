@@ -209,8 +209,8 @@ test('foam decay composes in time and its diffusion stencil remains nonnegative'
 
 test('both sea shaders share the tested analytic model and uniform wave parameters', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  assert.equal(h.run('sea.material.vertexShader.includes(WATER_GLSL)'), true);
-  assert.equal(h.run('sea.material.fragmentShader.includes(WATER_GLSL)'), true);
+  assert.equal(h.run('seaMaterial.vertexShader.includes(WATER_GLSL)'), true);
+  assert.equal(h.run('seaMaterial.fragmentShader.includes(WATER_GLSL)'), true);
   assert.match(WATER_GLSL, /waterSurface/);
   h.run('env.sh=5;setWaves();');
   assert.deepEqual(h.read('U.uW.value.map(w=>w.toArray())'), h.read('WV.map(w=>[w.dx,w.dz,w.k,w.amp])'));
@@ -218,8 +218,8 @@ test('both sea shaders share the tested analytic model and uniform wave paramete
   assert.deepEqual(h.read('U.uPh.value'), h.read('WV.map(w=>w.ph)'));
   close(h.run('U.uChop.value'), h.run('WV.chop'));
   close(h.run('U.uOceanChop.value'), h.run('WV.oceanChop'));
-  assert.equal(h.run('sea.geometry.attributes.normal'), undefined);
-  assert.equal(h.run('sea.geometry.attributes.uv'), undefined);
+  assert.equal(h.run('sea.children[0].geometry.attributes.normal'), undefined);
+  assert.equal(h.run('sea.children[0].geometry.attributes.uv'), undefined);
   assert.deepEqual(h.errors.map(String), []);
 });
 
@@ -477,14 +477,15 @@ test('mobile and reduced detail tiers cut real geometry, texture and shader work
   assert.ok(low.rippleOctaves < mobile.rippleOctaves && mobile.rippleOctaves < desktop.rippleOctaves);
   assert.equal(low.foamDetail, 0); assert.equal(low.wakeStride, 2);
   const h = createGameHarness({ coarse: true, width: 844, height: 390 }); t.after(() => h.close());
-  const originalTriangles = h.run('sea.geometry.index.count/3');
+  const triangles = () => h.run('sea.children.reduce((n,tile)=>n+tile.geometry.index.count/3,0)');
+  const originalTriangles = triangles();
   assert.ok(originalTriangles > 2 * mobile.segments ** 2 && originalTriangles < 2.3 * mobile.segments ** 2);
   assert.equal(h.run('rtA.width'), mobile.foamResolution);
-  const old = h.run('sea.geometry'); let disposed = false;
-  old.addEventListener('dispose', () => { disposed = true; });
+  const old = h.run('sea.children.map(tile=>tile.geometry)'); let disposed = 0;
+  for (const geometry of old) geometry.addEventListener('dispose', () => { disposed++; });
   h.run('applyWaterQuality(true);');
-  assert.equal(disposed, true);
-  assert.ok(h.run('sea.geometry.index.count/3') < .65 * originalTriangles);
+  assert.equal(disposed, old.length);
+  assert.ok(triangles() < .65 * originalTriangles);
   assert.equal(h.run('U.uRippleCount.value'), low.rippleOctaves);
   assert.equal(h.run('U.uFoamDetail.value'), 0);
 });
@@ -492,12 +493,15 @@ test('mobile and reduced detail tiers cut real geometry, texture and shader work
 test('the local sea grid resolves wake mounds on both graphics tiers without opening the offshore mesh', t => {
   const h = createGameHarness(); t.after(() => h.close());
   const mesh = h.read(`([false,true].map(low=>{
-    const count=waterQuality(low,low).segments,g=seaGeometry(count),p=g.attributes.position,ix=g.index.array;
+    const count=waterQuality(low,low).segments,tiles=seaTiles(count),p=tiles[0].geometry.attributes.position;
     const detail=(count+1)**2;
     let area=0;
-    for(let i=0;i<ix.length;i+=3){
-      const a=ix[i],b=ix[i+1],c=ix[i+2],x=p.getX(a),z=p.getY(a);
-      area+=((p.getX(b)-x)*(p.getY(c)-z)-(p.getX(c)-x)*(p.getY(b)-z))*.5;
+    for (const {geometry} of tiles) {
+      const ix=geometry.index.array;
+      for(let i=0;i<ix.length;i+=3){
+        const a=ix[i],b=ix[i+1],c=ix[i+2],x=p.getX(a),z=p.getY(a);
+        area+=((p.getX(b)-x)*(p.getY(c)-z)-(p.getX(c)-x)*(p.getY(b)-z))*.5;
+      }
     }
     return {area,reach:-p.getX(detail),step:p.getX(detail+1)-p.getX(detail)};
   }))`);
@@ -507,6 +511,30 @@ test('the local sea grid resolves wake mounds on both graphics tiers without ope
     assert.ok(step <= 1.49);
   }
   assert.ok(mesh[0].step < mesh[1].step);
+});
+
+test('water tiles follow the camera while the reflection mirrors a shifted lens', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const result = h.read(`(() => {
+    gfx='high';applyWaterQuality(false);
+    const x=800,z=-650;
+    U.uCtr.value.set(x,z);
+    camera.position.set(x,15,z);
+    camera.aspect=1200/760;
+    camera.setViewOffset(1200,760,180,70,1200,760);
+    const count=()=>sea.children.reduce((sum,tile)=>sum+(tile.visible?tile.geometry.index.count:0),0);
+    const total=count();
+    camera.lookAt(x+70,0,z);camera.updateMatrixWorld();cullSea();
+    const east=count(),eastTiles=sea.children.map(tile=>tile.visible);
+    renderReflection();
+    const lens=[camera.projectionMatrix.elements[8],reflCam.projectionMatrix.elements[8]];
+    camera.lookAt(x-70,0,z);camera.updateMatrixWorld();cullSea();
+    return {east,west:count(),total,lens,revealed:sea.children.some((tile,i)=>tile.visible&&!eastTiles[i])};
+  })()`);
+  assert.ok(result.revealed, 'previously hidden water is visible when the captain turns the camera');
+  for (const count of [result.east, result.west]) assert.ok(count > 0 && count < result.total * .70);
+  assert.notEqual(result.lens[0], 0);
+  close(result.lens[0], -result.lens[1]);
 });
 
 test('underwater lamps follow the yacht and stop lighting from an exposed fitting', t => {

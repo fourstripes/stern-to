@@ -22,7 +22,19 @@ test('wake trail survives a restart in place', t => {
   h.run("openMenu();setShip('super');pick(0);start();obstacles=[];S.x=-500;S.y=300;S.psi=0;S.u=5;");
   h.run('for(let i=0;i<60*6;i++){S.u=5;T+=1/60;updateTrail(1/60);}');
   assert.ok(h.read('trail.length') > 10);
-  h.run("start();obstacles=[];S.x=-500;S.y=300;S.psi=0;S.u=5;for(let i=0;i<60*6;i++){S.u=5;T+=1/60;updateTrail(1/60);}");
+  const activeTrack = h.read(`(() => {
+    const {drawRange,index}=trailMesh.geometry;
+    const rows=Array.from(index.array.subarray(drawRange.start,drawRange.count), vertex=>Math.floor(vertex/2)%TR_N);
+    return {count:drawRange.count,expected:(trail.length-1)*TR_STRIPS*6,lastRow:Math.max(...rows),latest:trail.length-1};
+  })()`);
+  assert.equal(activeTrack.count, activeTrack.expected);
+  assert.equal(activeTrack.lastRow, activeTrack.latest);
+  h.run("start();obstacles=[];S.x=-500;S.y=300;S.psi=0;S.u=S.washK=0;T+=TR_DT;updateTrail(TR_DT);T+=TR_DT;updateTrail(TR_DT);");
+  assert.equal(h.read('trail.length'), 2, 'a stationary restart records new track samples');
+  assert.equal(h.read('trailMesh.geometry.drawRange.count'), 0);
+  assert.equal(h.read('trailFoam.visible'), false);
+  h.run('for(let i=0;i<60*6;i++){S.u=5;T+=1/60;updateTrail(1/60);}');
+  assert.ok(h.read('trailMesh.geometry.drawRange.count') > 0, 'getting underway restores the ribbon');
   assert.equal(h.read('Number.isFinite(S.trPsi)&&Number.isFinite(S.trU)'), true);
   assert.equal(h.read('trail.every(q=>Number.isFinite(q.psi)&&Number.isFinite(q.u))'), true);
   assert.equal(h.read('[...trailMesh.geometry.attributes.position.array].every(Number.isFinite)'), true);

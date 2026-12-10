@@ -143,6 +143,21 @@ test('SAT resolves a fully contained hull in one separation', () => {
   })()`), true);
 });
 
+test('crossing edges apply a midships impact at the overlap rather than the stern', () => {
+  const g = game();
+  const result = g.read(`(() => {
+    Object.assign(S,{x:0,y:0,psi:0,u:0,v:.12,r:0,t:10,fend:0,fendN:[0,0]});
+    const p=[[-.25,-8],[.25,-8],[.25,8],[-.25,8]],hull=ownPoly();
+    obstacles=[{kind:'quay',p,cx:0,cy:0,r:8.1}];
+    const hasVertex=hull.some(v=>inside(v,p))||p.some(v=>inside(v,hull));
+    return {hasVertex,touching:collide(),v:S.v,r:S.r};
+  })()`);
+  assert.equal(result.hasVertex, false);
+  assert.equal(result.touching, true);
+  assert.ok(result.v < 0, 'the yacht separates after the impact');
+  assert.ok(Math.abs(result.r) < .0002, 'the centred blow does not pivot the hull');
+});
+
 test('moving traffic transfers a collision to a stationary yacht', () => {
   const g = game();
   const setup = speed => `

@@ -563,9 +563,15 @@ html #app,html #app.mooring-wide{--mooring-width:167px;--c:30px}
 #app #gLines #cornerBtn{width:18px;height:32px;min-height:0;padding:0;border:0;background:none;color:var(--dim);font-size:13px}
 #app #gLines #cornerBtn:hover{color:var(--ink)}
 #app #gLines .mooring-panel{gap:5px;padding-top:6px}
-#app #gLines #viewBody{grid-template-columns:repeat(6,minmax(0,1fr))}
-#app #gLines #viewBody .btn{grid-column:span 2;display:grid;place-items:center;min-width:0;min-height:34px;padding:0;border-radius:7px}
-#app #gLines #viewBody .btn:is([data-view="2"],[data-view="3"]){grid-column:span 3}
+#app #gLines #viewBody{grid-template-columns:minmax(0,1fr)}
+#app #gLines .wing-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#app #gLines .wing-view{display:grid;gap:4px}
+#app #gLines .wing-label{font:600 var(--caption-size)/1.2 var(--body);color:var(--dim);text-align:center}
+#app #gLines .secondary-views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border-top:1px solid var(--line);padding-top:5px}
+#app #gLines #viewBody .btn{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:34px;padding:0;border-radius:7px;touch-action:manipulation}
+#app #gLines .wing-view .btn{font-size:var(--caption-size)}
+#app #gLines .wing-view .tool-icon{width:14px;height:14px;flex:none}
+#app #gLines .secondary-views .btn{color:var(--dim)}
 #app #gLines #viewBody .btn[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-fill)}
 @media (pointer:coarse){#app #gLines #viewBody .btn{min-height:44px}}
 /* the hull and its circles */

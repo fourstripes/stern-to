@@ -24,9 +24,9 @@
 <meta name="stern-to-presence" content="https://stern-to-presence.team-b05.workers.dev/active">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="modulepreload" href="vendor/three.module.min.js?v=20261210-yacht-lighting">
+<link rel="modulepreload" href="vendor/three.module.min.js?v=20261210-lagoon-marks">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261210-typography">
+<link rel="stylesheet" href="assets/game.css?v=20261210-wing-directions">
 <link rel="stylesheet" href="assets/helm.css?v=20261210-typography">
 </head>
 <body>
@@ -133,15 +133,32 @@
         <button class="btn mooring-toggle" id="anchorsT" aria-controls="anchorBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="4.5" r="2"/><path d="M12 6.5V21M8 10h8M4.5 14.5C5 21 19 21 19.5 14.5M4.5 14.5 3 17M4.5 14.5 7 16M19.5 14.5 21 17M19.5 14.5 17 16"/></svg><span class="mooring-label">Anchors</span><span class="mooring-status" id="anchorsStatus"></span></button>
         <button class="btn mooring-toggle" id="linesT" aria-controls="lnBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 21h10M9 21V11h6v10M6.5 11h11"/><path d="M2.5 5.5C7 9.5 17 9.5 21.5 5.5"/></svg><span class="mooring-label">Lines</span><span class="mooring-status" id="linesStatus"></span></button>
         <button class="btn mooring-toggle" id="fendersT" aria-controls="fenderBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2v3"/><rect x="8" y="5" width="8" height="17" rx="4"/><path d="M8.5 10h7M8.5 17h7"/></svg><span class="mooring-label">Fenders</span><span class="mooring-status" id="fendersStatus"></span></button>
-        <button type="button" class="btn mooring-toggle" id="viewT" aria-label="View" title="View" aria-controls="viewBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="14" r="3.5"/></svg></button>
+        <button type="button" class="btn mooring-toggle" id="viewT" aria-label="View" title="View" aria-controls="viewBody" aria-expanded="false">
+          <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="m2.5 13.8 2.1-6.7A1.5 1.5 0 0 1 6.1 6h1.8a1.8 1.8 0 0 1 1.8 1.5l1 6.3m2.6 0 1-6.3A1.8 1.8 0 0 1 16.1 6h1.8a1.5 1.5 0 0 1 1.5 1.1l2.1 6.7M10.1 10h3.8"/>
+            <circle cx="6.6" cy="15" r="4.25"/><circle cx="17.4" cy="15" r="4.25"/>
+          </svg>
+        </button>
         <button class="btn" id="cornerBtn" title="Move this panel to another corner" aria-label="Move this panel to another corner">⤡</button>
       </div>
         <div class="mooring-panel" id="viewBody" role="group" aria-label="Camera views" hidden>
-          <button type="button" class="btn" data-view="0" aria-label="Docking overview" title="Docking overview" aria-pressed="true"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16m4-4h11l2-2V9H9a3 3 0 0 0 0 7ZM2 4v16"/></svg></button>
-          <button type="button" class="btn" data-view="1" aria-label="Yacht view" title="Yacht view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14h20l-4 5H6zm4 0 2-4h10l3 4M10 10l2-4h4l2 4"/></svg></button>
-          <button type="button" class="btn" data-view="4" aria-label="Bridge view" title="Bridge view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14l2 7H3zm7-3V3m-3 3 3-3 3 3M9 15v4m6-4v4"/></svg></button>
-          <button type="button" class="btn" data-view="2" aria-label="Port bridge wing" title="Port bridge wing" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3c-3 2-4 5-4 8v9h8v-9c0-3-1-6-4-8ZM9 12H2m3-3-3 3 3 3"/></svg></button>
-          <button type="button" class="btn" data-view="3" aria-label="Starboard bridge wing" title="Starboard bridge wing" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3c-3 2-4 5-4 8v9h8v-9c0-3-1-6-4-8Zm6 9h7m-3-3 3 3-3 3"/></svg></button>
+          <div class="wing-views">
+            <div class="wing-view" role="group" aria-labelledby="viewPortLabel">
+              <span id="viewPortLabel" class="wing-label">Port</span>
+              <button type="button" class="btn" id="viewPortWing" data-view="2" aria-label="Port wing forward" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20V4m-6 6 6-6 6 6"/></svg><span>Forward</span></button>
+              <button type="button" class="btn" id="viewPortAft" data-view="5" aria-label="Port wing aft" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16m-6-6 6 6 6-6"/></svg><span>Aft</span></button>
+            </div>
+            <div class="wing-view" role="group" aria-labelledby="viewStarboardLabel">
+              <span id="viewStarboardLabel" class="wing-label">Starboard</span>
+              <button type="button" class="btn" id="viewStarboardWing" data-view="3" aria-label="Starboard wing forward" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20V4m-6 6 6-6 6 6"/></svg><span>Forward</span></button>
+              <button type="button" class="btn" id="viewStarboardAft" data-view="6" aria-label="Starboard wing aft" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16m-6-6 6 6 6-6"/></svg><span>Aft</span></button>
+            </div>
+          </div>
+          <div class="secondary-views" role="group" aria-label="Other camera views">
+            <button type="button" class="btn" data-view="0" aria-label="Docking overview" title="Docking overview" aria-pressed="true"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4v16m4-4h11l2-2V9H9a3 3 0 0 0 0 7ZM2 4v16"/></svg></button>
+            <button type="button" class="btn" data-view="1" aria-label="Yacht view" title="Yacht view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 14h20l-4 5H6zm4 0 2-4h10l3 4M10 10l2-4h4l2 4"/></svg></button>
+            <button type="button" class="btn" data-view="4" aria-label="Bridge view" title="Bridge view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14l2 7H3zm7-3V3m-3 3 3-3 3 3M9 15v4m6-4v4"/></svg></button>
+          </div>
         </div>
         <div class="mooring-panel" id="anchorBody" role="group" aria-labelledby="anchorsT" hidden>
           <div class="anchor-map">
@@ -289,7 +306,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261210-yacht-lighting"></script>
+<script type="module" src="src/main.js?v=20261210-lagoon-marks"></script>
 
 
 </body>

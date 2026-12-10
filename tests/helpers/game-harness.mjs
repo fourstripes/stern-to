@@ -176,6 +176,7 @@ export function createGameHarness(options = {}) {
   let inspector;
   try {
     inspector = window.startGame({
+      loadZiggyModel: options.loadZiggyModel,
       loadLuminanceModel: options.loadLuminanceModel,
       onPresenceMode: options.onPresenceMode,
       onReady() {

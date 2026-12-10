@@ -35,6 +35,61 @@ test('the reef channel is clear for the biggest yacht and marked red to port hea
   assert.deepEqual(h.errors.map(String), []);
 });
 
+test('lagoon marks are shared across challenges and keep the approaches clear', t => {
+  const h = createGameHarness();
+  t.after(() => h.close());
+  const survey = h.read(`(() => {
+    const sameMarks = [0, 1, 2, 3].every(level => {
+      setShipParams(level % 2 ? 'luminance' : 'super');
+      buildLevel(level);
+      return LAGOON_BUOYS.every(mark => buoys.some(b => b.x === mark.x && b.y === mark.y && b.t === mark.t)
+        && !obstacles.some(o => inside([mark.x, mark.y], o.p)));
+    });
+    const [westPort, westStarboard, reefPort, reefStarboard] = LAGOON_BUOYS;
+    const [wx, wy] = OPEN_TRENCHES[0][2], [ex, ey] = OPEN_TRENCHES[0][4];
+    const portToStarboard = (port, starboard, dx, dy) =>
+      port.t === 'red' && starboard.t === 'green' &&
+      dx * (starboard.y - port.y) - dy * (starboard.x - port.x) > 0;
+    const danger = LAGOON_BUOYS.find(b => b.t === 'danger');
+    const north = LAGOON_BUOYS.find(b => b.t === 'north');
+    const clearance = lagoonHead[2] + 25;
+    return {
+      sameMarks,
+      lateral: portToStarboard(westPort, westStarboard, wx - ex, wy - ey)
+        && portToStarboard(reefPort, reefStarboard, 0, -1),
+      danger: reefD(danger.x, danger.y),
+      around: Math.max(...Array.from({length: 36}, (_, i) => {
+        const angle = i * TAU / 36;
+        return reefD(danger.x + clearance * Math.cos(angle), danger.y + clearance * Math.sin(angle));
+      })),
+      north: reefD(north.x, north.y - 45),
+      south: reefD(north.x, north.y + 45),
+    };
+  })()`);
+  assert.equal(survey.sameMarks, true);
+  assert.equal(survey.lateral, true, 'red marks are to port when heading in');
+  assert.ok(survey.danger > 0 && survey.around < -15, 'the danger is surrounded by water');
+  assert.ok(survey.north < -45 && survey.south > 0, 'water is clear north of the cardinal');
+});
+
+test('the colour bathymetry follows the lagoon and both sides of the mid-channel reef', t => {
+  const h = createGameHarness();
+  t.after(() => h.close());
+  const [west, east, pass, eastOfReef, westOfReef, reef, head, beyond] = h.read(`(() => {
+    const { texture, bounds } = bathymetry;
+    const { data, width, height } = texture.image;
+    const sample = ([x, y]) => {
+      const i = Math.floor((x - bounds.x) * bounds.z * width);
+      const j = Math.floor((y - bounds.y) * bounds.w * height);
+      return i >= 0 && j >= 0 && i < width && j < height ? data[j * width + i] : 0;
+    };
+    return [[-326,641], [425,665], [40,1100], [30,MID_Y], [-33,MID_Y],
+      MID_REEF, lagoonHead, [-700,700]].map(sample);
+  })()`);
+  assert.ok([west, east, pass, eastOfReef, westOfReef].every(value => value > 175));
+  assert.deepEqual([reef, head, beyond], [0, 0, 0]);
+});
+
 test('touching the reef holes the yacht, the shore wrecks her, and the way out is clear', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.click('go');

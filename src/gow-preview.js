@@ -1,4 +1,4 @@
-import * as T3 from '../vendor/three.module.min.js?v=20261210-yacht-lighting';
+import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
 
 const SOURCE_LENGTH = 86.01;
 const SOURCE_WIDTH = 13.9351;
@@ -17,15 +17,20 @@ export function hullSection(geometries, height, {fullLength = true} = {}) {
     const index = geometry.index;
     const count = index?.count ?? pos.count;
     for (let i = 0; i < count; i += 3) {
+      const a = index ? index.getX(i) : i;
+      const b = index ? index.getX(i + 1) : i + 1;
+      const c = index ? index.getX(i + 2) : i + 2;
+      const ya = pos.getY(a), yb = pos.getY(b), yc = pos.getY(c);
+      if (Math.max(ya,yb,yc) <= height || Math.min(ya,yb,yc) > height) continue;
       const hits = [];
+      const vertices = [a,b,c], heights = [ya,yb,yc];
       for (let j = 0; j < 3; j++) {
-        const a = index ? index.getX(i + j) : i + j;
-        const b = index ? index.getX(i + (j + 1) % 3) : i + (j + 1) % 3;
-        const ya = pos.getY(a), yb = pos.getY(b);
-        if ((ya <= height) === (yb <= height)) continue;
-        const t = (height - ya) / (yb - ya);
-        hits.push([pos.getX(a) + (pos.getX(b) - pos.getX(a)) * t,
-                   pos.getZ(a) + (pos.getZ(b) - pos.getZ(a)) * t]);
+        const k = (j + 1) % 3, from = vertices[j], to = vertices[k];
+        const y0 = heights[j], y1 = heights[k];
+        if ((y0 <= height) === (y1 <= height)) continue;
+        const t = (height - y0) / (y1 - y0);
+        const x0 = pos.getX(from), z0 = pos.getZ(from);
+        hits.push([x0 + (pos.getX(to) - x0) * t, z0 + (pos.getZ(to) - z0) * t]);
       }
       if (hits.length === 2) segments.push(hits.sort((a, b) => a[0] - b[0]));
     }
@@ -35,38 +40,58 @@ export function hullSection(geometries, height, {fullLength = true} = {}) {
   if (!(bow > stern) || (fullLength && !(bow > 20 && stern < -20))) {
     throw new Error('The yacht section is incomplete');
   }
-  const widthAt = x => {
-    let width = 0;
+  const length = bow - stern;
+  function sampleWidths(count) {
+    const table = new Float32Array(count), last = count - 1;
     for (const [[xa, za], [xb, zb]] of segments) {
-      if (x < xa || x > xb) continue;
-      width = Math.max(width, Math.abs(xb === xa ? Math.max(Math.abs(za), Math.abs(zb))
-        : za + (zb - za) * (x - xa) / (xb - xa)));
+      // A hull edge contributes only to the samples between its two stations.
+      const start = Math.floor((xa - stern) / length * last);
+      const end = Math.ceil((xb - stern) / length * last);
+      for (let i = start; i <= end; i++) {
+        const x = stern + i / last * length;
+        if (x < xa || x > xb) continue;
+        const width = Math.abs(xb === xa ? Math.max(Math.abs(za), Math.abs(zb))
+          : za + (zb - za) * (x - xa) / (xb - xa));
+        if (width > table[i]) table[i] = width;
+      }
     }
-    return width;
-  };
-  const count = Math.ceil((bow - stern) * 4) + 1;
-  const table = Float32Array.from({length: count}, (_, i) => widthAt(stern + i / (count - 1) * (bow - stern)));
+    return table;
+  }
+  const count = Math.ceil(length * 4) + 1;
+  const table = sampleWidths(count);
   return {
     bow, stern,
-    widths: Float32Array.from({length:64}, (_, i) => widthAt(stern + i / 63 * (bow - stern))),
+    widths: sampleWidths(64),
     halfWidth(x) {
       if (x < stern || x >= bow) return 0;
-      const point = (x - stern) * (count - 1) / (bow - stern);
+      const point = (x - stern) * (count - 1) / length;
       const index = Math.min(count - 2, Math.floor(point));
       return table[index] + (table[index + 1] - table[index]) * (point - index);
     }
   };
 }
 
-// Index walkable surfaces along the yacht. Crew can query the visible deck
-// underfoot without ray-casting through the roof, furniture or hull.
+// Index the same walkable triangles by deck cell, and their edges by station.
+// Crew can query either surface without rescanning both sides of the vessel.
 export function deckSampler(geometries, includeTriangle = null) {
-  const bins = new Map();
-  const binAt = x => Math.floor(x / 2);
+  const stations = new Map();
+  const binAt = value => Math.floor(value / 2);
+  const tolerance = 1e-6;
+  const empty = [];
+  function station(bin) {
+    let entry = stations.get(bin);
+    if (!entry) {
+      entry = { rows: new Map(), edges: [] };
+      stations.set(bin, entry);
+    }
+    return entry;
+  }
   for (const geometry of geometries) {
     const pos = geometry.getAttribute('position');
     const index = geometry.index;
-    for (let i = 0; i < (index?.count ?? pos.count); i += 3) {
+    const seenEdges = index ? new Set() : null;
+    const count = index?.count ?? pos.count;
+    for (let i = 0; i < count; i += 3) {
       const ids = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
       const points = ids.map(id => ({x: pos.getX(id), y: pos.getY(id), z: pos.getZ(id)}));
       const [a,b,c] = points;
@@ -74,37 +99,54 @@ export function deckSampler(geometries, includeTriangle = null) {
       const area = abx*acz-abz*acx;
       if (Math.abs(area) < 1e-8 || (includeTriangle && !includeTriangle(points, area))) continue;
       const minX = Math.min(a.x,b.x,c.x), maxX = Math.max(a.x,b.x,c.x);
-      const triangle = {points, minX, maxX, abx, abz, acx, acz, area};
-      for (let bin = binAt(minX); bin <= binAt(maxX); bin++) {
-        if (!bins.has(bin)) bins.set(bin, []);
-        bins.get(bin).push(triangle);
+      const minZ = Math.min(a.z,b.z,c.z), maxZ = Math.max(a.z,b.z,c.z);
+      // Keep the same edge tolerance when a triangle straddles a cell boundary.
+      const margin = 2 * tolerance * (maxZ - minZ) + 1e-9;
+      const triangle = {a, dyB:b.y-a.y, dyC:c.y-a.y, minX, maxX, abx, abz, acx, acz, area};
+      for (let column = binAt(minX); column <= binAt(maxX); column++) {
+        const {rows} = station(column);
+        for (let row = binAt(minZ-margin); row <= binAt(maxZ+margin); row++) {
+          let cell = rows.get(row);
+          if (!cell) rows.set(row, cell = []);
+          cell.push(triangle);
+        }
+      }
+      for (let side = 0; side < 3; side++) {
+        const next = (side + 1) % 3, id = ids[side], other = ids[next];
+        if (seenEdges) {
+          const key = Math.min(id,other) * pos.count + Math.max(id,other);
+          if (seenEdges.has(key)) continue;
+          seenEdges.add(key);
+        }
+        const p = points[side], q = points[next];
+        const edge = {p, q, minX:Math.min(p.x,q.x), maxX:Math.max(p.x,q.x)};
+        for (let column = binAt(edge.minX); column <= binAt(edge.maxX); column++) {
+          station(column).edges.push(edge);
+        }
       }
     }
   }
   return {
     deckHeight(x,z=0) {
       let height = null;
-      for (const {points: [a,b,c], minX, maxX, abx, abz, acx, acz, area} of bins.get(binAt(x)) ?? []) {
+      for (const {a, dyB, dyC, minX, maxX, abx, abz, acx, acz, area}
+        of stations.get(binAt(x))?.rows.get(binAt(z)) ?? empty) {
         if (x < minX || x > maxX) continue;
         const dx = x-a.x, dz = z-a.z;
         const u = (dx*acz-dz*acx)/area, v = (abx*dz-abz*dx)/area;
-        if (u < -1e-6 || v < -1e-6 || u+v > 1+1e-6) continue;
-        const y = a.y+u*(b.y-a.y)+v*(c.y-a.y);
+        if (u < -tolerance || v < -tolerance || u+v > 1+tolerance) continue;
+        const y = a.y+u*dyB+v*dyC;
         height = height === null ? y : Math.max(height,y);
       }
       return height;
     },
     deckEdge(x) {
       let width = 0;
-      for (const {points, minX, maxX} of bins.get(binAt(x)) ?? []) {
+      for (const {p, q, minX, maxX} of stations.get(binAt(x))?.edges ?? empty) {
         if (x < minX || x > maxX) continue;
-        for (let i = 0; i < 3; i++) {
-          const a = points[i], b = points[(i+1)%3];
-          if (x < Math.min(a.x,b.x) || x > Math.max(a.x,b.x)) continue;
-          const z = a.x === b.x ? Math.max(Math.abs(a.z),Math.abs(b.z))
-            : Math.abs(a.z+(b.z-a.z)*(x-a.x)/(b.x-a.x));
-          width = Math.max(width,z);
-        }
+        const z = p.x === q.x ? Math.max(Math.abs(p.z),Math.abs(q.z))
+          : Math.abs(p.z+(q.z-p.z)*(x-p.x)/(q.x-p.x));
+        width = Math.max(width,z);
       }
       return width;
     },
@@ -114,10 +156,11 @@ export function deckSampler(geometries, includeTriangle = null) {
 const deckSurface = /^(Closed_main_aft_deck|Closed_forebody_deck|Closed_swim_platform|Recessed_timber_foredeck)/i;
 
 export async function loadGowPreview() {
-  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261210-gow-long-taper', import.meta.url);
+  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261210-rounded-bows', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   const group = new T3.Group(), batches = new Map(), hull = [], decks = [];
   group.name = 'Gow-zilla • Y706 exterior';
+  group.userData.yachtFinish = 'satin';
   scene.updateMatrixWorld(true);
   const markerPosition = name => scene.getObjectByName(name)?.getWorldPosition(new T3.Vector3()).applyMatrix4(scale);
   const markerPair = suffix => {

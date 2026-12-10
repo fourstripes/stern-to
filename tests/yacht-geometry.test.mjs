@@ -1,6 +1,33 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { deckSampler, hullSection } from '../src/gow-preview.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
+
+test('imported hull sections and walkable decks remain continuous across their sampling cells', () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    -4, 2, 0, 4, 2, 0, 4, 2, 2,
+    -4, 2, 0, 4, 2, 2, -4, 2, 2,
+    -4, 3, 0, 4, 3, 0, 4, 3, 2,
+    -4, 3, 0, 4, 3, 2, -4, 3, 2,
+    -4,-1,3, 4,-1,3, 4,1,1,
+    -4,-1,3, 4,1,1, -4,1,1,
+  ],3));
+  const deck = deckSampler([geometry], points => points.every(point => point.y >= 2));
+  for (const x of [-4,-2,0,2,4]) {
+    assert.equal(deck.deckHeight(x,1),3);
+    assert.equal(deck.deckHeight(x,2+1e-7),3);
+    assert.equal(deck.deckHeight(x,2.01),null);
+    assert.equal(deck.deckEdge(x),2);
+  }
+  assert.equal(deck.deckHeight(4.01,1),null);
+  assert.equal(deck.deckEdge(4.01),0);
+  const section = hullSection([geometry], 0, {fullLength:false});
+  assert.deepEqual([section.stern,section.bow],[-4,4]);
+  assert.ok(section.widths.every(width => width === 2));
+  for (const x of [-4,-2,0,2,3.99]) assert.equal(section.halfWidth(x),2);
+});
 
 // Nothing hidden under the teak may rise to within a few centimetres of it: swept caps used to poke through and flicker.
 test('no hull, rim or band surface rises into the teak deck', t => {
