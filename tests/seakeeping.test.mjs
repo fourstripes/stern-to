@@ -10,9 +10,9 @@ function replay(h, scenario) {
     pick(level, offshore);
     Object.assign(env, weather);
     setWaves();
-    const heading = offshore || approach ? -Math.PI/2 : slip.h;
-    const x = offshore ? 195 : approach ? 0 : slip.x;
-    const startZ = offshore ? 1645 : approach ? 118.5 : slip.y;
+    const heading = offshore ? -Math.PI/2 : approach ? LV.start[2]*D2R : slip.h;
+    const startX = offshore ? 195 : approach ? LV.start[0]*GEO : slip.x;
+    const startZ = offshore ? 1645 : approach ? LV.start[1]*GEO : slip.y;
     const motion = newDyn(), point = new T3.Vector3();
     const peaks = {
       heave: [Infinity, -Infinity],
@@ -21,11 +21,12 @@ function replay(h, scenario) {
     };
     for(let i = 1; i <= 3600; i++){
       T = i * FIXED_STEP;
-      const z = startZ - (approach ? 2 * T : 0);
+      const travel = approach ? 2*T : 0;
+      const x = startX + travel*Math.cos(heading), z = startZ + travel*Math.sin(heading);
       pose(own,motion,x,z,heading,LEN,BEAM,0,0,FIXED_STEP);
       if(i <= 600) continue;
-      const bow = own.localToWorld(point.set(22.5,0,0)).y;
-      const stern = own.localToWorld(point.set(-22.5,0,0)).y;
+      const bow = own.localToWorld(point.set(.45*LEN,0,0)).y;
+      const stern = own.localToWorld(point.set(-.45*LEN,0,0)).y;
       const sample = {heave: motion.y, pitch: motion.rz, bowMinusStern: bow-stern};
       for(const [key, value] of Object.entries(sample)){
         peaks[key][0] = Math.min(peaks[key][0], value);

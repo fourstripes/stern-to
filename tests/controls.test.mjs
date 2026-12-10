@@ -168,22 +168,40 @@ test('repeated camera and restart keys do not retrigger one-shot actions',t=>{
   h.run('S.t=37');h.key('keydown','r',{target:'gl',repeat:true});assert.equal(h.read('S.t'),37);
 });
 
-test('Yacht view frames the boat while paused and restores the docking view',t=>{
+test('Yacht view cycles through both bridge wings while paused and restores docking',t=>{
   const h=fixture(t,{width:390,height:844});
   h.run("setShip('gow')");
   play(h);
   h.run('pitch=.33;zoomMul=2;rotv=.4;camOff.x=7;camOff.y=-4');
   h.click('pauseBtn');
   const docking=h.read('[pitch,zoomMul,rotv,topDown,chase,camOff.x,camOff.y]');
-  h.click('yachtView');
-  h.frame();
+  const time=h.read('S.t');
+  const view=()=>{h.click('yachtView');h.frame();};
+  view();
+  assert.equal(h.read('yachtCamera.mode'),1);
   assert.equal(h.element('yachtView').getAttribute('aria-pressed'),'true');
-  assert.ok(h.read('yachtCamera.corners.length')>0);
   assert.ok(h.read('Math.abs(camD-yachtViewDistance(yachtCamera,yawE+RP,pitchE))<1e-6'));
-  h.click('yachtView');
-  h.frame();
+
+  for(const [mode,side,label] of [[2,-1,'Port bridge wing'],[3,1,'Starboard bridge wing']]){
+    view();
+    assert.equal(h.read('yachtCamera.mode'),mode);
+    assert.equal(h.element('yachtViewStatus').textContent,label);
+    const direction=h.read(`(() => {
+      const forward=camera.getWorldDirection(new T3.Vector3());
+      const aft=forward.x*Math.cos(RP)+forward.z*Math.sin(RP);
+      const hud=-forward.x*Math.sin(yawE)-forward.z*Math.cos(yawE);
+      return {aft,hud,across:yachtCamera.wing.across};
+    })()`);
+    assert.ok(direction.aft < -.9,'the bridge wing looks aft');
+    assert.ok(direction.hud > .9,'navigation shares the camera bearing');
+    assert.equal(Math.sign(direction.across),side);
+  }
+
+  view();
   assert.equal(h.element('yachtView').getAttribute('aria-pressed'),'false');
+  assert.equal(h.element('yachtViewStatus').textContent,'Docking overview');
   assert.deepEqual(h.read('[pitch,zoomMul,rotv,topDown,chase,camOff.x,camOff.y]'),docking);
+  assert.equal(h.read('S.t'),time);
   assert.deepEqual(h.errors,[]);
 });
 

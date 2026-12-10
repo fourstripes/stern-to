@@ -8,9 +8,10 @@ test('a dockhand walks via the quay when sent from one finger to the other', t =
   t.after(() => h.close());
   h.run('pick(2); start();');
   const result = h.read(`(() => {
-    const pierPost = x => bollards.filter(post => post.dock.cx === x)
-      .sort((a,b) => b.y-a.y)[0];
-    const from = pierPost(110), to = pierPost(126);
+    const pierPost = side => bollards.filter(post => post.dock.kind==='pier' &&
+      Math.abs(post.dock.cx-(slip.x+side*8*GEO))<.01)
+      .sort((a,b) => a.y-b.y)[0];
+    const from = pierPost(-1), to = pierPost(1);
     hands = [{x:from.x,y:from.y,post:from,route:[]}];
     sendHand(to);
     const hand = hands[0];
@@ -101,7 +102,8 @@ test('quay contact follows Gow-zilla’s flare and grounding excludes rigged fen
     S.fendN.fill(0);
     const hull=ownPoly(),waterline=ownPoly(false);
     const falseBowContact=[[40,3],[41,3],[41,4],[40,4]];
-    const bowFlareContact=[[35,3.1],[36,3.1],[36,3.8],[35,3.8]];
+    const flareOverhang=(testGowModel.waterline.halfWidth(35.5)+testGowModel.flare.halfWidth(35.5))*.5;
+    const bowFlareContact=[[35,flareOverhang],[36,flareOverhang],[36,flareOverhang+.15],[35,flareOverhang+.15]];
     const aftContact=(section,from,to,nearSide,farSide)=>[
       [section.stern+from,nearSide],[section.stern+to,nearSide],
       [section.stern+to,farSide],[section.stern+from,farSide],
@@ -113,6 +115,7 @@ test('quay contact follows Gow-zilla’s flare and grounding excludes rigged fen
       grounding,
       clearsUnderRake:!sat(hull,falseBowContact),
       contactsBowFlare:!!sat(hull,bowFlareContact),
+      clearsBelowBowFlare:!sat(waterline,bowFlareContact),
       contactsSternFlare:!!sat(hull,sternFlareContact),
       contactsSternWaterline:!!sat(waterline,sternWaterlineContact),
       clearsRoundedCorner:!sat(waterline,falseSternContact),
@@ -122,6 +125,7 @@ test('quay contact follows Gow-zilla’s flare and grounding excludes rigged fen
   assert.deepEqual(result.grounding, [true,true,true]);
   assert.equal(result.clearsUnderRake, true);
   assert.equal(result.contactsBowFlare, true);
+  assert.equal(result.clearsBelowBowFlare, true);
   assert.equal(result.contactsSternFlare, true);
   assert.equal(result.contactsSternWaterline, true);
   assert.equal(result.clearsRoundedCorner, true);

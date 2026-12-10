@@ -358,10 +358,12 @@ test('larger harbour routes receive a transit allowance without changing the ela
   }
 });
 
-test('the Inner Basin departure allowance stops at the departure scoring boundary', t => {
+test('departure allowance stops growing once the exit is beyond the scoring boundary', t => {
   const h = game(t);
   const allowances = h.read(`['super','ls','gow'].map(id=>{
     setShip(id);pick(2);start();
+    // Use a distant exit to exercise the cap regardless of where the route starts in the harbour.
+    LV={...LV,start:[LV.slip.x+350,LV.slip.y,0]};
     return scoredLegTime(true);
   })`);
   assert.equal(allowances[0],120);

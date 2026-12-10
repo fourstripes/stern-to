@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261208-gow-model">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261210-yacht-fleet">
+<link rel="stylesheet" href="assets/game.css?v=20261210-harbour-docking">
 <link rel="stylesheet" href="assets/helm.css?v=20261209-helm-spacing">
 </head>
 <body>
@@ -52,11 +52,12 @@
       <div><dt>Heading · N<span id="nMark">↑</span></dt><dd id="iHdg">000°</dd></div>
       <div class="opt"><dt>Rudder</dt><dd><span id="rudN">▲</span> <span id="iRud">0°</span></dd></div>
       <div><dt>Wind</dt><dd><span id="wArrow">↑</span> <span id="iWind">0</span><small>kn</small></dd></div>
-      <div class="opt"><dt>To berth</dt><dd id="iDist">0<small>m</small></dd></div>
+      <div class="opt"><dt id="distanceLabel">To berth</dt><dd id="iDist">0<small>m</small></dd></div>
     </dl>
     <span class="nav" title="Where to go next"><svg id="navA" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".45"/><path d="M12 3.5l5.5 13.5-5.5-3.2-5.5 3.2z" fill="currentColor"/></svg><b id="navL">Berth</b><span id="navD">0 m</span></span>
     <div class="hud-actions">
       <button type="button" class="btn" id="yachtView" aria-pressed="false" aria-label="Yacht view" title="Yacht view"><span class="helm-face"><span class="yacht-view-label">Yacht view</span><span class="yacht-view-short" aria-hidden="true">View</span></span></button>
+      <span class="sr-only" id="yachtViewStatus" role="status" aria-atomic="true"></span>
       <button type="button" class="btn" id="pauseBtn" aria-pressed="false"><span class="helm-face" id="pauseLabel">Pause</span></button>
       <button type="button" class="btn" id="menuBtn"><span class="helm-face">Menu</span></button>
     </div>
@@ -197,7 +198,7 @@
           <h1 id="menuTitle">Stern<span>-</span>To</h1>
           <div id="activePlayers" class="active-players" role="status" hidden><span>Active now</span><b id="activePlayersValue"></b></div>
         </div>
-        <div class="eyebrow" id="spec" aria-live="polite">2 × 1,200 kW · about 16 kn</div>
+        <div class="ship-status" id="spec" role="status"></div>
       </div>
       <div class="shipsel" id="shipSel" role="group" aria-label="Yachts"></div>
       <div class="berths" id="berths"></div>
@@ -269,7 +270,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261210-yacht-fleet"></script>
+<script type="module" src="src/main.js?v=20261210-harbour-docking"></script>
 
 
 </body>

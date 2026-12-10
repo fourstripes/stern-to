@@ -54,6 +54,7 @@ function game() {
   vm.runInContext(`
     const KN=1.94384,D2R=Math.PI/180,TAU=Math.PI*2;
     const sgn=Math.sign,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>(a+b)/2;
+    ${between('const MISSION_I=', '\n')}
     ${between('const ssm=', 'const formPoint')}
     ${between('/* ---------- ship ---------- */', '/* ---------- state ---------- */')}
     const WV=buildWaves(env),waterSettings={ocean:null};

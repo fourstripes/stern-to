@@ -28,15 +28,15 @@ function castLine(h, index) {
     const from = [line.fx, line.fy], to = [line.bol.x, line.bol.y];
     const dock = obstacles.find(o => o.kind === 'pier' && inside(to, o.p));
     const obstructions = obstacles.filter(o => o !== dock && !segmentClear(from, to, [o.p]));
-    return { state: line.state, pierX: dock?.cx, obstructions: obstructions.map(o => o.kind) };
+    return { state: line.state, pierX: dock && (dock.cx-slip.x)/GEO, obstructions: obstructions.map(o => o.kind) };
   })()`);
 }
 
 test('a stern line at the Inner Basin entrance uses the near finger without crossing a neighbour', t => {
   const h = createGameHarness();
   t.after(() => h.close());
-  placeYacht(h, { level: 2, x: 1, y: 36, heading: .35 });
-  assert.deepEqual(castLine(h, 3), { state: 'throw', pierX: 126, obstructions: [] });
+  placeYacht(h, { level: 2, x: -1, y: -36, heading: .35 });
+  assert.deepEqual(castLine(h, 3), { state: 'throw', pierX: -8, obstructions: [] });
 });
 
 test('a spring across the Owner berth entrance lands on the first finger in its path', t => {
@@ -55,14 +55,14 @@ test('two bow lines stay in the Owner berth even if a farther finger is visible 
 });
 
 for (const berth of [
-  { name: 'Inner Basin', level: 2, stage: 0, piers: [252, 220] },
-  { name: 'Owner’s berth', level: 3, stage: 2, piers: [-16, 16] },
+  { name: 'Inner Basin', level: 2, stage: 0 },
+  { name: 'Owner’s berth', level: 3, stage: 2 },
 ]) {
   test(`both Gow-zilla bow lines lead forward to their own fingers at ${berth.name}`, t => {
     const h = createGameHarness();
     t.after(() => h.close());
     placeYacht(h, { ship: 'gow', level: berth.level, stage: berth.stage, x: 0, y: 0, heading: 0 });
-    for (const [index, pierX] of berth.piers.entries()) {
+    for (const [index, pierX] of [-8, 8].entries()) {
       assert.deepEqual(castLine(h, index), { state: 'throw', pierX, obstructions: [] });
       const [ahead, reach] = h.read(`(() => {
         const line = lines[${index}];
@@ -78,9 +78,9 @@ for (const berth of [
 test('Gow-zilla bow lines use the adjoining Inner Basin fingers when berthed bow-in', t => {
   const h = createGameHarness();
   t.after(() => h.close());
-  placeYacht(h, { ship: 'gow', level: 2, x: -.9, y: -5.2, heading: Math.PI });
-  assert.deepEqual(castLine(h, 0), { state: 'throw', pierX: 220, obstructions: [] });
-  assert.deepEqual(castLine(h, 1), { state: 'throw', pierX: 252, obstructions: [] });
+  placeYacht(h, { ship: 'gow', level: 2, x: .9, y: 5.2, heading: Math.PI });
+  assert.deepEqual(castLine(h, 0), { state: 'throw', pierX: 8, obstructions: [] });
+  assert.deepEqual(castLine(h, 1), { state: 'throw', pierX: -8, obstructions: [] });
 });
 
 test('lines on neighbouring yachts leave their fairleads toward their own side of the pier', t => {

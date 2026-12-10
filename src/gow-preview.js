@@ -184,18 +184,25 @@ function fitGowReflections(batches) {
 }
 
 export async function loadGowPreview() {
-  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261210-gow-fairing', import.meta.url);
+  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261210-gow-long-taper', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
-  const group = new T3.Group(), batches = new Map(), hull = [], decks = [], hawse = [];
+  const group = new T3.Group(), batches = new Map(), hull = [], decks = [];
   group.name = 'Gow-zilla • Y706 exterior';
   scene.updateMatrixWorld(true);
+  const markerPosition = name => scene.getObjectByName(name)?.getWorldPosition(new T3.Vector3()).applyMatrix4(scale);
+  const markerPair = suffix => {
+    const port = markerPosition('Port_' + suffix), starboard = markerPosition('Starboard_' + suffix);
+    if (port && starboard && port.z * starboard.z < 0) return [port, starboard].sort((a, b) => a.z - b.z);
+  };
+  const seats = markerPair('hawse_seat');
+  const hawse = seats ?? [];
   scene.traverse(object => {
     if (!object.isMesh || /^Navigation_lamp/i.test(object.name)) return;
     const geometry = object.geometry.clone();
     geometry.applyMatrix4(new T3.Matrix4().multiplyMatrices(scale, object.matrixWorld));
     if (/^Lofted_hull/i.test(object.name)) hull.push(geometry);
     if (deckSurface.test(object.name) || deckSurface.test(object.parent.name)) decks.push(geometry);
-    if (/^Dark_anchor_recess/i.test(object.name)) {
+    if (!seats && /^Dark_anchor_recess/i.test(object.name)) {
       geometry.computeBoundingBox();
       const center = geometry.boundingBox.getCenter(new T3.Vector3());
       hawse[center.z < 0 ? 0 : 1] = center;
@@ -229,16 +236,8 @@ export async function loadGowPreview() {
     triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
   }
   const point = (x, y, z) => [x * sx, y * sx, z * sz];
-  const mountPoint = (name, fallback) => {
-    const marker = scene.getObjectByName(name);
-    return marker ? marker.getWorldPosition(new T3.Vector3()).applyMatrix4(scale).toArray() : point(...fallback);
-  };
-  const washPair = suffix => {
-    const markers = ['Port', 'Starboard'].map(side => scene.getObjectByName(`${side}_${suffix}`));
-    if (markers.some(marker => !marker)) return undefined;
-    return markers.map(marker => marker.getWorldPosition(new T3.Vector3()).applyMatrix4(scale).toArray())
-      .sort((a,b) => a[2] - b[2]);
-  };
+  const mountPoint = (name, fallback) => markerPosition(name)?.toArray() ?? point(...fallback);
+  const washPair = suffix => markerPair(suffix)?.map(position => position.toArray());
   const washFittings = {
     bow: washPair('bow_thruster_outlet'),
     stern: washPair('stern_thruster_outlet'),

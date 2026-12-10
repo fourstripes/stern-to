@@ -165,7 +165,7 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   background:var(--panel-solid);border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;z-index:2}
 .berth{display:contents}
 .hud-actions{order:4;display:flex;align-items:center;gap:6px;flex:none;pointer-events:auto}
-#app .hud-actions #yachtView{width:72px}
+#app .hud-actions #yachtView{width:96px}
 .yacht-view-short{display:none}
 @media (max-width:560px){
   #app .hud-actions #yachtView{width:44px}
@@ -225,7 +225,7 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 #menu .hd{grid-area:head;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
 #menu h1{font-size:36px}
 #menu .shipsel{grid-area:ship}#menu .berths{grid-area:berths;grid-template-columns:1fr 1fr}#menu .conds{grid-area:conds}#menu .acts{grid-area:acts}
-#menu .bc{grid-template-columns:minmax(0,1fr);gap:1px;padding:8px 10px}
+#menu .bc{grid-template-columns:minmax(0,1fr);align-items:center;padding:8px 10px}
 #menu .bc strong{font-size:16px}
 #menu .bc .cond{grid-row:auto;grid-column:auto;text-align:left;font-size:12px;align-self:start}
 #menu .acts .btn{flex:1 1 90px}
@@ -387,6 +387,8 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   .inst dd small{font-size:8px;margin-inline-start:2px}
   .nav{margin-left:0;gap:3px;font-size:11px;padding:1px 5px 1px 2px}
   .nav svg{width:16px;height:16px;flex:none}
+  #navD[data-gate]{font-size:0}
+  #navD[data-gate]::after{content:attr(data-gate);font-size:11px}
   .hud-actions{gap:4px}
 }
 @container hud-readouts (max-width:193px){
@@ -670,9 +672,12 @@ html #app.mooring-split .dock{max-width:470px}
 #app #gLines #anchorChain{grid-column:1;font-size:14px;padding:2px 0}
 
 /* menu: the three harbours on one row, Mission and Explore beneath */
-#menu .berths{grid-template-columns:repeat(12,minmax(0,1fr))}#menu .berths .bc{grid-column:span 3}#menu .berths .bc.reefrun{order:1}#menu .berths .bc.mission,#menu .berths .bc.explore{grid-column:span 6;order:2}
-#menu .berths .bc em{font-size:11.5px;line-height:1.3}
-#menu .berths .bc em{grid-row:auto}
+#menu .berths{grid-template-columns:repeat(12,minmax(0,1fr))}
+#menu .berths .bc{grid-column:span 4}
+#menu .berths .bc:is(.mission,.explore,.reefrun,.canalrun){grid-column:span 3}
+@media (max-width:400px){
+  #menu .berths .bc:is(.mission,.explore,.reefrun,.canalrun){grid-column:span 6}
+}
 /* Scale menu type with its panel and wrap longer labels at word boundaries. */
 #menu .hd,#menu .shipsel,#menu .berths,#menu .mstart,#menu .conds,#menu .acts{container-type:inline-size}
 #menu h1{font-size:clamp(20px,11cqi,36px);white-space:nowrap}
@@ -681,11 +686,11 @@ html #app.mooring-split .dock{max-width:470px}
 #menu .active-players{display:flex;align-items:center;gap:5px;padding:3px 7px;border:1px solid var(--line);border-radius:999px;font-size:clamp(9px,3cqi,12px);color:var(--ink);white-space:nowrap}
 #menu .active-players[hidden]{display:none}
 #menu .active-players b{font-variant-numeric:tabular-nums}
-#menu .eyebrow{font-size:clamp(7px,2.75cqi,12px);letter-spacing:clamp(.04em,.6cqi,.16em);white-space:nowrap}
+#menu .ship-status{color:var(--dim);font-size:clamp(11px,3cqi,14px)}
+#menu .ship-status:empty{position:absolute}
 #menu .shipsel .btn{font-size:clamp(9px,3.8cqi,14px);text-wrap:balance}
 #menu .berths .bc{padding:clamp(5px,1.8cqi,8px) clamp(4px,1.6cqi,10px);min-width:0}
 #menu .berths .bc strong{font-size:clamp(7px,3.45cqi,16px);letter-spacing:.01em;text-wrap:balance}
-#menu .berths .bc em{font-size:clamp(7px,2.4cqi,11.5px);text-wrap:balance}
 #menu .berths .bc .cond{font-size:clamp(7px,2.4cqi,12px)}
 #menu .mstart,#menu .mstart .btn{font-size:clamp(8px,2.6cqi,11px)}
 @media (max-width:360px), (orientation:landscape) and (max-height:560px) and (max-width:620px){
