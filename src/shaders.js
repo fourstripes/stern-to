@@ -408,20 +408,22 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     vec3 c=mix(body+sss,sky(R,(uLow>0.||dist>520.)?-1.:0.),skyWeight);
     float surfacedWash=0.;
     // The refracted ray sees a shallow bubble layer and a deeper, bluer layer.
-    if(uThrustWashArea.w>.5&&foot<2.8&&all(greaterThanEqual(p,uThrustWashBounds.xy))&&all(lessThanEqual(p,uThrustWashBounds.zw))){
+    if(uThrustWashArea.w>0.&&foot<2.8&&all(greaterThanEqual(p,uThrustWashBounds.xy))&&all(lessThanEqual(p,uThrustWashBounds.zw))){
       vec3 ray=refract(-V,normalize(mix(normalize(baseNormal),n,.34)),.75);
       float path=1./max(.42,-ray.y);
       vec2 drift=ray.xz*path;
       vec2 shallowP=p+.53*drift,deepP=p+1.85*drift;
-      vec2 nearUv=(shallowP-uThrustWashArea.xy)*uThrustWashArea.z+.5;
-      vec2 farUv=(deepP-uThrustWashArea.xy)*uThrustWashArea.z+.5;
-      vec2 surfaceUv=(p-uThrustWashArea.xy)*uThrustWashArea.z+.5;
-      float nearWash=texture2D(tThrustWash,nearUv).r;
+      vec2 nearUv=(shallowP-uThrustWashArea.xy)*uThrustWashArea.zw+.5;
+      vec2 farUv=(deepP-uThrustWashArea.xy)*uThrustWashArea.zw+.5;
+      vec2 surfaceUv=(p-uThrustWashArea.xy)*uThrustWashArea.zw+.5;
+      vec4 nearField=texture2D(tThrustWash,nearUv);
+      float nearWash=nearField.r;
       float farWash=texture2D(tThrustWash,farUv).g*exp(-.21*path);
       surfacedWash=texture2D(tThrustWash,surfaceUv).b;
       float density=nearWash+farWash;
-      if(density>.008){
+      if(density>.001){
         float shallow=nearWash/density;
+        float bowShare=clamp(nearField.a/density,0.,1.);
         float grain=.54;
         float detail=(1.-smoothstep(.18,.80,foot))*(1.-.46*uLow);
         if(detail>.02){
@@ -432,9 +434,11 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
           grain=mix(grain,smoothstep(.22,.83,.55*fold+.45*knots),detail);
         }
         vec3 bubbles=mix(vec3(.043,.23,.34),vec3(.105,.39,.46),shallow);
+        bubbles+=vec3(.024,.047,.043)*bowShare;
         bubbles*=.62+.62*grain;
         bubbles+=vec3(.065,.16,.15)*smoothstep(.54,.93,grain)*shallow;
-        float opacity=(.67+.21*grain)*(1.-exp(-density*3.2))*(1.-.64*skyWeight)*(1.-smoothstep(1.4,2.8,foot));
+        float opacity=(.67+.21*grain)*(1.-exp(-density*3.2))*smoothstep(.001,.022,density)
+          *(1.-.64*skyWeight)*(1.-smoothstep(1.4,2.8,foot));
         c=mix(c,bubbles*(.74+.26*max(dot(n,Ls),0.)),opacity);
       }
     }
@@ -676,11 +680,11 @@ export const WAKE_RIDGE_FRAG=`varying vec3 vRidge;
     gl_FragColor=vec4(vRidge.y*vec2(crest,trough),0.,1.);
   }`;
 
-export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis,aSurface;attribute vec3 aFlow;
+export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis,aSurface,aFlow;
   uniform vec4 uArea;
   varying vec2 vLocal,vBubble;
   varying vec3 vSurface;
-  varying vec3 vFlow;
+  varying vec4 vFlow;
   void main(){
     vec2 along=aAxis.xy,across=vec2(-along.y,along.x);
     vec2 delta=aSurface.xy-aParcel.xy;
@@ -692,13 +696,13 @@ export const THRUST_WASH_VERT=`attribute vec4 aParcel,aAxis,aSurface;attribute v
     vSurface=vec3((local-air)/max(.05,aSurface.z),aSurface.w);
     vFlow=aFlow;
     vBubble=aParcel.zw;
-    gl_Position=vec4((p-uArea.xy)*(2.*uArea.z),0.,1.);
+    gl_Position=vec4((p-uArea.xy)*(2.*uArea.zw),0.,1.);
   }`;
 
 export const THRUST_WASH_FRAG=SKY_GLSL+`
   varying vec2 vLocal,vBubble;
   varying vec3 vSurface;
-  varying vec3 vFlow;
+  varying vec4 vFlow;
   void main(){
     vec2 q=vLocal;
     float phase=vFlow.x,spin=vFlow.y,spread=vFlow.z;
@@ -727,5 +731,5 @@ export const THRUST_WASH_FRAG=SKY_GLSL+`
       float edge=1.-smoothstep(.14,.98,length(air)+.24*(bubbles-.48));
       surface=vSurface.z*edge*(.15+.85*smoothstep(.29,.77,bubbles));
     }
-    gl_FragColor=vec4(density*vec2(nearWeight,1.-nearWeight),surface,1.);
+    gl_FragColor=vec4(density*vec2(nearWeight,1.-nearWeight),surface,density*nearWeight*vFlow.w);
   }`;

@@ -10,7 +10,7 @@ const scale = new T3.Matrix4().makeScale(sx, sx, sz);
 
 // The glTF has a flat design waterline. Sample the actual hull before batching
 // so running foam and fenders can follow the visual shell.
-function hullSection(geometries, height) {
+export function hullSection(geometries, height, {fullLength = true} = {}) {
   const segments = [];
   for (const geometry of geometries) {
     const pos = geometry.getAttribute('position');
@@ -32,7 +32,9 @@ function hullSection(geometries, height) {
   }
   const bow = Math.max(...segments.map(([, b]) => b[0]));
   const stern = Math.min(...segments.map(([a]) => a[0]));
-  if (!(bow > 20 && stern < -20)) throw new Error('The preview hull section is incomplete');
+  if (!(bow > stern) || (fullLength && !(bow > 20 && stern < -20))) {
+    throw new Error('The yacht section is incomplete');
+  }
   const widthAt = x => {
     let width = 0;
     for (const [[xa, za], [xb, zb]] of segments) {
@@ -58,7 +60,7 @@ function hullSection(geometries, height) {
 
 // Index walkable surfaces along the yacht. Crew can query the visible deck
 // underfoot without ray-casting through the roof, furniture or hull.
-function deckSampler(geometries) {
+export function deckSampler(geometries, includeTriangle = null) {
   const bins = new Map();
   const binAt = x => Math.floor(x / 2);
   for (const geometry of geometries) {
@@ -70,7 +72,7 @@ function deckSampler(geometries) {
       const [a,b,c] = points;
       const abx = b.x-a.x, abz = b.z-a.z, acx = c.x-a.x, acz = c.z-a.z;
       const area = abx*acz-abz*acx;
-      if (Math.abs(area) < 1e-8) continue;
+      if (Math.abs(area) < 1e-8 || (includeTriangle && !includeTriangle(points, area))) continue;
       const minX = Math.min(a.x,b.x,c.x), maxX = Math.max(a.x,b.x,c.x);
       const triangle = {points, minX, maxX, abx, abz, acx, acz, area};
       for (let bin = binAt(minX); bin <= binAt(maxX); bin++) {
@@ -231,6 +233,17 @@ export async function loadGowPreview() {
     const marker = scene.getObjectByName(name);
     return marker ? marker.getWorldPosition(new T3.Vector3()).applyMatrix4(scale).toArray() : point(...fallback);
   };
+  const washPair = suffix => {
+    const markers = ['Port', 'Starboard'].map(side => scene.getObjectByName(`${side}_${suffix}`));
+    if (markers.some(marker => !marker)) return undefined;
+    return markers.map(marker => marker.getWorldPosition(new T3.Vector3()).applyMatrix4(scale).toArray())
+      .sort((a,b) => a[2] - b[2]);
+  };
+  const washFittings = {
+    bow: washPair('bow_thruster_outlet'),
+    stern: washPair('stern_thruster_outlet'),
+    propeller: washPair('propeller_hub'),
+  };
   const outletMaterial = new T3.MeshStandardMaterial({color:0x101b24,roughness:.52});
   for (const side of [-1,1]) {
     const outlet = new T3.Mesh(new T3.BoxGeometry(.60,.21,.045),outletMaterial);
@@ -238,7 +251,7 @@ export async function loadGowPreview() {
     group.add(outlet);
   }
   return {
-    group, waterline, flare, hawseSection, glass, point, triangles, setReflectionNight,
+    group, waterline, flare, hawseSection, glass, point, triangles, washFittings, setReflectionNight,
     mastheadLight: mountPoint('Masthead_light_mount', [-8.51, 25.04, 0]),
     anchorPoleMount: mountPoint('Anchor_pole_mount', [-8.8, 17, 0]),
     ...deck,

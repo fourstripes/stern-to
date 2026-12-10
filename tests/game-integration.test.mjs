@@ -9,6 +9,30 @@ function game(t, options) {
   return harness;
 }
 
+test('the three standard sizes reuse the 50 m model and named yachts occupy their own selector row', t => {
+  const h = game(t);
+  const rows = [...h.element('shipSel').children];
+  assert.deepEqual(rows.map(row => [...row.children].map(button => button.textContent)), [
+    ['50 m · 500 t', '74 m · 1,500 t', '102 m · 3,350 t'],
+    ['M/Y Gow-zilla', 'Luminance'],
+  ]);
+  const baseMeshes = h.read('ownModel.children.map(mesh=>mesh.geometry.uuid)');
+  for (const [id, length, beam, mass, hasSternThruster] of [
+    ['super', 50, 9.4, 500e3, false],
+    ['ls', 74, 12.6, 1.5e6, false],
+    ['standard102', 102, 15.6, 3.35e6, true],
+  ]) {
+    h.click(`[data-ship="${id}"]`);
+    h.frame();
+    assert.deepEqual(h.read('[LEN,BEAM,SHIPS[shipId].m]'), [length, beam, mass]);
+    assert.deepEqual(h.read('ownModel.scale.toArray()'), [length / 50, length / 50, beam / 9.4]);
+    assert.deepEqual(h.read('ownModel.children.map(mesh=>mesh.geometry.uuid)'), baseMeshes);
+    assert.equal(h.element(`[data-ship="${id}"]`).getAttribute('aria-pressed'), 'true');
+    assert.equal(h.element('sternThrRow').hidden, !hasSternThruster);
+  }
+  assert.deepEqual(h.errors, []);
+});
+
 function finiteScene(h, label) {
   assert.equal(h.run(`(() => {
     let finite = camera.projectionMatrix.elements.every(Number.isFinite);

@@ -1,7 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { loadGowPreview } from '../../src/gow-preview.js';
 
-export async function localGowModel() {
+export function localGowModel() {
+  return withLocalModelEnvironment(loadGowPreview);
+}
+
+export async function withLocalModelEnvironment(load) {
   const originalFetch = globalThis.fetch;
   const browserPrimitives = {
     self: globalThis,
@@ -21,7 +25,7 @@ export async function localGowModel() {
     .map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   try {
     Object.assign(globalThis, browserPrimitives);
-    return await loadGowPreview();
+    return await load();
   } finally {
     for (const [name, descriptor] of Object.entries(previous)) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);

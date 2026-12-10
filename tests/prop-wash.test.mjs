@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameHarness } from './helpers/game-harness.mjs';
+import { localGowModel } from './helpers/local-gow-model.mjs';
 
 function play(t) {
   const h = createGameHarness();
@@ -102,16 +103,44 @@ test('Gow-zilla emits simultaneous subsurface plumes at separate bow and stern t
     setShip('gow');
     Object.assign(S,{x:0,y:0,psi:0,thrAct:.8,sternThrAct:-.8});
     updateThrustWash([0,0],FIXED_STEP,0,0);
-    const first = S.thrustWash.map(({source,x,y,depth,surfaceAge})=>({source,x,y,depth,surfaceAge}));
+    renderUnderwaterWash();
+    const first = S.thrustWash.map(({source,x,y,depth,surfaceAge},i)=>({source,x,y,depth,surfaceAge,tint:thrustWashFlow.getW(i)}));
     S.thrAct=S.sternThrAct=0;
     for(let i=0;i<120;i++)updateThrustWash([0,0],FIXED_STEP,0,0);
     return {first,bothSurfaced:S.thrustWash.every(q=>q.surfaceAge>=0&&q.surfaceStrength>0)};
   })()`);
   assert.deepEqual(result.first.map(q => q.source), [2, 3]);
+  assert.deepEqual(result.first.map(q => q.tint), [1, 0]);
   assert.ok(result.first[0].x > 35 && result.first[0].y < 0);
   assert.ok(result.first[1].x < -35 && result.first[1].y > 0);
   assert.ok(result.first.every(q => q.depth > 0 && q.surfaceAge < 0));
   assert.ok(result.bothSurfaced);
+});
+
+test('the imported Gow-zilla emits wash from its fitted propellers and thruster outlets', async t => {
+  const model = await localGowModel();
+  const game = play(t);
+  game.window.testGow = model;
+  const result = game.read(`(() => {
+    importedModels.set('gow',testGow);setShip('gow');
+    Object.assign(S,{x:0,y:0,psi:0,u:0,thrAct:.8,sternThrAct:-.8,thrustWash:[]});
+    updateThrustWash([.8,.8],FIXED_STEP,0,0);
+    return {
+      arms:[physics.propAlong,physics.thrusterArm,physics.sternThrusterArm],
+      plumes:S.thrustWash.map(({source,x,y,depth})=>({source,x,y,depth}))
+    };
+  })()`);
+  assert.deepEqual(result.arms.map(v => Math.round(v * 100)), [-4916,4080,-4284]);
+  const fittings = [model.washFittings.propeller[0], model.washFittings.propeller[1],
+    model.washFittings.bow[0], model.washFittings.stern[1]];
+  assert.deepEqual(result.plumes.map(p => p.source), [0,1,2,3]);
+  for (const {source, x, y, depth} of result.plumes) {
+    const [along, height, lateral] = fittings[source];
+    const tunnelClearance = source >= 2 ? Math.sign(lateral) * .10 : 0;
+    assert.ok(Math.abs(x - along) < .001);
+    assert.ok(Math.abs(y - lateral - tunnelClearance) < .001);
+    assert.ok(Math.abs(depth + height) <= -height * .101);
+  }
 });
 
 test('both tunnels leave shallower, smaller and lighter wash than the main screws', t => {
@@ -168,4 +197,52 @@ test('a released plume broadens, feeds surface bubbles and fades as the same was
   assert.ok(plume.carried.surfaceY < plume.start.y && plume.carried.separation > .6);
   assert.ok(plume.carried.surfaceSpeed < plume.carried.speed);
   assert.ok(plume.carried.shed > 0 && plume.cleared);
+});
+
+test('short thrust fades sooner than sustained thrust, with a longer faint tail at cruising speed', t => {
+  const h = play(t);
+  const [burst, sustained, cruise] = h.read(`(() => {
+    const sample=(speed,seconds)=>{
+      reset();
+      Object.assign(S,{x:0,y:0,psi:0,u:speed});
+      for(let i=0;i<seconds*60;i++)updateThrustWash([.88,0],1/60,0,0);
+      const parcel=S.thrustWash.at(-1),initialRadius=parcel.radius;
+      const drift=ticks=>{for(let i=0;i<ticks;i++)updateThrustWash([0,0],1/60,0,0);};
+      drift(60);
+      const earlyRadius=parcel.radius;
+      drift(360);
+      const retained=S.thrustWash.includes(parcel),tail=retained?parcel.strength/parcel.density:0;
+      drift(660);
+      return {life:parcel.life,initialRadius,earlyRadius,retained,tail,cleared:S.thrustWash.length===0};
+    };
+    return [sample(0,.3),sample(0,6),sample(9,6)];
+  })()`);
+  assert.ok(burst.earlyRadius > 2 * burst.initialRadius);
+  assert.ok(!burst.retained && sustained.retained && cruise.retained);
+  assert.ok(burst.life < sustained.life && sustained.life < cruise.life);
+  assert.ok(sustained.tail > 0 && cruise.tail > sustained.tail && cruise.tail < .25);
+  assert.ok([burst, sustained, cruise].every(sample => sample.cleared));
+});
+
+test('the render field follows the full wash trail past the old stern cutoff', t => {
+  const h = play(t);
+  const field = h.read(`(() => {
+    setShip('gow');
+    Object.assign(S,{x:0,y:0,psi:.31,u:9.26,v:0,r:0});
+    for(let i=0;i<17*60;i++){
+      S.x+=S.u*Math.cos(S.psi)/60;
+      S.y+=S.u*Math.sin(S.psi)/60;
+      updateThrustWash([.88,.88],1/60,0,0);
+    }
+    renderUnderwaterWash();
+    const area=U.uThrustWashArea.value,bounds=U.uThrustWashBounds.value;
+    const parcels=S.thrustWash.filter(q=>q.strength>=.002||q.surfaceStrength>=.002);
+    const beyondOldCutoff=parcels.filter(q=>S.x-q.x>83).length;
+    const paddedBoundsFit=Math.abs(bounds.x-area.x)*area.z<.5&&Math.abs(bounds.z-area.x)*area.z<.5
+      &&Math.abs(bounds.y-area.y)*area.w<.5&&Math.abs(bounds.w-area.y)*area.w<.5;
+    return {beyondOldCutoff,paddedBoundsFit,active:thrustWashGeometry.instanceCount,expected:parcels.length};
+  })()`);
+  assert.ok(field.beyondOldCutoff > 0);
+  assert.ok(field.paddedBoundsFit);
+  assert.equal(field.active, field.expected);
 });

@@ -174,6 +174,7 @@ export function createGameHarness(options = {}) {
   let inspector;
   try {
     inspector = window.startGame({
+      loadLuminanceModel: options.loadLuminanceModel,
       onPresenceMode: options.onPresenceMode,
       onReady() {
         readyCount++; lifecycleEvents.push('ready');

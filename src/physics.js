@@ -25,10 +25,11 @@ export function createVesselPhysics(ship) {
     mx: 1.17 * ship.m, my: 1.6 * ship.m,
     iz: 1.45e8 * (ship.m / 5e5) * areaScale, // a big, heavy hull: slow to start a turn and slow to stop one
     thrustAhead: ship.tA, thrustAstern: ship.tS, idleAheadShaft,
-    propArm: 3.2 * beamScale,
-    thrusterForce: ship.thr, thrusterArm: 20 * lengthScale,
+    propArm: ship.propArm ?? 3.2 * beamScale,
+    propAlong: ship.propAlong ?? -24.1 * lengthScale,
+    thrusterForce: ship.thr, thrusterArm: ship.bowThrusterArm ?? 20 * lengthScale,
     sternThrusterForce: ship.sternThr ?? 0,
-    sternThrusterArm: -21 * lengthScale,
+    sternThrusterArm: ship.sternThrusterArm ?? -21 * lengthScale,
     surgeLinear,
     // Propeller thrust falls away as the boat gathers way (T = T0 n|n| - k |n| u). k and the quadratic hull drag are
     // fitted so that, at full power and the rated top speed, thrust times speed is a realistic 60% of the engines'
@@ -37,7 +38,7 @@ export function createVesselPhysics(ship) {
     swayLinear: 20000 * areaScale, swayQuadratic: 72000 * areaScale,
     yawLinear: 4e6 * yawScale, yawQuadratic: 1.6e8 * yawScale * lengthScale,
     yawSurge: 1.5e6 * yawScale,
-    rudderArm: -23 * lengthScale, rudderCoefficient: 6000 * areaScale
+    rudderArm: ship.rudderArm ?? -23 * lengthScale, rudderCoefficient: 6000 * areaScale
   });
 }
 

@@ -57,7 +57,7 @@ test('Gow-zilla crew stay on the imported deck during fender and anchor work', a
   t.after(() => h.close());
   h.window.testGowModel = model;
   const result = h.read(`(() => {
-    candidate=testGowModel;setShip('gow');pick(2);start();S.x=slip.x;S.y=slip.y;
+    importedModels.set('gow',testGowModel);setShip('gow');pick(2);start();S.x=slip.x;S.y=slip.y;
     let offDeck=0, stepJumps=0, previous=[];
     const advance = seconds => {
       for(let tick=0;tick<60*seconds;tick++){
@@ -77,7 +77,7 @@ test('Gow-zilla crew stay on the imported deck during fender and anchor work', a
     const anchors=S.anchors.length,bowAtWork=crew[0].visible;
     lockAnchors();advance(8);
     const person=crew[1],foot=person.position.clone();
-    const rejected=placeGowDeckhand(person,foot.x,BEAM,true,true)===false && person.position.equals(foot);
+    const rejected=placeImportedDeckhand(person,foot.x,BEAM,true,true)===false && person.position.equals(foot);
     return {offDeck,stepJumps,deployed,stowed,anchors,bowAtWork,bowReturned:!crew[0].visible,rejected};
   })()`);
   assert.deepEqual(result, {offDeck:0, stepJumps:0, deployed:[6,6], stowed:[0,0],
@@ -90,7 +90,7 @@ test('quay contact follows Gow-zilla’s flare and grounding excludes rigged fen
   t.after(() => h.close());
   h.window.testGowModel = model;
   const result = h.read(`(() => {
-    candidate=testGowModel;
+    importedModels.set('gow',testGowModel);
     const grounding=[];
     for(const id of ['super','ls','gow']){
       setShip(id);start();Object.assign(S,{x:0,y:0,psi:0});

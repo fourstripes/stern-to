@@ -159,7 +159,7 @@ test('link capacity preserves both hawse connections and reuses geometry across 
 test('imported Gow-zilla anchors stow within the bow pockets and ease out on their chains',async t=>{
   const model=await localGowModel(),h=game(t);
   h.window.testGowModel=model;
-  h.run("candidate=testGowModel;setShip('gow');");
+  h.run("importedModels.set('gow',testGowModel);setShip('gow');");
   pose(h,poses[2]);
   const e=equipment(h),workingScale=h.run('anchorGear.anchorScale');
   const stowed=e.models.map((anchor,i)=>{

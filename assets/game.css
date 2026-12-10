@@ -115,8 +115,9 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   .track{height:92px}
 }
 .lever.neutral .knob{background:currentColor}
-.shipsel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.shipsel .btn{padding:9px 4px;letter-spacing:.06em}
+.shipsel{display:grid;gap:8px}
+.ship-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.shipsel .btn{min-height:44px;padding:7px 4px;letter-spacing:.04em}
 .shipsel .btn[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-fill)}
 /* results are a banner now: the game carries on underneath */
 #result{background:none;pointer-events:none;place-items:start center;}

@@ -2,10 +2,15 @@
    Pure data, shared by the game and its tests. Harbour coordinates are for the 50 m yacht; GEO scales them. */
 export const HULL=[[24,0],[23.3,.8],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3],[-25,-4.3],[-5,-4.7],[10,-4.5],[19,-2.9],[23.3,-.8]]; /* the stem is rounded, so contact starts where the bow visibly is */
 export const SHIPS={
- super:{name:'Superyacht',spec:'50 m · 500 t · 2 × 1,200 kW · about 16 kn',L:50,B:9.4,m:5e5,tA:180e3,tS:125e3,thr:30e3,kW:1200,kn:16},
- ls:{name:'Megayacht',spec:'74 m · 1,500 t · 2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,kW:2000,kn:17,geo:1.45},
+ super:{spec:'2 × 1,200 kW · about 16 kn',L:50,B:9.4,m:5e5,tA:180e3,tS:125e3,thr:30e3,kW:1200,kn:16},
+ ls:{spec:'2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,kW:2000,kn:17,geo:1.45},
+ standard102:{spec:'15.6 m beam · Twin screw · about 18 kn',L:102,B:15.6,m:3.35e6,tA:630e3,tS:420e3,thr:85e3,bowThrusterArm:33.5,sternThr:60e3,kW:3200,kn:18,geo:2,missionIsland:[420,307.5],berthFingerExtension:18},
  // Gross tonnage describes enclosed volume. Displacement and engine power are game estimates.
- gow:{name:'M/Y Gow-zilla',spec:'102 m · 4,014 GT · 2 × 3,200 kW · about 18 kn',L:102,B:15.4,m:3.25e6,tA:630e3,tS:420e3,thr:85e3,sternThr:60e3,kW:3200,kn:18,geo:2,missionIsland:[420,307.5],berthFingerExtension:18}
+ gow:{name:'M/Y Gow-zilla',spec:'102 m · 4,014 GT · 2 × 3,200 kW · about 18 kn',L:102,B:15.4,m:3.25e6,tA:630e3,tS:420e3,thr:85e3,sternThr:60e3,kW:3200,kn:18,geo:2,missionIsland:[420,307.5],berthFingerExtension:18},
+ luminance:{name:'Luminance',spec:'138.8 m · 21 m beam · Twin screw',L:138.8,B:21,m:8.1e6,tA:1.12e6,tS:.72e6,thr:135e3,
+   propArm:4.45,propAlong:-58.55,propDepth:3.55,rudderArm:-62.7,bowThrusterArm:52.65,bowThrusterDepth:2.15,kW:5600,kn:19,
+   sternThr:110e3,sternThrusterArm:-56.25,sternThrusterDepth:1.65,sternThrusterHalfWidth:7.77,
+   geo:2.5,missionIsland:[365,254],missionAnchorage:[300,268],berthFingerExtension:18}
 };
 export const LOOKS=[
  {hull:'#f3f5f6',side:'#c3ccd2',trim:'#22394a',deck:'#c8a878',s1:'#e4e9ec',s2:'#f6f8f9',s3:'#d9e0e4',wall:'#aeb9c0'},

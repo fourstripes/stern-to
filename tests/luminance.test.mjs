@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { loadLuminanceModel } from '../src/luminance-model.js';
+import { createGameHarness } from './helpers/game-harness.mjs';
+import { withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
+
+const luminance = await withLocalModelEnvironment(loadLuminanceModel);
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('Luminance lazy-loads independently and keeps her twin shafts and both tunnels', async t => {
+  let requests = 0;
+  const game = createGameHarness({loadLuminanceModel:async () => { requests++; return luminance; }});
+  t.after(() => game.close());
+  assert.equal(requests, 0);
+  assert.equal(game.element('[data-ship="luminance"]').textContent, 'Luminance');
+  game.click('[data-ship="luminance"]');
+  await settle();
+  assert.equal(game.read('ownModel.name'), 'Luminance · 138.8 m exterior');
+  assert.deepEqual(game.read('[LEN,BEAM,physics.propArm,physics.propAlong,physics.rudderArm,physics.thrusterArm,physics.sternThrusterArm]'),
+    [138.8,21,4.45,-58.55,-62.7,52.65,-56.25]);
+  assert.ok(luminance.waterline.stern < -67 && luminance.waterline.bow > 57);
+  assert.ok(luminance.waterline.halfWidth(0) > 10);
+  assert.ok(luminance.sidelights(-1)[2] < 0 && luminance.sidelights(1)[2] > 0);
+  game.click('go');
+  game.frame();
+  assert.equal(game.element('sternThrRow').hidden, false);
+  assert.equal(game.element('sternThr').disabled, false);
+  game.click('[data-ship="super"]');
+  assert.equal(luminance.group.parent, null);
+  game.click('[data-ship="luminance"]');
+  assert.equal(requests, 1);
+  assert.equal(game.read('ownModel === importedModels.get("luminance").group'), true);
+  assert.deepEqual(game.errors, []);
+});
+
+test('Luminance keeps independent thruster orders and emits paired wash at the fitted outlets', t => {
+  const game = createGameHarness();
+  t.after(() => game.close());
+  game.window.testLuminance = luminance;
+  game.run("importedModels.set('luminance',testLuminance);setShip('luminance');start()");
+  game.frame();
+  for (const [id, order] of [['bowThr', '24'], ['sternThr', '-40']]) {
+    const input = game.element(id);
+    input.value = order;
+    input.dispatchEvent(new game.window.Event('input', {bubbles:true}));
+  }
+  assert.deepEqual(game.read('[S.thr,S.sternThr]'), [.24,-.4]);
+  const actual = game.read(`(() => {
+    Object.assign(S,{x:0,y:0,psi:0,u:0,v:0,r:0,rpm:[0,0],thrAct:0,sternThrAct:1,thrustWash:[]});
+    const {X,Y,N}=vesselForces(physics,S);
+    updateThrustWash([0,0],FIXED_STEP,0,0);
+    const ports=S.thrustWash.map(({source,x,y,depth,ay})=>({source,x,y,depth,ay}));
+    S.thrAct=1;
+    S.sternThrAct=-1;
+    updateThrustWash([0,0],FIXED_STEP,0,0);
+    const after=S.thrustWash.map(({source,x,y,depth,ay,order})=>({source,x,y,depth,ay,order}));
+    return {forces:[X,Y,N],ports,after};
+  })()`);
+  assert.deepEqual(actual.forces, [0,110000,-6187500]);
+  assert.deepEqual(actual.ports.map(p => p.source), [3,3]);
+  assert.deepEqual(actual.after.map(p => [p.source,p.order]), [[3,1],[3,1],[2,1],[2,1],[3,-1],[3,-1]]);
+  const assertJetsAt = (jets, outlets, side) => {
+    assert.equal(outlets.length, 2);
+    for (let i = 0; i < jets.length; i++) {
+      const [along,height,lateral] = outlets[i];
+      const jet = jets[i];
+      assert.ok(Math.abs(jet.x - along) < .001);
+      assert.ok(Math.abs(jet.y - lateral - side*.10) < .001);
+      assert.ok(Math.abs(jet.depth + height) <= -height*.101);
+      assert.ok(jet.ay * side > .99);
+    }
+    assert.ok(Math.abs(jets[0].x - jets[1].x) > 2.5);
+  };
+  assertJetsAt(actual.ports,luminance.tunnelOutlets.stern[0],-1);
+  assertJetsAt(actual.after.slice(2,4),luminance.tunnelOutlets.bow[0],-1);
+  assertJetsAt(actual.after.slice(4),luminance.tunnelOutlets.stern[1],1);
+  game.click('stop');
+  assert.deepEqual(game.read('[S.thr,S.sternThr]'), [0,0]);
+});
+
+test('Luminance fits the seven berth and anchor locations and crew can rig her gear', t => {
+  const game = createGameHarness();
+  t.after(() => game.close());
+  game.window.testLuminance = luminance;
+  const result = game.read(`(() => {
+    importedModels.set('luminance',testLuminance);setShip('luminance');
+    const fits = berth => {
+      Object.assign(S,{x:berth.x,y:berth.y,psi:berth.h});
+      return berth.len >= LEN && !obstacles.some(o=>sat(ownPoly(),o.p)) &&
+        ownPoly(false).every(([x,y])=>reefD(x,y)<0 && !LAND.some(L=>L.on(Math.atan2(y,x),Math.hypot(x,y))));
+    };
+    const berths=[];
+    for(let i=0;i<4;i++){
+      pick(i);start();
+      for(const berth of stops?stops.map(st=>st.slip):[slip])berths.push(fits(berth));
+    }
+    pick(2);start();S.x=slip.x;S.y=slip.y;
+    let offDeck=0;
+    const advance = seconds => {
+      for(let tick=0;tick<60*seconds;tick++){
+        S.t+=1/60;advanceDeckWork(1/60);updateBowCrew(true);
+        for(const person of crew){
+          if(!person.visible)continue;
+          const {x,y,z}=person.position,deck=testLuminance.deckHeight(x,z);
+          if(deck===null||Math.abs(y-deck-.014)>.001)offDeck++;
+        }
+      }
+    };
+    setFenders(3);advance(65);const deployed=S.fendN.slice();
+    setFenders(0);advance(65);const stowed=S.fendN.slice();
+    setAnchorSelection(2);dropAnchors();advance(8);
+    return {berths,deployed,stowed,offDeck,anchors:S.anchors.length};
+  })()`);
+  assert.deepEqual(result, {berths:Array(7).fill(true),deployed:[6,6],stowed:[0,0],offDeck:0,anchors:2});
+});
+
+test('Luminance keeps the matte teak and polished paint separate in the exported model', () => {
+  const materials = new Map(luminance.group.children.map(({material}) => [material.name, material]));
+  const teak = materials.get('Weathered laid teak');
+  const pearl = materials.get('Pearl white painted aluminium');
+  const navy = materials.get('hull_paint');
+  assert.ok(teak?.map && teak.normalMap && teak.roughnessMap);
+  assert.ok(teak.specularIntensity < .3);
+  assert.equal(teak.clearcoat, 0);
+  for (const paint of [pearl, navy]) {
+    assert.ok(paint?.clearcoat >= .4);
+    assert.ok(paint.clearcoatRoughness < .2);
+  }
+});

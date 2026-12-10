@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261208-gow-model">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261210-yacht-view">
+<link rel="stylesheet" href="assets/game.css?v=20261210-yacht-fleet">
 <link rel="stylesheet" href="assets/helm.css?v=20261209-helm-spacing">
 </head>
 <body>
@@ -197,9 +197,9 @@
           <h1 id="menuTitle">Stern<span>-</span>To</h1>
           <div id="activePlayers" class="active-players" role="status" hidden><span>Active now</span><b id="activePlayersValue"></b></div>
         </div>
-        <div class="eyebrow" id="spec">50 m · 500 t · twin screw · bow thruster</div>
+        <div class="eyebrow" id="spec" aria-live="polite">2 × 1,200 kW · about 16 kn</div>
       </div>
-      <div class="shipsel" id="shipSel"></div>
+      <div class="shipsel" id="shipSel" role="group" aria-label="Yachts"></div>
       <div class="berths" id="berths"></div>
       <div class="mstart" id="mStart" hidden><span>Mission from</span><button class="btn" data-k="0" aria-pressed="true">1 · Fuel</button><button class="btn" data-k="1">2 · Yard</button><button class="btn" data-k="2">3 · Owner</button><button class="btn" data-k="3">4 · Anchorage</button></div>
       <div class="conds">
@@ -241,7 +241,7 @@
       <ul class="touchhint">
         <li>AHD · hold idle ahead, release to coast</li>
         <li>Engine grips and bars show shaft speed</li>
-        <li>↑ bow · ↓ stern on M/Y Gow-zilla</li>
+        <li>↑ bow · ↓ stern on yachts with a stern thruster</li>
         <li>Thruster sliders hold their setting</li>
         <li>Drag a grip to change its setting</li>
         <li>Double-click or double-tap a grip to centre it</li>
@@ -269,7 +269,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261210-gow-fairing"></script>
+<script type="module" src="src/main.js?v=20261210-yacht-fleet"></script>
 
 
 </body>
