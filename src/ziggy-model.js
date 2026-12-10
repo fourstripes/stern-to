@@ -1,5 +1,5 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
-import { deckSampler, hullSection } from './gow-preview.js?v=20261210-fleet-refinement';
+import { deckSampler, hullSection } from './gow-preview.js?v=20261211-fairleads';
 
 const HALF_LENGTH = 51;
 const HAWSE_X = 40.0;
@@ -88,6 +88,7 @@ export function buildZiggyModel(scene) {
     return sections.get(y);
   };
   const waterline = sectionAt(0);
+  const submerged = sectionAt(-.75);
   const flare = sectionAt(1.45);
   const hawseSection = sectionAt(HAWSE_Y);
   const hullDeck = deckSampler(hull, deckFace);
@@ -124,7 +125,7 @@ export function buildZiggyModel(scene) {
   triangles += seats.geometry.index.count / 3 + 2 * outletGeometry.index.count / 3;
 
   return {
-    group, waterline, flare, hawseSection, stowedAnchorTilt, glass, triangles,
+    group, waterline, submerged, flare, hawseSection, stowedAnchorTilt, glass, triangles,
     point: (x, y, z) => [x, y, z],
     mastheadLight: [-13.20, 24.64, 0],
     anchorPoleMount: [-12, 19.59, 0],

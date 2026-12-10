@@ -186,6 +186,7 @@ export async function loadGowPreview() {
     batches.get(key).geometries.push(geometry);
   });
   const waterline = hullSection(hull, 0);
+  const submerged = hullSection(hull, -.75);
   const flare = hullSection(hull, 1.45);
   const deck = deckSampler(decks);
   if (!hawse[0] || !hawse[1] || !decks.length) throw new Error('The yacht is missing working deck or anchor surfaces');
@@ -208,6 +209,8 @@ export async function loadGowPreview() {
     triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
   }
   const point = (x, y, z) => [x * sx, y * sx, z * sz];
+  // The aft openings of the stern chocks clear the centre rib.
+  const sternFairlead = [-1, 1].map(side => point(-42.16, 1.46169, side * 4.69));
   const mountPoint = (name, fallback) => markerPosition(name)?.toArray() ?? point(...fallback);
   const washPair = suffix => markerPair(suffix)?.map(position => position.toArray());
   const washFittings = {
@@ -222,7 +225,7 @@ export async function loadGowPreview() {
     group.add(outlet);
   }
   return {
-    group, waterline, flare, hawseSection, glass, point, triangles, washFittings,
+    group, waterline, submerged, flare, hawseSection, glass, point, triangles, washFittings, sternFairlead,
     mastheadLight: mountPoint('Masthead_light_mount', [-8.51, 25.04, 0]),
     anchorPoleMount: mountPoint('Anchor_pole_mount', [-8.8, 17, 0]),
     ...deck,

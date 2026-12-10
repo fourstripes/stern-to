@@ -19,7 +19,7 @@ test('the yacht selector lists the named yachts and the three sizes that share a
     ['gow', 'M/Y Gow-zilla'],
     ['luminance', 'Luminance'],
   ]);
-  const bodyMeshes = 'ownModel.children.filter(mesh=>!mesh.name.startsWith("Thruster tunnel ")).map(mesh=>mesh.geometry.uuid)';
+  const bodyMeshes = 'ownModel.children.filter(mesh=>mesh.isMesh&&!mesh.name.startsWith("Thruster tunnel ")).map(mesh=>mesh.geometry.uuid)';
   const baseMeshes = h.read(bodyMeshes);
   for (const [id, length, beam, mass, hasSternThruster] of [
     ['super', 50, 9.4, 500e3, false],
@@ -44,7 +44,11 @@ test('yacht shadows follow the selected ship and respect graphics quality', t =>
   assert.deepEqual(h.read('[renderer.shadowMap.enabled,renderer.shadowMap.autoUpdate,sunL.shadow.mapSize.x]'), [true, false, 2048]);
   assert.equal(h.run(`(() => {
     const casters=[];scene3.traverse(mesh=>{if(mesh.isMesh&&mesh.castShadow)casters.push(mesh);});
-    return casters.length>0&&casters.every(mesh=>mesh.parent===ownModel&&mesh.receiveShadow);
+    return casters.length>0&&casters.every(mesh=>{
+      let parent=mesh.parent;
+      while(parent&&parent!==ownModel)parent=parent.parent;
+      return parent===ownModel&&mesh.receiveShadow;
+    });
   })()`), true);
   const largeRadius = h.run('sunL.shadow.camera.right');
   h.run("gfx='medium';applyWaterQuality(false);setShip('super');");

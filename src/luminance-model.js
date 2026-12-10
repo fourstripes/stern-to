@@ -1,5 +1,5 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
-import { deckSampler, hullSection } from './gow-preview.js?v=20261210-fleet-refinement';
+import { deckSampler, hullSection } from './gow-preview.js?v=20261211-fairleads';
 
 const LENGTH = 138.8;
 const BEAM = 21;
@@ -84,6 +84,7 @@ export function buildLuminanceModel(scene) {
     return sections.get(y);
   };
   const waterline = sectionAt(0);
+  const submerged = sectionAt(-.75);
   const flare = sectionAt(1.45);
   const hullDeck = deckSampler(hull, isDeckFace);
   const teakDeck = deckSampler(teak, isDeckFace);
@@ -121,7 +122,7 @@ export function buildLuminanceModel(scene) {
   const lightX = 16, lightEdge = hullDeck.deckEdge(lightX);
   const lightHeight = deckHeight(lightX, lightEdge - .2) ?? 9;
   return {
-    group, waterline, flare, hawseSection, stowedAnchorTilt, glass:[...glass], triangles,
+    group, waterline, submerged, flare, hawseSection, stowedAnchorTilt, glass:[...glass], triangles,
     tunnelOutlets:{bow:pairedOutlets('bow'),stern:pairedOutlets('stern')},
     point:(x,y,z) => [x,y,z],
     mastheadLight:mount('Masthead_light_mount', highest),

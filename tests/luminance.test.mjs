@@ -131,7 +131,7 @@ test('Luminance fits the seven berth and anchor locations and crew can rig her g
 });
 
 test('Luminance keeps the matte teak and polished paint separate in the exported model', () => {
-  const materials = new Map(luminance.group.children.map(({material}) => [material.name, material]));
+  const materials = new Map(luminance.group.children.filter(object => object.isMesh).map(({material}) => [material.name, material]));
   const teak = materials.get('Weathered laid teak');
   const pearl = materials.get('Pearl white painted aluminium');
   const navy = materials.get('hull_paint');
@@ -146,7 +146,7 @@ test('Luminance keeps the matte teak and polished paint separate in the exported
 
 test('Luminance and Gow-zilla export the same guard and paint finish', async () => {
   const gow = await localGowModel();
-  const material = (yacht, name) => yacht.group.children.find(mesh => mesh.material.name === name)?.material;
+  const material = (yacht, name) => yacht.group.children.find(mesh => mesh.material?.name === name)?.material;
   const finish = m => [m.roughness, m.metalness, m.clearcoat, m.clearcoatRoughness];
   const guard = 'Satin stainless guard rails';
   const luminanceRails = material(luminance, guard), gowRails = material(gow, guard);

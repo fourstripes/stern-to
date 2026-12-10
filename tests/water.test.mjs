@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MISSION_FAR_OCEAN_GAIN, OCEAN_PACE, SWELL_PACE, buildWaves, evaluateWater, oceanExposure, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from '../src/water.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
+import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
+import { loadLuminanceModel } from '../src/luminance-model.js';
 
 const environment = { wk: 18, wFrom: 250, sFrom: 190, sh: 1.2, lam: 48 };
 const settings = { shelterX: -25, shelterZ: 18, scale: 1, king: { on: false, d: [.6, .8], pos: 110, A: 4, c: 11 } };
@@ -346,6 +348,44 @@ test('both quarter sheets sit on the moving sea and fade before they extend behi
     close(sheet.first, 0);
     close(sheet.tail, 0);
     close(sheet.surface, 0, 1e-6);
+  }
+});
+
+test('the running crests and wake attach to the selected yacht waterline', async t => {
+  const h = createGameHarness({width:390,height:844,coarse:true});
+  t.after(() => h.close());
+  h.window.testGow = await localGowModel();
+  h.window.testLuminance = await withLocalModelEnvironment(loadLuminanceModel);
+  h.run("importedModels.set('gow',testGow);importedModels.set('luminance',testLuminance)");
+  for (const id of ['super','ls','standard102','gow','luminance']) {
+    const result = h.read(`(() => {
+      setShip('${id}');start();hold=true;env.wk=env.sh=0;setWaves();
+      RX=S.x;RY=S.y;RP=S.psi=-.57;S.u=6.4/KN;S.bowH=.42;S.washK=.25;sync3D(0);
+      const inverse=own.matrixWorld.clone().invert();
+      const point=new T3.Vector3();
+      let gap=0,roots=0;
+      for(const sheet of [...bowWave,...quarterWave]) {
+        const {position,color}=sheet.geometry.attributes;
+        for(let i=0;i<BW_N*BW_R;i+=BW_R){
+          if(color.getW(i)<.3)continue;
+          point.fromBufferAttribute(position,i).applyMatrix4(inverse);
+          if(Math.abs(point.y)>.10)continue;
+          gap=Math.max(gap,Math.abs(Math.abs(point.z)-wetBeam(point.x)));
+          roots++;
+        }
+      }
+      const fresh=trailMesh.geometry.attributes.position,cs=Math.cos(RP),sn=Math.sin(RP);
+      T+=TR_DT;RX+=S.u*TR_DT*cs;RY+=S.u*TR_DT*sn;sync3D(TR_DT);
+      const seams=[1,2,3,4].map(strip=>{
+        const j=strip*TR_N*2,dx=(fresh.getX(j)+fresh.getX(j+1))/2-own.position.x;
+        const dz=(fresh.getZ(j)+fresh.getZ(j+1))/2-own.position.z;
+        return Math.abs(-dx*sn+dz*cs)-wetBeam(dx*cs+dz*sn);
+      });
+      return {gap,roots,seams,visible:trailFoam.visible};
+    })()`);
+    assert.ok(result.roots>14 && result.gap<.27, `${id} spray sheets: ${JSON.stringify(result)}`);
+    assert.equal(result.visible, true, id);
+    result.seams.forEach(gap => close(gap,.06,.003));
   }
 });
 
