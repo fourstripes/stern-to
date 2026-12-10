@@ -2,8 +2,8 @@ import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
 
 // Three.js prefilters this equirectangular reflection once per renderer.
 const HORIZON = [
-  [0, '#758da6'], [.27, '#a3bbc9'], [.43, '#c9d8de'],
-  [.50, '#b2c6ca'], [.60, '#698b91'], [.79, '#375864'], [1, '#243e4b'],
+  [0, '#758da6'], [.27, '#a3bbc9'], [.43, '#c9d8de'], [.48, '#d1ddde'],
+  [.52, '#aebfc1'], [.60, '#698b91'], [.79, '#375864'], [1, '#243e4b'],
 ];
 const CLOUDS = [
   // Azimuth, elevation on the canvas, angular width, height, opacity.
@@ -11,11 +11,11 @@ const CLOUDS = [
   [.64, .23, .13, .083, .56], [.88, .35, .18, .062, .55],
 ];
 
-// A brighter lower hemisphere and wider highlights bring out the curvature in
-// dark paint while the bridge glazing still reads as a distinct finish.
+// A broad, pale horizon reflects along the shell and catches the glazing.
+// The satin map keeps more fill below the horizon for darker topsides.
 const SATIN_HORIZON = [
-  [0, '#909dac'], [.24, '#a9b9c9'], [.43, '#c1cbcc'],
-  [.54, '#aebec2'], [.69, '#8b9ea5'], [.85, '#667d86'], [1, '#465e69'],
+  [0, '#909dac'], [.24, '#a9b9c9'], [.40, '#c1cbcc'], [.48, '#d6dcd8'],
+  [.55, '#afc0c2'], [.69, '#8b9ea5'], [.85, '#667d86'], [1, '#465e69'],
 ];
 const SATIN_CLOUDS = [
   [.10, .32, .22, .12, .56], [.48, .36, .24, .14, .68], [.81, .28, .20, .13, .55],
@@ -88,30 +88,37 @@ export function createYachtLighting({ createCanvas = () => globalThis.document?.
   function attach(yacht) {
     const satin = yacht?.userData.yachtFinish === 'satin';
     const finishes = new Map();
+    let reflective = false;
     yacht?.traverse(mesh => {
       if (!mesh.isMesh) return;
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of materials) {
         if (finishes.has(material)) continue;
         const strength = reflectionStrength(material, satin);
-        if (strength) finishes.set(material, strength);
+        // Shared matte materials need just one classification too.
+        finishes.set(material, strength);
+        reflective ||= strength > 0;
       }
     });
-    if (finishes.size) {
+    if (reflective) {
       if (satin && satinEnvironment === undefined) satinEnvironment = harborEnvironment(createCanvas, SATIN_HORIZON, SATIN_CLOUDS);
       if (!satin && classicEnvironment === undefined) classicEnvironment = harborEnvironment(createCanvas, HORIZON, CLOUDS);
     }
     const environment = satin ? satinEnvironment : classicEnvironment;
 
     for (const [material, settings] of active) {
-      if (environment && finishes.has(material)) continue;
-      material.envMap = settings.previousMap;
+      if (environment && finishes.get(material) > 0) continue;
+      if (material.envMap !== settings.previousMap) {
+        material.envMap = settings.previousMap;
+        material.needsUpdate = true;
+      }
       material.envMapIntensity = settings.previousIntensity;
-      material.needsUpdate = true;
       active.delete(material);
     }
     if (!environment) return;
+    const daylight = gain();
     for (const [material, strength] of finishes) {
+      if (!strength) continue;
       const settings = active.get(material) ?? {previousMap:material.envMap, previousIntensity:material.envMapIntensity};
       settings.strength = strength;
       active.set(material, settings);
@@ -119,7 +126,7 @@ export function createYachtLighting({ createCanvas = () => globalThis.document?.
         material.envMap = environment;
         material.needsUpdate = true;
       }
-      material.envMapIntensity = strength * gain();
+      material.envMapIntensity = strength * daylight;
     }
   }
 

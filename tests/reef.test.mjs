@@ -109,7 +109,8 @@ test('touching the reef holes the yacht, the shore wrecks her, and the way out i
     T+=1/60;step(1/60);return {damage:S.damage,wreck:!!S.wreck,engines:[...S.lever,...S.rpm,...S.gear]};})()`);
   assert.equal(shore.damage, 100, 'the shore wrecks her');
   assert.deepEqual(shore.engines, [0,0,0,0,0,0], 'the wreck does not leave live engines');
-  const out = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=26;S.y=1290;S.psi=Math.PI/2;S.u=4;S.v=S.r=0;S.lever=[.5,.5];S.gear=[1,1];
+  // Fix the tide so earlier contact effects cannot change the measured travel distance.
+  const out = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;tideV=0;S.x=26;S.y=1290;S.psi=Math.PI/2;S.u=4;S.v=S.r=0;S.lever=[.5,.5];S.gear=[1,1];
     for(let i=0;i<60*30;i++){T+=1/60;step(1/60);}return {damage:S.damage,y:S.y};})()`);
   assert.equal(out.damage, 0, 'the open mouth and the sea beyond are safe water');
   assert.ok(out.y > 1400, 'she sails out to sea');

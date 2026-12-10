@@ -1,13 +1,13 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
-import { deckSampler, hullSection } from './gow-preview.js?v=20261210-lagoon-marks';
+import { deckSampler, hullSection } from './gow-preview.js?v=20261210-fleet-refinement';
 
 const HALF_LENGTH = 51;
 const HAWSE_X = 40.0;
 const HAWSE_Y = 5.05;
 const OUTLET_X = -43.75;
 const OUTLET_Y = .82;
-const SIDELIGHT_X = 14.65;
-const SIDELIGHT_Y = 11.08;
+const SIDELIGHT_X = 14.50;
+const SIDELIGHT_Y = 10.94;
 
 function deckFace([a, b, c], projectedArea) {
   if (projectedArea >= 0 || Math.min(a.y, b.y, c.y) < .4) return false;
@@ -50,7 +50,7 @@ function hawseSeats(sectionAt) {
 }
 
 export async function loadZiggyModel() {
-  const url = new URL('../assets/models/ziggy.glb?v=20261210-ziggy-aft', import.meta.url);
+  const url = new URL('../assets/models/ziggy.glb?v=20261210-fleet-refinement', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   return buildZiggyModel(scene);
 }
@@ -126,8 +126,8 @@ export function buildZiggyModel(scene) {
   return {
     group, waterline, flare, hawseSection, stowedAnchorTilt, glass, triangles,
     point: (x, y, z) => [x, y, z],
-    mastheadLight: [-13.20, 24.8, 0],
-    anchorPoleMount: [-12, 19.75, 0],
+    mastheadLight: [-13.20, 24.64, 0],
+    anchorPoleMount: [-12, 19.59, 0],
     sidelights: side => [SIDELIGHT_X, SIDELIGHT_Y, side * (sidelightWidth + .055)],
     sternlight: [-49.1, 1.22, 0],
     deckHeight,

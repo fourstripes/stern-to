@@ -9,7 +9,7 @@ function game(t, options) {
   return harness;
 }
 
-test('the yacht selector lists the named yachts and the three sizes that share the 50 m model', t => {
+test('the yacht selector lists the named yachts and the three sizes that share a hull and deckhouse', t => {
   const h = game(t);
   const selector = h.element('shipSel');
   assert.deepEqual([...selector.options].map(option => [option.value, option.textContent]), [
@@ -19,17 +19,18 @@ test('the yacht selector lists the named yachts and the three sizes that share t
     ['gow', 'M/Y Gow-zilla'],
     ['luminance', 'Luminance'],
   ]);
-  const baseMeshes = h.read('ownModel.children.map(mesh=>mesh.geometry.uuid)');
+  const bodyMeshes = 'ownModel.children.filter(mesh=>!mesh.name.startsWith("Thruster tunnel ")).map(mesh=>mesh.geometry.uuid)';
+  const baseMeshes = h.read(bodyMeshes);
   for (const [id, length, beam, mass, hasSternThruster] of [
     ['super', 50, 9.4, 500e3, false],
-    ['ls', 74, 12.6, 1.5e6, false],
+    ['ls', 74, 12.6, 1.5e6, true],
     ['standard102', 102, 15.6, 3.35e6, true],
   ]) {
     h.select('shipSel', id);
     h.frame();
     assert.deepEqual(h.read('[LEN,BEAM,SHIPS[shipId].m]'), [length, beam, mass]);
     assert.deepEqual(h.read('ownModel.scale.toArray()'), [length / 50, length / 50, beam / 9.4]);
-    assert.deepEqual(h.read('ownModel.children.map(mesh=>mesh.geometry.uuid)'), baseMeshes);
+    assert.deepEqual(h.read(bodyMeshes), baseMeshes);
     assert.equal(selector.value, id);
     assert.equal(h.element('sternThrRow').hidden, !hasSternThruster);
   }

@@ -135,10 +135,8 @@ test('Gow-zilla can translate sideways with equal tunnel moments or pivot with o
   assert.ok(Math.abs(pivot.Y) < 1e-8 && pivot.N > 0);
   const underway = { ...rest, u: 4 };
   assert.deepEqual(vesselForces(model, { ...underway, thrAct: 1, sternThrAct: 1 }), vesselForces(model, underway));
-  for (const ship of [ships.super, ships.ls]) {
-    const singleTunnel = createVesselPhysics(ship);
-    assert.deepEqual(vesselForces(singleTunnel, { ...rest, sternThrAct: 1 }), vesselForces(singleTunnel, rest));
-  }
+  const singleTunnel = createVesselPhysics(ships.super);
+  assert.deepEqual(vesselForces(singleTunnel, { ...rest, sternThrAct: 1 }), vesselForces(singleTunnel, rest));
 });
 
 function fixture(t, id = 'super') {

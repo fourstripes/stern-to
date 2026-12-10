@@ -1,5 +1,5 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
-import { deckSampler, hullSection } from './gow-preview.js?v=20261210-lagoon-marks';
+import { deckSampler, hullSection } from './gow-preview.js?v=20261210-fleet-refinement';
 
 const LENGTH = 138.8;
 const BEAM = 21;
@@ -22,7 +22,7 @@ function isDeckFace([a, b, c], area) {
 }
 
 export async function loadLuminanceModel() {
-  const url = new URL('../assets/models/luminance.glb?v=20261210-rounded-bows', import.meta.url);
+  const url = new URL('../assets/models/luminance.glb?v=20261210-fleet-refinement', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   return buildLuminanceModel(scene);
 }

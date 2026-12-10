@@ -80,6 +80,80 @@ test('the bow thruster leaves depth before foam and reversing does not move its 
   assert.equal(h.run('S.thrustWash'), undefined);
 });
 
+test('standard yachts match their helm orders and wash to the fitted bow and stern tunnels', t => {
+  const h = play(t);
+  const setOrder = (control, value) => {
+    const input = h.element(control);
+    input.value = String(value);
+    input.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  };
+  const loadYacht = id => {
+    h.click('menuBtn');
+    h.select('shipSel', id);
+    h.click('go');
+    h.frame();
+  };
+  for (const [id, bowCount, sternCount, bowForce, sternForce] of [
+    ['super', 1, 0, 30000, 0], ['ls', 1, 1, 55000, 40000], ['standard102', 2, 2, 85000, 60000],
+  ]) {
+    loadYacht(id);
+    assert.equal(h.element('sternThrRow').hidden, sternCount === 0, id);
+    assert.equal(h.element('sternThr').disabled, sternCount === 0, id);
+    setOrder('bowThr', 100);
+    setOrder('sternThr', -100);
+    assert.deepEqual(h.read('[S.thr,S.sternThr]'), [1, sternCount ? -1 : 0], id);
+
+    const { bow, stern, hullMouthsReach, forces, plumes, reverse } = h.read(`(() => {
+      const [bow, stern] = ['bow','stern'].map(end => stockTunnelOutlets[end] ?? [[],[]]);
+      const mouths = ownModel.getObjectByName('Thruster tunnel mouths');
+      own.updateMatrixWorld(true);
+      const ray = new T3.Raycaster();
+      const hullMouthsReach = [...bow.flat(), ...stern.flat()].every(([along,up,lateral]) => {
+        const from = own.localToWorld(new T3.Vector3(along,up,Math.sign(lateral)*BEAM));
+        const inside = own.localToWorld(new T3.Vector3(along,up,0));
+        ray.set(from,inside.sub(from).normalize());
+        const hit = ray.intersectObject(mouths)[0];
+        return hit && Math.abs(own.worldToLocal(hit.point).z-lateral)<.11;
+      });
+      Object.assign(S,{x:0,y:0,psi:0,u:0,v:0,r:0,rud:0,rpm:[0,0],thrAct:S.thr,sternThrAct:S.sternThr});
+      const forces = vesselForces(physics,S);
+      const emit = () => updateThrustWash([0,0],FIXED_STEP,0,0);
+      const parcels = list => list.map(({source,x,y,depth,ay,streamScale}) => ({source,x,y,depth,ay,streamScale}));
+      emit();
+      const plumes = parcels(S.thrustWash);
+      S.thrAct = -S.thrAct;
+      S.sternThrAct = -S.sternThrAct;
+      emit();
+      return {bow,stern,hullMouthsReach,forces,plumes,reverse:parcels(S.thrustWash.slice(plumes.length))};
+    })()`);
+    assert.deepEqual(bow.map(side => side.length), [bowCount, bowCount], id);
+    assert.deepEqual(stern.map(side => side.length), [sternCount, sternCount], id);
+    assert.ok(hullMouthsReach, `${id} outlet centers are on the hull mouths`);
+    const meanStation = ports => ports.reduce((sum, [along]) => sum + along, 0) / Math.max(1, ports.length);
+    assert.equal(forces.Y, bowForce - sternForce, id);
+    assert.ok(Math.abs(forces.N - (bowForce * meanStation(bow[0]) - sternForce * meanStation(stern[0]))) < .01, id);
+    assert.deepEqual(bow[0].map(([x,y,z]) => [x,y,-z]), bow[1], id);
+    assert.deepEqual(stern[0].map(([x,y,z]) => [x,y,-z]), stern[1], id);
+    for (const [wash,bowSide,sternSide] of [[plumes,0,1],[reverse,1,0]]) {
+      const expected = [...bow[bowSide].map(port => [2,bowCount,port]), ...stern[sternSide].map(port => [3,sternCount,port])];
+      assert.equal(wash.length, expected.length, id);
+      for (const [index,[source,count,[along,up,lateral]]] of expected.entries()) {
+        const plume = wash[index];
+        const side = Math.sign(lateral);
+        assert.equal(plume.source, source, id);
+        assert.ok(Math.abs(plume.x - along) < .001 && Math.abs(plume.y - lateral - side * .10) < .001, id);
+        assert.ok(Math.abs(plume.depth + up) <= -up * .101 && plume.ay * side > .99, id);
+        assert.equal(plume.streamScale, 1 / Math.sqrt(count), id);
+      }
+    }
+  }
+  loadYacht('super');
+  assert.equal(h.element('sternThrRow').hidden, true);
+  assert.equal(h.element('sternThr').disabled, true);
+  assert.deepEqual(h.read('[S.sternThr,S.sternThrAct]'), [0,0]);
+  assert.deepEqual(h.errors, []);
+});
+
 test('ahead wash bends toward the rudder order while a released parcel keeps its steering', t => {
   const h = play(t);
   const result=h.read(`(() => {

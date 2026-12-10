@@ -149,15 +149,27 @@ float landRing(float a,float r,float r0,float D,float hM,float ph,float lo,float
   float h=max(0.,.55+.5*sin(a*3.+1.+ph)+.3*sin(a*7.+2.+ph*2.)+.12*sin(a*13.+ph)+.035*sin(a*31.+.7))*hM*landSm(lo,hi,.5-.5*cos(a-uReefZ.x));
   float H=h+5.*landSm(0.,8.,h),Hd=H-10.*(1.-landSm(0.,8.,h)),t=(r-(r0+90.*sin(a*5.+ph)))/D;
   if(t<0.||t>2.)return -99.;return -15.+(Hd+10.)*(t<=1.?1.-pow(1.-t,1.8):1.-pow(t-1.,1.8));}
-float landY(vec2 p){float r=length(p),a=atan(p.y,p.x);if(r<1100.||r>2700.)return -99.;
+float landY(vec2 p){float rr=dot(p,p);if(rr<SQ(1100.)||rr>SQ(2700.))return -99.;
+  float r=sqrt(rr),a=atan(p.y,p.x);
   return max(landRing(a,r,1150.,170.,150.,0.,.0015,.012),landRing(a,r,1500.,260.,220.,1.9,.012,.05));}
 
+  // Compare squared distances along the whole fairway before converting the nearest one to metres.
+  float reefPassDistance(vec2 p){
+    float nearest2=1e10;
+    for(int i=0;i<6;i++){
+      vec2 A=uReefCh[i],e=uReefCh[i+1]-A;
+      float t=clamp(dot(p-A,e)/dot(e,e),0.,1.);
+      vec2 offset=p-A-e*t;
+      nearest2=min(nearest2,dot(offset,offset));
+    }
+    return sqrt(nearest2);
+  }
+  float reefPassWidth(float y){return uReefZ.z+34.*exp(-SQ((y-1330.)/85.));}
   /* how far onto the reef a point is, in metres (the same sum as reefD() in game.js): positive on the reef */
   float reefD(vec2 p){float r=length(p),a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265;
-    float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),rin=uReefZ.y+40.*sin(a*23.)+25.*sin(a*57.+1.),dc=1e5;
-    for(int i=0;i<6;i++){vec2 A=uReefCh[i],e=uReefCh[i+1]-A;float t=clamp(dot(p-A,e)/dot(e,e),0.,1.);dc=min(dc,length(p-A-e*t));}
-    float hw=uReefZ.z+34.*exp(-SQ((p.y-1330.)/85.)); /* the pass opens out round the mid-channel reef (MID_Y, MID_W in game.js) */
-    float d=min(min(r-rin,dc-hw-w),min((.72-abs(da))*r,1440.-r));
+    float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),rin=uReefZ.y+40.*sin(a*23.)+25.*sin(a*57.+1.);
+    float pass=reefPassDistance(p)-reefPassWidth(p.y)-w;
+    float d=min(min(r-rin,pass),min((.72-abs(da))*r,1440.-r));
     for(int i=0;i<8;i++){vec4 q=uReefP[i];if(q.z>0.)d=max(d,q.z-length(p-q.xy)+w*.5);}
     return d;}
   /* swell breaking on the reef's seaward face. Only either side of the pass: in the channel the swell runs on unbroken.
@@ -165,19 +177,21 @@ float landY(vec2 p){float r=length(p),a=atan(p.y,p.x);if(r<1100.||r>2700.)return
      as a bore of white water that slows and dies. x: extra height, y: white water, z: the pitching lip */
   vec3 reefBreak(vec2 p){
     if(uReefZ.w<=0.)return vec3(0.);
-    float r=length(p);if(r<1320.||r>1520.)return vec3(0.);
-    float a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265,dc=1e5;
-    for(int i=0;i<6;i++){vec2 A=uReefCh[i],e=uReefCh[i+1]-A;float t=clamp(dot(p-A,e)/dot(e,e),0.,1.);dc=min(dc,length(p-A-e*t));}
-    float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09),hw=uReefZ.z+34.*exp(-SQ((p.y-1330.)/85.));
-    float m=smoothstep(70.,190.,dc-hw-w)*smoothstep(0.,60.,(.72-abs(da))*r); /* well out along the reef: by the mouth the bottom shelves gradually, so the swell only steepens there */
-    if(dc-hw-w<15.)return vec3(0.);
     float k=uW[6].z,A0=uW[6].w*uOceanInnerScale;if(A0<=0.)return vec3(0.);
+    float rr=dot(p,p);if(rr<SQ(1320.)||rr>SQ(1520.))return vec3(0.);
+    float w=6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09);
+    float pass=reefPassDistance(p)-reefPassWidth(p.y)-w;
+    if(pass<15.)return vec3(0.);
+    float a=atan(p.y,p.x),da=mod(a-uReefZ.x+3.14159265,6.28318531)-3.14159265,r=sqrt(rr);
+    float arc=smoothstep(0.,60.,(.72-abs(da))*r);
+    if(arc<=0.)return vec3(0.);
+    float m=smoothstep(70.,190.,pass)*arc; /* near the mouth the bottom shelves gradually, so the swell only steepens there */
     float e=1440.-r+6.*sin(a*41.)+4.*sin(a*97.+1.)+3.*sin(a*173.+2.), /* (reefSurf() in game.js throws the spray off this same line) */ /* metres in from the drop-off (a slightly ragged line, so it peels) */
       ph=k*oceanWrap(p,uW[6].xy).x-uPh[6],f=(mod(ph-1.5708+3.14159265,6.28318531)-3.14159265)/k, /* metres ahead of the crest */
       c=e-f; /* where the crest itself is, measured in from the drop-off */
     float stand=smoothstep(-70.,-6.,c)*(1.-smoothstep(-6.,8.,c)); /* stands up over the last stretch of deep water, collapses at the edge */
     float prof=f>0.?exp(-SQ(f/5.)):exp(-SQ(f/18.)); /* steep face ahead, long back */
-    float steep=smoothstep(15.,70.,dc-hw-w)*smoothstep(0.,60.,(.72-abs(da))*r); /* nearer the mouth it only stands up a little */
+    float steep=smoothstep(15.,70.,pass)*arc; /* nearer the mouth it only stands up a little */
     float lift=A0*stand*prof*(.25*steep+.45*m);
     float bore=smoothstep(-6.,3.,c)*exp(-max(c,0.)/60.)*smoothstep(-6.,0.,e)*(f>0.?exp(-SQ(f/3.)):exp(f/30.)); /* the broken crest running in, white water behind it */
     float lip=smoothstep(-22.,-4.,c)*(1.-smoothstep(-2.,6.,c))*exp(-SQ((f-1.)/2.2));
@@ -405,7 +419,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     vec3 R=reflect(-V,n);R.y=abs(R.y)+.02;R=normalize(R);
     vec3 deep=vec3(.005,.026,.04);
     float crestT=clamp(hh*.55+.45,0.,1.);
-    vec3 Ls=normalize(uSun);float sunUp=(1.-uNight)*smoothstep(-.05,.3,Ls.y);
+    vec3 Ls=uSun;float sunUp=(1.-uNight)*smoothstep(-.05,.3,Ls.y);
     /* looking down into the water shows a little more colour than at a glancing angle */
     vec3 body=deep+(vec3(.004,.022,.026)+vec3(.004,.013,.009)*downView*(1.-uNight))*nv*nv;
     vec3 sss=vec3(.018,.075,.095)*(.3+.7*crestT)*(.6+.4*max(dot(n,Ls),0.));
@@ -483,7 +497,8 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     if(uIsle.z>0.){float di=length(p-uIsle.xy)-uIsle.z;c=mix(c,c*.5+vec3(.03,.19,.19)*(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.)),(1.-smoothstep(2.,34.,di))*.65);} /* turquoise shallows round the island */
     /* the reef: turquoise shallows shelving up to it, brown coral heads on it, and surf breaking along its edge with every
        passing swell, heavier on the ocean side */
-    if(uReefZ.w>0.&&length(p-uReefC.xy)<uReefC.z){float rd=reefD(p);
+    vec2 fromReef=p-uReefC.xy;
+    if(uReefZ.w>0.&&dot(fromReef,fromReef)<SQ(uReefC.z)){float rd=reefD(p);
       if(rd>-45.){float m=noise(p*.07)*.6+noise(p*.29)*.4,lit=(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.));
         vec3 sh=mix(vec3(.04,.25,.25),vec3(.11,.34,.29),m),cor=mix(vec3(.14,.12,.08),vec3(.22,.19,.12),noise(p*.6));
         sh=mix(sh,cor,smoothstep(.5,.72,m)*smoothstep(3.,16.,rd));
@@ -511,12 +526,18 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
       c=mix(c,foamC(n),run*hug*(.22+.68*smoothstep(.31,.72,grain))*.39);
       c=mix(c,c*.92,hollow*.45);
     }
-    c*=1.-.15*uCloud*(1.-uNight)*smoothstep(.5,.78,noise(p*.0032+vec2(uT*.005,uT*.0032))); /* slow cloud shadows drifting across the sea */
+    float cloudShade=.15*uCloud*(1.-uNight);
+    if(cloudShade>0.)c*=1.-cloudShade*smoothstep(.5,.78,noise(p*.0032+vec2(uT*.005,uT*.0032))); /* slow cloud shadows drifting across the sea */
     c=mix(c,c*vec3(.3,.36,.5),uNight);
-    // Keep the glints broken and local so they don't wash out the fairway.
-    float sp=max(dot(R,Ls),0.);
-    float glint=pow(sp,620.)*1.35+pow(sp,74.)*.065;
-    c+=vec3(1.,.95,.85)*glint*sunUp*mix(.74,.075,downView);
+    // Broaden the sharp glint as a pixel covers more water, with a lower peak to keep the fairway legible.
+    if(sunUp>0.){
+      float sp=clamp(dot(R,Ls),0.,1.);
+      if(sp>.86){
+        float spread=1.+.65*smoothstep(.25,1.55,foot);
+        float glint=pow(sp,620./spread)*(1.35/spread)+pow(sp,74.)*.065;
+        c+=vec3(1.,.95,.85)*glint*sunUp*mix(.74,.075,downView);
+      }
+    }
     // Individual parcels leave a small cap of bubbles at the surface before the older foam drifts away.
     if(surfacedWash>.007){
       vec2 q=rot(p,.52)+vec2(.15*uT,-.21*uT);
@@ -725,29 +746,38 @@ export const THRUST_WASH_FRAG=SKY_GLSL+`
   varying vec3 vSurface;
   varying vec4 vFlow;
   void main(){
-    vec2 q=vLocal;
-    float phase=vFlow.x,spin=vFlow.y,spread=vFlow.z;
-    float warp=noise(q*2.65+vec2(1.7,phase*.51));
-    q.y-=(.11+.19*spread)*sin(q.x*3.9-phase);
-    q.x+=.16*spread*sin(q.y*5.1+phase*.68);
-    float core=1.-smoothstep(.14,.89,length(vec2(q.x,1.65*q.y)));
-    float rollOffset=.31+.13*sin(phase);
-    vec2 upper=vec2((q.x-.13)*1.18,(q.y-rollOffset)*1.38);
-    vec2 lower=vec2((q.x-.04)*1.18,(q.y+rollOffset)*1.38);
-    float r=min(length(upper),length(lower)),rim=r+.19*(warp-.45);
-    float lip=smoothstep(.14,.45,rim)*(1.-smoothstep(.53,.81,rim));
-    float cap=(.36+.64*lip)*(1.-smoothstep(.47,.93,rim));
-    float turn=atan(q.y,q.x+.0001);
-    float coil=.5+.5*sin(2.1*turn-8.8*r-phase*(.78+.22*spin));
-    float grain=noise(q*vec2(3.0,5.1)+vec2(-phase*.48,6.7));
-    float eddies=smoothstep(.16,.82,.40*warp+.37*grain+.23*coil);
-    float shape=mix(core,cap*.92+.20*core,smoothstep(.0,.53,spread));
-    float edge=(1.-smoothstep(.70,1.,length(vLocal)))*shape;
-    float depth=vBubble.x,nearWeight=1.-smoothstep(.34,1.86,depth);
-    float density=vBubble.y*edge*(.17+1.03*eddies)*exp(-.13*depth);
+    vec2 air=vSurface.xy;
+    bool hasBubble=vBubble.y>0.&&dot(vLocal,vLocal)<1.;
+    // The distorted surface edge cannot extend past .98+.24*.48 in local radius.
+    bool hasSurface=vSurface.z>.002&&dot(air,air)<1.21;
+    if(!hasBubble&&!hasSurface)discard;
+    float phase=vFlow.x;
+    float density=0.,nearWeight=0.;
+    if(hasBubble){
+      vec2 q=vLocal;
+      float spin=vFlow.y,spread=vFlow.z;
+      float warp=noise(q*2.65+vec2(1.7,phase*.51));
+      q.y-=(.11+.19*spread)*sin(q.x*3.9-phase);
+      q.x+=.16*spread*sin(q.y*5.1+phase*.68);
+      float core=1.-smoothstep(.14,.89,length(vec2(q.x,1.65*q.y)));
+      float rollOffset=.31+.13*sin(phase);
+      vec2 upper=vec2((q.x-.13)*1.18,(q.y-rollOffset)*1.38);
+      vec2 lower=vec2((q.x-.04)*1.18,(q.y+rollOffset)*1.38);
+      float r=min(length(upper),length(lower)),rim=r+.19*(warp-.45);
+      float lip=smoothstep(.14,.45,rim)*(1.-smoothstep(.53,.81,rim));
+      float cap=(.36+.64*lip)*(1.-smoothstep(.47,.93,rim));
+      float turn=atan(q.y,q.x+.0001);
+      float coil=.5+.5*sin(2.1*turn-8.8*r-phase*(.78+.22*spin));
+      float grain=noise(q*vec2(3.0,5.1)+vec2(-phase*.48,6.7));
+      float eddies=smoothstep(.16,.82,.40*warp+.37*grain+.23*coil);
+      float shape=mix(core,cap*.92+.20*core,smoothstep(.0,.53,spread));
+      float edge=(1.-smoothstep(.70,1.,length(vLocal)))*shape;
+      float depth=vBubble.x;
+      nearWeight=1.-smoothstep(.34,1.86,depth);
+      density=vBubble.y*edge*(.17+1.03*eddies)*exp(-.13*depth);
+    }
     float surface=0.;
-    if(vSurface.z>.002){
-      vec2 air=vSurface.xy;
+    if(hasSurface){
       float bubbles=noise(air*3.6+vec2(phase*.26,2.9));
       float edge=1.-smoothstep(.14,.98,length(air)+.24*(bubbles-.48));
       surface=vSurface.z*edge*(.15+.85*smoothstep(.29,.77,bubbles));

@@ -1,11 +1,11 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261210-luminance-finish';
+import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261211-standard-thrusters';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261210-traffic-optimisation';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261208-mission-rollers';
-import { CANAL, HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261210-town-canal';
-import { createYachtLighting } from './yacht-lighting.js?v=20261210-lagoon-marks';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261210-lagoon-marks';
+import { CANAL, HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-standard-thrusters';
+import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261211-evening-render';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -18,13 +18,14 @@ const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* EX: optional visual details, each switchable */
 const EX={lamps:1,buoyFlash:1,boatWindows:1,roofs:1,trees:1,cloudShadow:1,shallows:1,rocks:1,quarter:1};
 // everything below scales from the 50 m boat: SL length, SB beam, MR mass, GEO the harbour, LK line strength
-let shipId='super',LEN,BEAM,SL,SB,MR,GEO,LK,physics,anchorGear,lineGear;
+let shipId='super',LEN,BEAM,SL,SB,MR,GEO,LK,physics,anchorGear,lineGear,stockTunnelOutlets;
 const importedModels=new Map();
 const previewHull=()=>importedModels.get(shipId);
 const importedDeckLayout=()=>previewHull()&&DECK_LAYOUTS[shipId];
 function setShipParams(id){
   const q=SHIPS[id];shipId=id;LEN=q.L;BEAM=q.B;SL=LEN/50;SB=BEAM/9.4;MR=q.m/5e5;GEO=q.geo??1;LK=Math.pow(MR,.67);
   physics=createVesselPhysics(q);
+  stockTunnelOutlets=null;
   const gearScale=Math.sqrt(SL);
   anchorGear={capacity:Math.round(14*SL)*10,scope:Math.ceil(18*SL),depth:7*gearScale,
     payout:2.2*gearScale,idlePayout:.6*gearScale,runningPayout:2.6*gearScale,heave:.8*gearScale,
@@ -739,7 +740,7 @@ function updateThrustWash(jets,dt,currentX,currentY){
   const wash=S.thrustWash??=[],clocks=S.thrustWashClocks??=[0,0,0,0],orders=S.thrustWashOrders??=[0,0,0,0];
   const runTime=S.thrustWashRunTime??=[0,0,0,0];
   const scale=Math.sqrt(SL),cx=Math.cos(S.psi),sx=Math.sin(S.psi);
-  const {waterline,washFittings,tunnelOutlets}=previewHull()??{};
+  const {waterline,washFittings,tunnelOutlets=stockTunnelOutlets}=previewHull()??{};
   for(let i=wash.length-1;i>=0;i--){
     const q=wash[i],tunnel=q.source>=2;
     const streamScale=q.streamScale??1;
@@ -763,7 +764,7 @@ function updateThrustWash(jets,dt,currentX,currentY){
     // The jet grows from a compact core into a rolling cap as it entrains still water.
     q.phase+=q.spin*dt/(1+.72*q.age);
     const roll=(.065+(1.03+.60*q.power)*spread)*plumeScale;
-    const across=roll*Math.sin(q.phase);
+    const across=roll*Math.sin(q.phase),risePhase=Math.cos(q.phase);
     q.x=q.cx-q.ay*across;
     q.y=q.cy+q.ax*across;
     q.radius=q.initialRadius+(1.17+.87*q.power)*spread*plumeScale;
@@ -772,7 +773,7 @@ function updateThrustWash(jets,dt,currentX,currentY){
     q.strength=q.density*(.67+.33*ssm(0,.23,q.age))*Math.exp(-q.age/q.decayTime)*tail;
     // Air rises out of an upper lobe. The turbulent water still moves below that lobe after it vents.
     q.level=Math.max(.42*plumeScale,q.level-(.39+.65*q.power+.40*ssm(.13,.88,q.age))*scale*dt);
-    q.depth=Math.max(.23*plumeScale,q.level-.43*roll*Math.cos(q.phase));
+    q.depth=Math.max(.23*plumeScale,q.level-.43*roll*risePhase);
 
     if(q.surfaceAge>=0){
       q.surfaceAge+=dt;
@@ -788,7 +789,7 @@ function updateThrustWash(jets,dt,currentX,currentY){
       }
       continue;
     }
-    const rise=q.level-(.63+.14*Math.cos(q.phase))*roll*ssm(.33,.86,q.age);
+    const rise=q.level-(.63+.14*risePhase)*roll*ssm(.33,.86,q.age);
     if(rise>0||q.age<q.ventAfter||q.age>q.life-.45)continue;
     const front=q.radius*.26,flank=q.ventSide*q.radius*.40;
     const airX=q.x+q.ax*front-q.ay*flank,airY=q.y+q.ay*front+q.ax*flank;
@@ -831,8 +832,8 @@ function updateThrustWash(jets,dt,currentX,currentY){
     const defaultDepth=tunnel?(i===2?ship.bowThrusterDepth:ship.sternThrusterDepth):ship.propDepth;
     for(const fitting of outlets){
       const along=(fitting?.[0]??defaultAlong)+(!tunnel&&order<0?1.9*SL:0);
-      const defaultWidth=tunnel?(tunnelWidth??waterline?.halfWidth(along)??HULL_WL(along/SL)*SB):physics.propArm;
-      const lateral=(fitting?.[2]??side*defaultWidth)+(tunnel?side*.10:0);
+      const width=fitting?fitting[2]:side*(tunnel?(tunnelWidth??waterline?.halfWidth(along)??HULL_WL(along/SL)*SB):physics.propArm);
+      const lateral=width+(tunnel?side*.10:0);
       const heading=S.psi+(tunnel?side*Math.PI/2:order>0?Math.PI:side*.13)+rnd(-.057,.057);
       const bend=tunnel?rnd(-.25,.25):order>0?-.78*(.72+.28*power)*S.rud/35+side*.082:side*.59;
       const ax=Math.cos(heading),ay=Math.sin(heading);
@@ -1282,6 +1283,8 @@ glc.addEventListener('webglcontextrestored',()=>{
 renderer.toneMapping=T3.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;renderer.outputColorSpace=T3.SRGBColorSpace;
 const overviewFov=38;
 const scene3=new T3.Scene(),camera=new T3.PerspectiveCamera(overviewFov,1,1,7000);
+// Advance the scene graph once before both the reflection and main render.
+scene3.matrixWorldAutoUpdate=false;
 const FOG=new T3.Color(.3,.345,.375),SUN=new T3.Vector3(-.68,.67,-.30).normalize(); // Keep the afternoon sun west-north-west and high enough to light the decks.
 scene3.fog=new T3.FogExp2(FOG,.0007);
 // r155 removed the old internal PI multiplier for these lights. Preserve the art direction.
@@ -1575,16 +1578,17 @@ function applyWaterQuality(low){
 const matC={},sharedMaterials=new Set();
 const M=(hex,r,em)=>{const k=hex+'|'+r+'|'+(em||0);if(!matC[k]){const o={color:col(hex),roughness:r,metalness:.05};if(em)o.emissive=col(em);matC[k]=new T3.MeshStandardMaterial(o);sharedMaterials.add(matC[k]);}return matC[k];};
 const slabG=(shape,top,bot,steps=1)=>{const g=new T3.ExtrudeGeometry(shape,{depth:top-bot,bevelEnabled:false,curveSegments:10,steps});g.rotateX(Math.PI/2);g.translate(0,top,0);return g;};
-/* plan of the hull. The yachts' stem is rounded like a modern explorer bow: the bow curve is split a little way back and
-   a soft nose, square to the centreline at the tip, replaces the knife edge. nose is how far back along the curve it starts. */
+/* Plan of the hull. A broader cap keeps the tangent square across the
+   centreline, then meets the original shoulders without a knuckle. */
 const NOSE=.16;
 const hullShape=(sx,sy,nose=NOSE)=>{const h=25*sx,w=4.7*sy,s=new T3.Shape(),P0=[h,0],P1=[h*.8,w*.55],P2=[h*.5,w*.98],P3=[h*.1,w];
   let E=P0,e=P1,c=P2,C=P0,tip=h;
   if(nose>0){const L=(a,b)=>[a[0]+(b[0]-a[0])*nose,a[1]+(b[1]-a[1])*nose],a=L(P0,P1),b=L(P1,P2);c=L(P2,P3);const d=L(a,b);e=L(b,c);E=L(d,e);
     const dx=e[0]-E[0],dy=e[1]-E[1],dl=Math.hypot(dx,dy)||1,sl=.6*Math.hypot(E[0]-h,E[1]);C=[E[0]-dx/dl*sl,E[1]-dy/dl*sl];tip=C[0];}
-  s.moveTo(tip,0);if(nose>0)s.quadraticCurveTo(C[0],C[1],E[0],E[1]);s.bezierCurveTo(e[0],e[1],c[0],c[1],P3[0],P3[1]);
+  const shoulder=[E[0]+(C[0]-E[0])*2/3,E[1]+(C[1]-E[1])*2/3],cap=C[1]*.94;
+  s.moveTo(tip,0);if(nose>0)s.bezierCurveTo(tip,cap,shoulder[0],shoulder[1],E[0],E[1]);s.bezierCurveTo(e[0],e[1],c[0],c[1],P3[0],P3[1]);
   s.lineTo(-h*.9,w*.93);s.quadraticCurveTo(-h,w*.92,-h,w*.7);s.lineTo(-h,-w*.7);s.quadraticCurveTo(-h,-w*.92,-h*.9,-w*.93);s.lineTo(h*.1,-w);
-  s.bezierCurveTo(c[0],-c[1],e[0],-e[1],E[0],-E[1]);if(nose>0)s.quadraticCurveTo(C[0],-C[1],tip,0);return s;};
+  s.bezierCurveTo(c[0],-c[1],e[0],-e[1],E[0],-E[1]);if(nose>0)s.bezierCurveTo(shoulder[0],-shoulder[1],tip,-cap,tip,0);return s;};
 const rrShape=(x,y,w,h,r)=>{const s=new T3.Shape();s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;};
 const polyShape=P=>{const s=new T3.Shape();P.forEach((v,i)=>i?s.lineTo(v[0],v[1]):s.moveTo(v[0],v[1]));return s;};
 // the yacht, built once at 50 x 9.4 m and scaled for the neighbours
@@ -1593,8 +1597,18 @@ const FORM={bow:1.57,aft:.7,taper:.22,taperAft:.1,rake:.22,brow:.17,camber:.07};
 const ssm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 const formPoint=(x,y,z)=>{const f=ssm(-1,14.5,x),b=ssm(-1,-17.5,x),h=Math.max(0,y-3);
   const crown=1-clamp(Math.abs(z)/3.9,0,1)**2,bowLean=h*(FORM.rake+.006*h);
-  return [x+(FORM.brow*crown-bowLean)*f+(FORM.rake*.35*h-.10*crown)*b,
-    y+SHEER(x)+FORM.camber*crown*(.72*f+.28*b),z*(1-FORM.taper*Math.pow(f,1.6)-FORM.taperAft*b*b)];};
+  // Ease the deckhouses inward as they rise. The glazing and fascia share the same curved surface.
+  const rise=clamp(h/7.6,0,1),inset=rise*rise;
+  const along=x+(FORM.brow*crown-bowLean)*f+(FORM.rake*.35*h-.10*crown)*b;
+  return [along*(.983-.018*inset),
+    y-.015*h+SHEER(x)+FORM.camber*crown*(.72*f+.28*b),
+    z*(1-FORM.taper*Math.pow(f,1.6)-FORM.taperAft*b*b)*(.978-.036*inset)];};
+const BOW_TIP=hullShape(1,1).getPoints(2)[0].x;
+// Draw in the topsides through the fore shoulder, with smooth joins at the boot and rounded stem.
+function forebodyTaper(x,y){
+  if(x<=12.5||x>=BOW_TIP-.6||y<=.32)return 1;
+  return 1-.065*ssm(12.5,19.6,x)*(1-ssm(BOW_TIP-3.2,BOW_TIP-.6,x))*ssm(.32,2.6,y);
+}
 const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140).slice(0,-1)); /* the last spaced point repeats the first */
 function canopyG(outline,top,bottom){
   // Round the fascia inside the existing outline so the overhang still fits each tier.
@@ -1614,7 +1628,10 @@ function hullD(sx,sy,nose=NOSE){
   return new T3.Shape([...fromTip,...sides,...toTip]);
 }
 /* the teak deck's plan: the hull outline drawn in by an even margin, so it runs aft to within half a metre of the transom */
-const DECK_FWD=.95,DECK_AFT=.978,DECK_Y=.87,deckPts=hullShape(1,1).getSpacedPoints(400).slice(0,-1).map(p=>new T3.Vector2(p.x*(p.x>0?DECK_FWD:DECK_AFT),p.y*DECK_Y));
+const DECK_FWD=.95,DECK_AFT=.978,DECK_Y=.87,deckPts=hullShape(1,1).getSpacedPoints(400).slice(0,-1).map(p=>{
+  const x=p.x*(p.x>0?DECK_FWD:DECK_AFT);
+  return new T3.Vector2(x,p.y*DECK_Y*forebodyTaper(x,3.38));
+});
 const widthFn=pts=>{const q=pts.filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<q.length-1;i++){const a=q[i],b=q[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};};
 const DECK_W=widthFn(deckPts),DECK_HA=25*DECK_AFT;
 /* smooth shading across a curved wall, keeping hard edges (where faces meet at more than ~60 degrees) crisp. Hair-thin
@@ -1635,15 +1652,14 @@ function smoothNormals(g,cosT=.5){
 const BOOT_STRIPE_LENGTH_SCALE=1.003;
 const YG=[
  [slabG(hullD(1,1),3.3,-1.6,44),'hull'],[slabG(hullD(BOOT_STRIPE_LENGTH_SCALE,1.012),.32,-.3,2),'trim'],[slabG(new T3.Shape(deckPts),3.38,3.2),'deckEdge'],
- [slabG(rrD(-15.5,-3.4,29,6.8,2.3),5.9,3.0),'s1'],[slabG(rrD(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2),'glass'],[canopyG(rrD(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
- [slabG(rrD(-11.5,-2.75,20,5.5,2.1),8.5,6.05),'s2'],[slabG(rrD(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9),'glass'],[canopyG(rrD(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
- [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[canopyG(rrD(-7,-2.4,12.5,4.8,2),10.60,10.40),'s2'],
+ [slabG(rrD(-15.5,-3.4,29,6.8,2.3),5.9,3.0,2),'s1'],[slabG(rrD(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2,2),'glass'],[canopyG(rrD(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
+ [slabG(rrD(-11.5,-2.75,20,5.5,2.1),8.5,6.05,2),'s2'],[slabG(rrD(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9,2),'glass'],[canopyG(rrD(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
+ [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65,2),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2,2),'glass'],[canopyG(rrD(-7,-2.4,12.5,4.8,2),10.60,10.40),'s2'],
  [slabG(rrShape(-21.5,-1.5,3.2,3,.5),3.43,3.3),'pool'],
  [new T3.CylinderGeometry(.42,.56,2.1,16).scale(1,1,.72).rotateZ(.2).translate(-.7,11.6,0),'trim'],[new T3.SphereGeometry(.62,14,10).translate(-3.6,11.32,1.45),'s2'],[new T3.SphereGeometry(.62,14,10).translate(-3.6,11.32,-1.45),'s2'],[new T3.CylinderGeometry(.22,.28,.5,10).translate(-3.6,10.85,1.45),'s3'],[new T3.CylinderGeometry(.22,.28,.5,10).translate(-3.6,10.85,-1.45),'s3'],[new T3.CylinderGeometry(.08,.12,.6,8).translate(2.6,10.9,0),'s2']];
 // sheer: the deck line sweeps up toward the bow, about a metre at the stem
 const SHEER=x=>{const t=Math.max(0,Math.min(1,(x-5)/20)),a=Math.max(0,Math.min(1,(-6-x)/19));return FORM.bow*t*t-FORM.aft*a*a;};
 const RADAR_G=new T3.BoxGeometry(2.3,.13,.3);
-const BOW_TIP=hullShape(1,1).getPoints(2)[0].x; /* where the rounded stem now ends, in 50 m hull units */
 const HULL_SIDE=(()=>{const pts=hullShape(1,1).getPoints(120).filter(p=>p.y>=0);const exact=x=>{let w=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};
   /* the plan is fixed, so read it from a fine table (1 cm steps) instead of walking the whole outline on every call: spray
      and droplets ask for it thousands of times a frame */
@@ -1669,28 +1685,29 @@ vBottomBow(YG[0][0]);vBottomBow(YG[1][0]);
 // Blend a rounded waterline entry into the existing flare. Close to the
 // tip, half-width grows as sqrt(2 * radius * setback), giving a shared
 // tangent across the centreline. Farther aft it follows the fine entry.
-const STEM_TAPER=.60,STEM_RADIUS=.28;
+const STEM_TAPER=.55,STEM_RADIUS=.36,STEM_BLEND_LENGTH=6;
 function stemFine(x,tipRadius=STEM_RADIUS){
   const d=BOW_TIP-x;
-  if(d<=0||d>=5)return 1;
+  if(d<=0||d>=STEM_BLEND_LENGTH)return 1;
   const width=HULL_SIDE(x);
   if(width<=1e-4)return 1;
-  const radius=tipRadius*(1-ssm(.8,2.8,d));
+  const radius=tipRadius*(1-ssm(.72,3.6,d));
   const entry=Math.sqrt(d*(2*radius+d*STEM_TAPER*STEM_TAPER));
-  const blend=.18*ssm(.03,.8,d);
+  const blend=.16*ssm(.04,.9,d);
   const halfWidth=(width+entry-Math.hypot(width-entry,blend))*.5;
-  return 1-(1-clamp(halfWidth/width,0,1))*(1-ssm(3.3,5,d));
+  return 1-(1-clamp(halfWidth/width,0,1))*(1-ssm(3.2,STEM_BLEND_LENGTH,d));
 }
-const stemK=y=>ssm(3.1,.6,y);
-function shapeStem(g,lengthScale=1){
+const stemK=y=>ssm(3.3,.25,y);
+const forebodyWidthScale=(x,y,tipRadius)=>(1-(1-stemFine(x,tipRadius))*stemK(y))*forebodyTaper(x,y);
+function shapeForebody(g,lengthScale=1){
   const p=g.attributes.position;
   for(let i=0;i<p.count;i++){
     const x=p.getX(i)/lengthScale;
-    if(x>BOW_TIP-5)p.setZ(i,p.getZ(i)*(1-(1-stemFine(x))*stemK(p.getY(i))));
+    if(x>12.5)p.setZ(i,p.getZ(i)*forebodyWidthScale(x,p.getY(i)));
   }
   p.needsUpdate=true;
 }
-shapeStem(YG[0][0]);shapeStem(YG[1][0],BOOT_STRIPE_LENGTH_SCALE);
+shapeForebody(YG[0][0]);shapeForebody(YG[1][0],BOOT_STRIPE_LENGTH_SCALE);
 /* the forefoot: the keel runs on deep right forward (a touch deeper under the bow, as on an explorer hull), then the stem
    carries on down past the waterline and turns in one big, round radius into the keel: a full, deep forefoot, not a floor
    that sweeps up early and stops */
@@ -1698,7 +1715,11 @@ const FORE_RX=7.5,foreK=x=>{const d=BOW_TIP-x,deep=1+.6*ssm(BOW_TIP-28,BOW_TIP-9
   const u=1-Math.max(0,d)/FORE_RX;return Math.max(.06,deep*Math.pow(1-Math.pow(u,2.4),1/2.4));};
 {const pa=YG[0][0].attributes.position;for(let k=0;k<pa.count;k++){const y=pa.getY(k);if(y<-.3)pa.setY(k,-.3+(y+.3)*1.1*foreK(pa.getX(k)));}pa.needsUpdate=true;} /* black bottom 10% deeper; below the boot stripe only, so the black bottom paint still meets the stripe */
 const HULL_WL=x=>HULL_SIDE(x)*stemFine(x);
-const hullHalfAt=(x,yu,tipRadius)=>HULL_SIDE(x)*(1-(1-stemFine(x,tipRadius))*stemK(yu)); /* half-width in hull units, from the fine entry to the flared deck */
+const hullHalfAt=(x,yu,tipRadius)=>HULL_SIDE(x)*forebodyWidthScale(x,yu,tipRadius);
+function submergedHullHalfWidth(x,y){
+  const depth=y<-.3?.3+(-y-.3)/(1.1*foreK(x)):-y;
+  return hullHalfAt(x,y)*bilgeWidth(x,depth/HULL_DRAFT);
+}
 /* The hull top and the teak deck are rebuilt as fine fore-and-aft strips that follow the sheer exactly. Large extruded caps
    only bend at their corners, and with a strong sheer the hull cap poked up through the deck. */
 const dropTopCap=(g,top,low=false)=>{const pa=g.attributes.position,keep=[];for(let t=0;t<pa.count;t+=3){let up=0;for(let k=0;k<3;k++)if(low?pa.getY(t+k)<top+1e-4:pa.getY(t+k)>top-1e-4)up++;if(up<3)keep.push(t);}
@@ -1715,10 +1736,11 @@ function mergeGeometries(list){
   for(const g of parts){pos.set(g.attributes.position.array,o*3);if(!g.attributes.normal)g.computeVertexNormals();nor.set(g.attributes.normal.array,o*3);o+=g.attributes.position.count;}
   const m=new T3.BufferGeometry();m.setAttribute('position',new T3.Float32BufferAttribute(pos,3));m.setAttribute('normal',new T3.Float32BufferAttribute(nor,3));m.computeBoundingSphere();return m;
 }
-/* Ease the added stem and transom rake in above the waterline. */
+/* Keep the stem nearly upright, with a slight return at the head of the bow. */
 function rakeX(x,y){
   const rise=y*ssm(0,.55,y);
-  return x+.13*rise*ssm(18,24,x)+(.14*y+.10*rise)*ssm(-20,-25,x);
+  const stemLean=rise*(.14-.021*rise);
+  return x+stemLean*ssm(18,24,x)+(.14*y+.16*rise)*ssm(-20,-25,x);
 }
 function hullPlanX(x,y){
   if(x>=-20&&x<=18)return x;
@@ -1733,7 +1755,7 @@ YG.forEach(([g])=>smoothNormals(g));
 /* Rounded, shallow fittings follow the hull face through the bow flare and the stern rake. */
 const deckBandX=1.004,deckBandZ=1.012;
 const fittingHull=(x,y)=>hullHalfAt(x,y/(1+SHEER(x)/3.2));
-const fittingBand=x=>HULL_SIDE(x/deckBandX)*deckBandZ;
+const fittingBand=(x,y)=>HULL_SIDE(x/deckBandX)*deckBandZ*forebodyTaper(x/deckBandX,y/(1+SHEER(x)/3.2));
 const FITTING_FACE=.014;
 function hullFitting(x,y,w,h,r,sd,surface,seat=[0,0]){
   const outline=rrShape(-w/2,-h/2,w,h,r).getPoints(5).slice(0,-1);
@@ -1759,6 +1781,23 @@ function hullFitting(x,y,w,h,r,sd,surface,seat=[0,0]){
   }
   return [mesh(face,faceIndices),mesh(rim,rimIndices)];
 }
+function addStockTunnels(group,tunnels){
+  const faces=[],rims=[],outlets={};
+  for(const [end,tunnelsAtEnd] of Object.entries(tunnels)){
+    outlets[end]=[-1,1].map(side=>tunnelsAtEnd.map(([along,depth])=>{
+      const y=-depth/SL,x=hullPlanX(along/SL,y);
+      const [face,rim]=hullFitting(x,y,.66,.66,.32,side,submergedHullHalfWidth);
+      faces.push(face);rims.push(rim);
+      return [along,-depth,side*(submergedHullHalfWidth(x,y)+FITTING_FACE)*SB];
+    }));
+  }
+  const mouths=new T3.Mesh(mergeGeometries(faces),M('#101820',.78));
+  const rings=new T3.Mesh(mergeGeometries(rims),M('#343e47',.63));
+  mouths.name='Thruster tunnel mouths';rings.name='Thruster tunnel rims';
+  group.add(mouths,rings);
+  faces.forEach(geometry=>geometry.dispose());rims.forEach(geometry=>geometry.dispose());
+  return outlets;
+}
 const HAWSE={x:19.2,y:2.05,yaw:.28,seat:[.07,.48]};
 const hawseFittings=[-1,1].map(sd=>hullFitting(HAWSE.x,HAWSE.y,1.24,1.32,.2,sd,fittingHull,HAWSE.seat));
 const anchorPocketGeometries=hawseFittings.map(([face])=>face);
@@ -1778,14 +1817,13 @@ const hullFittingBatches=[fittingHull,fittingBand].map(surface=>{
   return [mergeGeometries(fittings.map(([face])=>face)),mergeGeometries([...hawseFittings,...fittings].map(([,rim])=>rim))];
 });
 for(const face of anchorPocketGeometries)YG.push([face,'pocket']);
-const halfWidthOf=(sx,sy)=>{const pts=hullShape(sx,sy).getPoints(200).filter(p=>p.y>=0);return x=>{let w=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.x!==b.x&&(a.x-x)*(b.x-x)<=0)w=Math.max(w,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}return w;};};
 function topStrip(W,hA,hB,y){const pos=[],uv=[],idx=[],xs=[];for(let x=-hA;x<hB;x+=x<-hA+2.2||x>hB-2.2?.1:.4)xs.push(x);xs.push(hB); /* finer at the ends, where the transom corner turns */
   xs.forEach((x,i)=>{const w=x<=-hA+1e-6?W(-hA+1e-3):W(x),yy=y+SHEER(x)*Math.min(1,y/3.2);pos.push(x,yy,-w,x,yy,w);uv.push(x/4.8,-w/1.2,x/4.8,w/1.2);if(i)idx.push(2*i-2,2*i-1,2*i,2*i-1,2*i+1,2*i);});
   const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T3.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
   const n=g.attributes.normal;for(let k=0;k<n.count;k++)if(n.getY(k)<.5)n.setXYZ(k,0,1,0);return g;}
 const DECK_HB=BOW_TIP*DECK_FWD,DECK_TOP=topStrip(DECK_W,DECK_HA,DECK_HB,3.38);DECK_TOP.userData.keep=true;
 /* The gunwale is only the rim between the deck edge and the hull side; a full-width cap 8 cm under the teak fought it for depth */
-function rimStrip(y,Wo=halfWidthOf(1,1),Wi=DECK_W,h=25,hiA=DECK_HA,hiB=DECK_HB){const pos=[],idx=[];let xs=[];for(let x=-h;x<h;x+=Math.abs(x)>h-2.2?.1:.4)xs.push(x);xs.push(h);
+function rimStrip(y,Wo=x=>hullHalfAt(x,3.3),Wi=DECK_W,h=25,hiA=DECK_HA,hiB=DECK_HB){const pos=[],idx=[];let xs=[];for(let x=-h;x<h;x+=Math.abs(x)>h-2.2?.1:.4)xs.push(x);xs.push(h);
   xs=[...new Set([...xs,-hiA-1e-3,-hiA,hiB,hiB+1e-3].filter(x=>x>=-h&&x<=h))].sort((p,q)=>p-q); /* step exactly where the deck ends, so the rim never slides under it */
   xs.forEach((x,i)=>{const o=x<=-h+1e-6?Wo(-h+1e-3):Wo(x),w=Math.max(0,Math.min(o,Wi(x))),yy=y+SHEER(x)*Math.min(1,y/3.2);
     pos.push(x,yy,-o,x,yy,-w,x,yy,w,x,yy,o);if(i){const a=4*(i-1),b=4*i;idx.push(a,a+1,b,a+1,b+1,b, a+2,a+3,b+2,a+3,b+3,b+2);}});
@@ -1833,9 +1871,14 @@ const LS_LOOK={hull:'#2a3640',rim:'#eef1f3',side:'#1d262d',trim:'#e9edef',deck:'
 function makeLS(){
   const g=makeYacht(LS_LOOK,LEN,true),wh=Object.assign(M('#eef1f3',.35),{side:T3.DoubleSide});
   const band=dropTopCap(dropTopCap(slabG(hullD(deckBandX,deckBandZ),3.36,2.62),3.36),2.62,true),pa=band.attributes.position; /* open ring: its caps poked through the teak and zig-zagged along the hull side */
-  for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k);pa.setY(k,y+SHEER(x));}rakeG(band);band.computeVertexNormals();smoothNormals(band);
+  for(let k=0;k<pa.count;k++){
+    const x=pa.getX(k),y=pa.getY(k);
+    pa.setY(k,y+SHEER(x));pa.setZ(k,pa.getZ(k)*forebodyTaper(x/deckBandX,y));
+  }
+  rakeG(band);band.computeVertexNormals();smoothNormals(band);
   g.add(new T3.Mesh(band,wh));
-  {const Wh=halfWidthOf(1,1);g.add(new T3.Mesh(rakeG(rimStrip(3.36,halfWidthOf(deckBandX,deckBandZ),x=>Wh(x)-.01,25.1,25,BOW_TIP)),wh));} /* thin cap over the gap between band and hull */
+  const bandRim=rimStrip(3.36,x=>fittingBand(x,3.36+SHEER(x)),x=>hullHalfAt(x,3.3)-.01,25.1,25,BOW_TIP);
+  g.add(new T3.Mesh(rakeG(bandRim),wh));
   const dk=M('#22303a',.45);
   const mast=new T3.Mesh(new T3.BoxGeometry(1.1,3.4,.7).translate(-1.6,12.3,0),dk);mast.rotation.z=.12;
   g.add(mast);return g;
@@ -2223,6 +2266,8 @@ function buildOwn(){
   else{
     ownModel=shipId==='gow'?makeGow():makeYacht(OWN,50,false,true);
     ownModel.scale.set(SL,hs,SB);
+    const tunnels=SHIPS[shipId].tunnels;
+    if(tunnels)stockTunnelOutlets=addStockTunnels(ownModel,tunnels);
   }
   yachtLighting.attach(ownModel);
   shadowBounds.setFromObject(ownModel).getCenter(shadowCenter);
@@ -3425,7 +3470,7 @@ function renderReflection(){
   const on=reflectionsOn();U.uRefl.value=on?1:0;if(!on)return;
   renderer.getDrawingBufferSize(reflSize);const w=Math.max(4,Math.round(reflSize.x/2)),h=Math.max(4,Math.round(reflSize.y/2));
   if(reflRT.width!==w||reflRT.height!==h)reflRT.setSize(w,h);
-  camera.updateMatrixWorld();reflM.extractRotation(camera.matrixWorld);
+  reflM.extractRotation(camera.matrixWorld);
   reflV.setFromMatrixPosition(camera.matrixWorld);reflCam.position.set(reflV.x,-reflV.y,reflV.z);
   reflT.set(0,0,-1).applyMatrix4(reflM).add(reflV);reflT.y=-reflT.y;
   reflCam.up.set(0,1,0).applyMatrix4(reflM);reflCam.up.y=-reflCam.up.y;reflCam.lookAt(reflT);
@@ -3435,7 +3480,7 @@ function renderReflection(){
   reflCam.projectionMatrixInverse.copy(reflCam.projectionMatrix).invert();
   U.uReflMat.value.copy(reflBias).multiply(reflCam.projectionMatrix).multiply(reflCam.matrixWorldInverse);
   const prevTarget=renderer.getRenderTarget(),prevAlpha=renderer.getClearAlpha();renderer.getClearColor(resetClearColor);
-  renderer.setRenderTarget(reflRT);renderer.setClearColor(0x000000,0);renderer.clear();renderer.clippingPlanes=reflClip;
+  renderer.setRenderTarget(reflRT);renderer.setClearColor(0x000000,0);renderer.clippingPlanes=reflClip;
   try{renderer.render(scene3,reflCam);}finally{renderer.clippingPlanes=[];renderer.setRenderTarget(prevTarget);renderer.setClearColor(resetClearColor,prevAlpha);}
 }
 function resize(){
@@ -3542,8 +3587,11 @@ function physGuard(){
   S.anchors=S.anchors.filter(a=>isFinite(a.x+a.y+a.L0));
   toast('Steadied · something jumped in the physics',1600);
 }
-const hullHW=xm=>{if(previewHull())return wetBeam(xm);const x=xm/SL,P=[[25,0],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3]];if(x>=25)return 0;if(x<=-25)return 4.3*SB;
-  for(let i=0;i<P.length-1;i++)if(x<=P[i][0]&&x>=P[i+1][0]){const t=(P[i][0]-x)/(P[i][0]-P[i+1][0]);return (P[i][1]+(P[i+1][1]-P[i][1])*t)*SB;}return 4.5*SB;};
+const hullHW=xm=>{const x=xm/SL;if(previewHull()||x>=21)return wetBeam(xm);
+  const P=[[25,0],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3]];if(x<=-25)return 4.3*SB;
+  for(let i=0;i<P.length-1;i++)if(x<=P[i][0]&&x>=P[i+1][0]){const t=(P[i][0]-x)/(P[i][0]-P[i+1][0]),width=(P[i][1]+(P[i+1][1]-P[i][1])*t)*SB;
+    return x>19?width+(wetBeam(xm)-width)*ssm(19,21,x):width;}
+  return 4.5*SB;};
 // Render the lines from the fairlead faces while keeping their force application points in the simulation.
 const fairPt=(xm,sd,cross=false)=>{
   const model=previewHull();
@@ -3886,8 +3934,7 @@ function updateBowWave(dt){
 // local plating so the bow and stern lamps fan out with the shape of the yacht.
 const underwaterFixtures=[
   ...[-20.6,-10.7,-.7,9.2,17.4].flatMap(x=>{
-    const y=-.92,section=(along)=>hullHalfAt(along,y)*
-      bilgeWidth(along,(.3+(-y-.3)/(1.1*foreK(along)))/HULL_DRAFT);
+    const y=-.92,section=along=>submergedHullHalfWidth(along,y);
     const beam=section(x),ahead=(section(x-.2)-section(x+.2))/.4;
     return [-1,1].map(side=>({x:rakeX(x,y),y,z:side*(beam+.06),ahead,side}));
   }),
@@ -4402,6 +4449,27 @@ function yachtViewDistance(view,yaw,tilt){
   }
   return distance;
 }
+function updateSurfaceFoam(dt){
+  if(!parts.length)return;
+  const [windX,windY]=windTo(),windGain=windSpd()*.012;
+  const eddyGain=.15+.85*clamp(Math.hypot(S.u,S.v)/3,0,1);
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i];p.life-=dt;
+    if(p.life<=0||p.k===3){parts[i]=parts[parts.length-1];parts.pop();continue;}
+    // Each patch settles after its own short eddy. The jet carries momentum longer.
+    const age=p.max-p.life,eddy=p.k===2?0:(p.jet?.35:.9)*Math.max(0,1-age/1.3)*eddyGain,heading=p.s+age*1.7;
+    p.vx+=(Math.cos(heading)*eddy+windX*windGain)*dt;
+    p.vy+=(Math.sin(heading)*eddy+windY*windGain)*dt;
+    if(p.sw){
+      const angle=p.sw*dt*Math.exp(-age/1.8),cos=Math.cos(angle),sin=Math.sin(angle),vx=p.vx;
+      p.vx=vx*cos-p.vy*sin;p.vy=vx*sin+p.vy*cos;
+    }
+    if(tideV){tideAt(p.x,p.y,tideP);p.x+=tideP[0]*dt;p.y+=tideP[1]*dt;}
+    p.x+=p.vx*dt;p.y+=p.vy*dt;
+    const damping=Math.exp(-(p.jet?.25+.45*Math.min(1,age/4):.35+1.1*Math.min(1,age/3.5))*dt);
+    p.vx*=damping;p.vy*=damping;p.size+=p.g*dt;
+  }
+}
 function drawFrame(now){
   const raw=Math.max(0,(now-last)/1000),rdt=Math.min(MAX_FRAME_TIME,raw),active=state==='play'&&!hold;
   let dt=active?rdt:0;last=now;measureLayout();
@@ -4416,15 +4484,7 @@ function drawFrame(now){
   }
   {const ok=active&&S.px!==undefined&&Math.hypot(S.x-S.px,S.y-S.py)<5,al=ok?clamp(acc/FIXED_STEP,0,1):1;RX=ok?S.px+(S.x-S.px)*al:S.x;RY=ok?S.py+(S.y-S.py)*al:S.y;RP=ok?S.ppsi+(S.psi-S.ppsi)*al:S.psi;}
   if(!isFinite(cam.x+cam.y)){cam.x=S.x;cam.y=S.y;}
-  const wd=windTo(),wsp=windSpd()*.012;
-  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life-=dt;if(p.life<=0||p.k===3){parts[i]=parts[parts.length-1];parts.pop();continue;}
-    /* each patch has its own brief eddy that dies within a second or so (no shared, clockwork swirl), then it settles
-       and lies still on the water, only creeping with the wind */
-    const age=p.max-p.life,tb=p.k===2?0:(p.jet?.35:.9)*Math.max(0,1-age/1.3)*(.15+.85*clamp(Math.hypot(S.u,S.v)/3,0,1)),ea=p.s+age*1.7; /* at idle the water barely stirs */
-    p.vx+=(Math.cos(ea)*tb+wd[0]*wsp)*dt;p.vy+=(Math.sin(ea)*tb+wd[1]*wsp)*dt;
-    if(p.sw){const ra=p.sw*dt*Math.exp(-age/1.8),rc=Math.cos(ra),rs=Math.sin(ra),vx0=p.vx;p.vx=vx0*rc-p.vy*rs;p.vy=vx0*rs+p.vy*rc;} /* plumes roll round as they go */
-    if(tideV){tideAt(p.x,p.y,tideP);p.x+=tideP[0]*dt;p.y+=tideP[1]*dt;}
-    p.x+=p.vx*dt;p.y+=p.vy*dt;const d=Math.exp(-(p.jet?.25+.45*Math.min(1,age/4):.35+1.1*Math.min(1,age/3.5))*dt); /* a prop jet keeps its momentum longer, so it carries out into a plume */ /* a jet carries its water for a few seconds, then settles */p.vx*=d;p.vy*=d;p.size+=p.g*dt;}
+  updateSurfaceFoam(dt);
   const VW=AW;
   // leave ripples where the hull has been
   if(active&&dt>0){const sp=Math.hypot(S.u,S.v),c0=Math.cos(S.psi),s0=Math.sin(S.psi);
@@ -4499,7 +4559,8 @@ function drawFrame(now){
   const sx=(px*.5+.5)*AW,sy=topH+(-py*.5+.5)*AH,top=topH+14,bot=topH+AH-botH-14,acy=topH+(AH-botH)/2,acx=AW/2;
   const off=!explore&&(sx<10||sx>AW-10||sy<top||sy>bot);ptr.hidden=!off;
   if(off){ptr.style.left=clamp(sx,22,AW-22)+'px';ptr.style.top=clamp(sy,top+8,bot-8)+'px';ptr.style.transform='rotate('+Math.atan2(sy-acy,sx-acx)+'rad)';}
-  cullSea();updateYachtShadow();renderReflection();renderer.render(scene3,camera);hud();
+  cullSea();updateYachtShadow();scene3.updateMatrixWorld();
+  renderReflection();renderer.render(scene3,camera);hud();
 }
 const hudEl=document.querySelector('.hud'),ptr=$('ptr');
 

@@ -68,10 +68,17 @@ test('detaching restores the material environment and preserves an explicit matt
   const priorTexture = new T3.CanvasTexture(canvasFixture());
   paint.envMap = priorTexture;
   paint.envMapIntensity = .37;
-  lighting.attach(yachtWith(paint, matte));
+  const yacht = yachtWith(paint, matte);
+  lighting.attach(yacht);
   assert.notEqual(paint.envMap, priorTexture);
   assert.equal(matte.envMap, null);
   lighting.attach(null);
+  assert.equal(paint.envMap, priorTexture);
+  assert.equal(paint.envMapIntensity, .37);
+
+  lighting.attach(yacht);
+  paint.userData.yachtReflection = 0;
+  lighting.attach(yacht);
   assert.equal(paint.envMap, priorTexture);
   assert.equal(paint.envMapIntensity, .37);
 });

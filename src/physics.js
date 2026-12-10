@@ -6,6 +6,10 @@ const DEG = Math.PI / 180;
 const KNOTS_PER_METRE_PER_SECOND = 1.94384;
 const IDLE_AHEAD_KNOTS = 6;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+// Identical units in a group share its total thrust, acting at their mean station.
+const tunnelArm = (tunnels, nominal) => tunnels?.length
+  ? tunnels.reduce((total, [station]) => total + station, 0) / tunnels.length
+  : nominal;
 
 export function createVesselPhysics(ship) {
   const lengthScale = ship.L / 50, beamScale = ship.B / 9.4;
@@ -27,9 +31,9 @@ export function createVesselPhysics(ship) {
     thrustAhead: ship.tA, thrustAstern: ship.tS, idleAheadShaft,
     propArm: ship.propArm ?? 3.2 * beamScale,
     propAlong: ship.propAlong ?? -24.1 * lengthScale,
-    thrusterForce: ship.thr, thrusterArm: ship.bowThrusterArm ?? 20 * lengthScale,
+    thrusterForce: ship.thr, thrusterArm: tunnelArm(ship.tunnels?.bow, ship.bowThrusterArm ?? 20 * lengthScale),
     sternThrusterForce: ship.sternThr ?? 0,
-    sternThrusterArm: ship.sternThrusterArm ?? -21 * lengthScale,
+    sternThrusterArm: tunnelArm(ship.tunnels?.stern, ship.sternThrusterArm ?? -21 * lengthScale),
     surgeLinear,
     // Propeller thrust falls away as the boat gathers way (T = T0 n|n| - k |n| u). k and the quadratic hull drag are
     // fitted so that, at full power and the rated top speed, thrust times speed is a realistic 60% of the engines'

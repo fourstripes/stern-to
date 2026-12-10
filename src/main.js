@@ -58,11 +58,11 @@ if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
 }
 
 try {
-  const { startGame } = await import('./game.js?v=20261210-lagoon-marks');
+  const { startGame } = await import('./game.js?v=20261211-evening-render');
   startGame({
-    loadGowModel: async () => (await import('./gow-preview.js?v=20261210-lagoon-marks')).loadGowPreview(),
-    loadZiggyModel: async () => (await import('./ziggy-model.js?v=20261210-lagoon-marks')).loadZiggyModel(),
-    loadLuminanceModel: async () => (await import('./luminance-model.js?v=20261210-lagoon-marks')).loadLuminanceModel(),
+    loadGowModel: async () => (await import('./gow-preview.js?v=20261210-fleet-refinement')).loadGowPreview(),
+    loadZiggyModel: async () => (await import('./ziggy-model.js?v=20261210-fleet-refinement')).loadZiggyModel(),
+    loadLuminanceModel: async () => (await import('./luminance-model.js?v=20261210-fleet-refinement')).loadLuminanceModel(),
     onPresenceMode(mode) {
       presenceMode = mode;
       presence?.setMode(mode);

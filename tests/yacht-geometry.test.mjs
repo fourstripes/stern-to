@@ -64,9 +64,20 @@ test('superstructure wall normals follow their faces', t => {
   assert.deepEqual(bad, []);
 });
 
-test('the fine waterline entry has a rounded stem through the hull and boot stripe', t => {
+test('each standard deckhouse curves in as it rises', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  const { radii, waterline, deck, aft, stem } = h.read(`(() => {
+  const tiers = h.read(`[[3,5.9],[6.05,8.5],[8.65,10.4]].map(([base,top])=>
+    [base,(base+top)/2,top].map(y=>formPoint(0,y,3)[2]))`);
+  for (const [base, middle, top] of tiers) {
+    assert.ok(base > middle && middle > top);
+    assert.ok(middle - top > base - middle, 'the inset increases smoothly toward the canopy');
+    assert.ok(top > .94 * 3, 'the tuck stays subtle');
+  }
+});
+
+test('the standard yacht stem rounds through the boot stripe and opens into the deck', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const { radii, waterline, deck, shoulder, aft, stem } = h.read(`(() => {
     const stem = [['hull', 1], ['trim', BOOT_STRIPE_LENGTH_SCALE]].map(([part, scale]) => {
       const [geometry] = YG_DRAW.find(([, key]) => key === part);
       const {position, normal} = geometry.attributes;
@@ -74,7 +85,7 @@ test('the fine waterline entry has a rounded stem through the hull and boot stri
       for (let i = 0; i < position.count; i++) {
         const y = position.getY(i);
         if (Math.abs(position.getX(i) - rakeX(BOW_TIP * scale, y)) < .001 && Math.abs(position.getZ(i)) < .001
-          && y > -.26 && y < .27) normals.push([normal.getX(i), normal.getZ(i)]);
+          && y > -.26 && (part === 'hull' || y < .27)) normals.push([normal.getX(i), normal.getZ(i)]);
       }
       return {part, normals};
     });
@@ -82,11 +93,14 @@ test('the fine waterline entry has a rounded stem through the hull and boot stri
       radii: [.04, .08].map(d => HULL_WL(BOW_TIP - d) ** 2 / (2 * d)),
       waterline: HULL_WL(BOW_TIP - .5),
       deck: hullHalfAt(BOW_TIP - .5, 3.3),
+      shoulder: [0,1.45,3.3].map(y => hullHalfAt(BOW_TIP - .08, y)),
       aft: HULL_WL(BOW_TIP - 6) / HULL_SIDE(BOW_TIP - 6),
       stem
     };
   })()`);
-  assert.ok(radii.every(radius => radius > .20 && radius < .40), 'the waterline tip has a finite radius');
+  assert.ok(radii.every(radius => radius > .33 && radius < .42), 'the waterline tip keeps its fuller radius');
+  assert.ok(shoulder[0] < shoulder[1] && shoulder[1] < shoulder[2] && shoulder[2] > .29,
+    'the topsides flare smoothly towards the rounded deck edge');
   assert.ok(waterline < deck && waterline > deck * .55, 'the waterline remains finer than the deck');
   assert.equal(aft, 1, 'the taper ends behind the stem');
   for (const {part, normals} of stem) {
@@ -97,24 +111,33 @@ test('the fine waterline entry has a rounded stem through the hull and boot stri
   assert.deepEqual(h.errors, []);
 });
 
-test('upper bow and transom rake forward above their original waterline positions', t => {
+test('the standard bow stands nearly upright and draws in through the fore shoulder', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  const { bowShift, sternShift, waterline, stemTip } = h.read(`(() => {
+  const { bowShift, bowHead, sternShift, waterline, stemTip, shoulder, join } = h.read(`(() => {
     const [geometry] = YG_DRAW.find(([, part]) => part === 'hull');
     const p = geometry.attributes.position;
-    let bow = -Infinity, stern = Infinity;
+    let bow = -Infinity, stern = Infinity, bowHead = 0, headHeight = -Infinity;
     for (let i = 0; i < p.count; i++) {
       if (p.getY(i) > 2.55) {
         bow = Math.max(bow, p.getX(i));
         stern = Math.min(stern, p.getX(i));
       }
+      if (p.getX(i) > BOW_TIP - .01 && Math.abs(p.getZ(i)) < 1e-5 && p.getY(i) > headHeight) {
+        bowHead = p.getX(i) - BOW_TIP;
+        headHeight = p.getY(i);
+      }
     }
-    return {bowShift: bow - BOW_TIP, sternShift: stern + 25,
-      waterline: [rakeX(BOW_TIP, 0), rakeX(-25, 0)], stemTip: BOW_TIP};
+    return {bowShift: bow - BOW_TIP, bowHead, sternShift: stern + 25,
+      waterline: [rakeX(BOW_TIP, 0), rakeX(-25, 0)], stemTip: BOW_TIP,
+      shoulder: hullHalfAt(19.6,3.3)/HULL_SIDE(19.6),
+      join: [hullHalfAt(19.6,0)/HULL_WL(19.6),hullHalfAt(12.5,3.3)/HULL_SIDE(12.5)]};
   })()`);
-  assert.ok(bowShift > .5 && bowShift < .7);
-  assert.ok(sternShift > .55 && sternShift < .7);
+  assert.ok(bowShift > .19 && bowShift < .30);
+  assert.ok(bowHead > .15 && bowHead < bowShift, 'the head of the stem returns slightly aft');
+  assert.ok(sternShift > .73 && sternShift < .83);
   assert.deepEqual(waterline, [stemTip, -25]);
+  assert.ok(shoulder > .92 && shoulder < .95);
+  assert.deepEqual(join, [1, 1]);
 });
 
 test('bow and stern fittings follow the hull and the megayacht sheer band', t => {
