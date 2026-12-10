@@ -27,26 +27,63 @@ export const OWN={hull:'#fbfcfc',side:'#cdd6db',trim:'#0f2a3a',deck:'#d2b07c',s1
 const SHIPYARD_ENTRANCE={x:220,halfWidth:8};
 const FUEL_BERTH={x:-60,y:206.6,h:0,len:64,wid:13.5,either:true};
 const OWNER_BERTH={x:0,y:-229.5,h:-90,len:58,wid:13.4};
+// Northbound from the lagoon. Each station gives easting, southing and the
+// horizontal half-width. Widen both bends to give a long hull room to swing.
+const CANAL_BANKS=[[112,200,18],[112,107,18],[112,60,29],
+                  [32,-20,29],[32,-67,18],[32,-200,18]];
+export function canalSection(y){
+  const index=CANAL_BANKS.findIndex(([,at],i)=>i>0&&y>=at);
+  const i=index<0?CANAL_BANKS.length-1:index;
+  const [x0,y0,w0]=CANAL_BANKS[i-1],[x1,y1,w1]=CANAL_BANKS[i];
+  const fraction=Math.min(1,Math.max(0,(y-y0)/(y1-y0)));
+  return {x:x0+(x1-x0)*fraction,halfWidth:w0+(w1-w0)*fraction,heading:Math.atan2(y1-y0,x1-x0)};
+}
+const CANAL_START=[112,252,-90],CANAL_END=-250;
+const TURN_RADIUS=60,TURN_ANGLE=Math.PI/4,TURN_SETBACK=TURN_RADIUS*Math.tan(TURN_ANGLE/2);
+const DIAGONAL_OFFSET=TURN_SETBACK*Math.sin(TURN_ANGLE);
+const [, , [FIRST_X,FIRST_Y],[SECOND_X,SECOND_Y]]=CANAL_BANKS;
+const CANAL_TURNS=[[FIRST_X-TURN_RADIUS,FIRST_Y+TURN_SETBACK,FIRST_Y-DIAGONAL_OFFSET,FIRST_Y+TURN_SETBACK,1],
+                   [SECOND_X+TURN_RADIUS,SECOND_Y-TURN_SETBACK,SECOND_Y-TURN_SETBACK,SECOND_Y+DIAGONAL_OFFSET,-1]];
+// Rounded steering line through the two 45° junctions. The quays still have
+// defined corners, but the vessel can take each bend in a continuous swing.
+export function canalCourse(y){
+  for(const [cx,cy,low,high,side] of CANAL_TURNS){
+    if(y<low||y>high)continue;
+    const dy=y-cy,dx=Math.sqrt(TURN_RADIUS**2-dy**2);
+    return {x:cx+side*dx,heading:Math.atan2(-dx,side*dy)};
+  }
+  return canalSection(y);
+}
+const canalDistance=CANAL_START[1]-CANAL_BANKS[0][1]+CANAL_BANKS.at(-1)[1]-CANAL_END+
+  CANAL_BANKS.slice(1).reduce((length,[x,y],i)=>length+Math.hypot(x-CANAL_BANKS[i][0],y-CANAL_BANKS[i][1]),0)+
+  2*(TURN_RADIUS*TURN_ANGLE-2*TURN_SETBACK);
 export const CANAL={
  name:'Canal run',
- sub:'Take the town canal at six knots or less. Keep straight between the moored boats and pass each mark.',
- start:[112,252,-90],
- gates:[[112,180,11],[112,100,6.6],[112,0,10],[112,-64,6.6],[112,-162,11],[112,-250,11]],
- bounds:[94,-205,130,205],
+ sub:'Follow the two bends and pass each gate at six knots or less. Leave room for the stern to swing.',
+ start:CANAL_START,
+ gates:[[180,11],[122,6.6],[20,10],[-104,6.6],[-170,11],[CANAL_END,11]].map(([y,width])=>{
+   const {x,heading}=canalSection(y);return [x,y,width,heading];
+ }),
+ distance:canalDistance,
  speedLimit:6
 };
 
 const HARBOUR_ZONES=[[-230,190,235,255],[160,-165,335,165],[-150,-350,240,-195],
-                     [-355,-120,-217,160],CANAL.bounds];
+                     [-355,-120,-217,160]];
 
 function buildHarbour(o,{missionIsland:[islandX,islandY]=[492,432],berthFingerExtension=0}={}){
   // The canal separates the town from the yard. Its north and south mouths
   // stay open, while the original yard basin still enters from the east.
-  const [westBank,,eastBank]=CANAL.bounds;
-  o.land(-220,-200,westBank,200);
-  o.land(eastBank,-200,SHIPYARD_ENTRANCE.x,-SHIPYARD_ENTRANCE.halfWidth);
-  o.land(eastBank,SHIPYARD_ENTRANCE.halfWidth,SHIPYARD_ENTRANCE.x,200);
-  o.land(eastBank,-SHIPYARD_ENTRANCE.halfWidth,150,SHIPYARD_ENTRANCE.halfWidth);
+  const yardHalf=SHIPYARD_ENTRANCE.halfWidth;
+  const rows=CANAL_BANKS.map(([,y])=>y).concat(-yardHalf,yardHalf).sort((a,b)=>a-b);
+  for(let i=1;i<rows.length;i++){
+    const y0=rows[i-1],y1=rows[i],a=canalSection(y0),b=canalSection(y1);
+    const west0=a.x-a.halfWidth,west1=b.x-b.halfWidth;
+    const east0=a.x+a.halfWidth,east1=b.x+b.halfWidth;
+    const outer=y0>=-yardHalf&&y1<=yardHalf?150:SHIPYARD_ENTRANCE.x;
+    o.bank([[-220,y0],[west0,y0],[west1,y1],[-220,y1]],1);
+    o.bank([[east0,y0],[outer,y0],[outer,y1],[east1,y1]],3);
+  }
   o.land(-140,-330,90,-322);
   o.land(-140,-322,-132,-200);
   [-40,-24,-8,8,24].forEach(x=>o.pier(x-1.2,-240-(Math.abs(x)===8?berthFingerExtension:0),x+1.2,-200));
@@ -61,20 +98,22 @@ function buildHarbour(o,{missionIsland:[islandX,islandY]=[492,432],berthFingerEx
 
   // The staggered neighbours allow a straight passage but leave little
   // space for the bow or stern to swing while both sides are occupied.
-  o.boat(99.4,98,-90,33,7.4);o.boat(124.8,84,90,37,8.4);
-  o.boat(99.4,-64,90,32,7.4);o.boat(124.8,-52,-90,35,8.4);
+  o.boat(99.4,140,-90,33,7.4);o.boat(124.8,124,90,37,8.4);
+  o.boat(19.4,-103,90,32,7.4);o.boat(44.8,-115,-90,35,8.4);
   o.isle(islandX,islandY,36);
 
   o.mover(272,-360,90,30,7,{wp:[[272,-360],[290,-110],[290,110],[280,360]],spd:4.2,stage:1,near:[181,0,190],name:'Coastal launch'});
   o.mover(440,-285,180,34,7.6,{wp:[[440,-285],[220,-285],[80,-285],[-80,-285]],spd:3.4,stage:3,leave:[0,-229.5,14],name:'Inbound launch'});
 
-  // The harbour continues using IALA A. The canal pairs mark clear water
-  // outside each mouth, in addition to the existing yard and basin marks.
-  o.buoy(97.4,214,'red');o.buoy(126.6,214,'green');
-  o.buoy(97.4,-211,'green');o.buoy(126.6,-211,'red');
-  o.buoy(232,22,'red');o.buoy(232,-22,'green');
-  o.buoy(85,-212,'red');o.buoy(110,-312,'green');o.buoy(170,-205,'red');o.buoy(170,-318,'green');
-  o.buoy(islandX+60,islandY,'east');o.buoy(-190,226,'red');o.buoy(-190,292,'green');o.buoy(240,-70,'east');
+  // Region A uses red to port in the conventional direction of buoyage.
+  // Place each pair perpendicular to the northbound canal, including the bend.
+  for(const y of [214,20,-186]){
+    const {x,heading}=canalSection(y),dx=-Math.sin(heading)*15.5,dy=Math.cos(heading)*15.5;
+    o.buoy(x-dx,y-dy,'red');o.buoy(x+dx,y+dy,'green');
+  }
+  o.buoy(232,8,'red');o.buoy(232,-8,'green');
+  o.buoy(58,-209,'red');o.buoy(58,-315,'green');o.buoy(170,-205,'red');o.buoy(170,-318,'green');
+  o.buoy(islandX,islandY-60,'north');o.buoy(-190,226,'red');o.buoy(-190,292,'green');o.buoy(240,-70,'east');
 }
 
 export const LEVELS=[

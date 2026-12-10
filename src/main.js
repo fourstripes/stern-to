@@ -58,7 +58,7 @@ if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
 }
 
 try {
-  const { startGame } = await import('./game.js?v=20261211-evening-render');
+  const { startGame } = await import('./game.js?v=20261211-canal-bends');
   startGame({
     loadGowModel: async () => (await import('./gow-preview.js?v=20261210-fleet-refinement')).loadGowPreview(),
     loadZiggyModel: async () => (await import('./ziggy-model.js?v=20261210-fleet-refinement')).loadZiggyModel(),
