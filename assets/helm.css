@@ -36,7 +36,7 @@
   border-radius: 14px;
   background: var(--helm-deck);
   color: var(--helm-ink);
-  font: 500 13px/1.2 system-ui, sans-serif;
+  font: 500 var(--caption-size)/1.2 var(--body);
 }
 
 #app #dock.has-stern {
@@ -131,7 +131,7 @@
   background: var(--helm-direction, var(--helm-metal));
   color: var(--helm-ink);
   box-shadow: 0 2px 5px #020a1066;
-  font: 600 9.5px/1 system-ui, sans-serif;
+  font: 600 11px/1 var(--display);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   transform: translate(-50%, -50%);
@@ -161,7 +161,7 @@
   border-radius: 7px;
   color: var(--helm-muted);
   background: transparent;
-  font: 600 10px/1 system-ui, sans-serif;
+  font: 600 10px/1.1 var(--body);
   letter-spacing: 0;
   opacity: 1;
 }
@@ -319,7 +319,7 @@
 }
 
 #app #dock .helm-thrust-value {
-  font-size: 9px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -342,9 +342,9 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font: 600 10px/1 system-ui, sans-serif;
+  font: 600 11px/1.1 var(--body);
   letter-spacing: 0;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 #app #dock .helm-actions .btn {
@@ -414,10 +414,6 @@
 
 #app.mooring-split:has(#gLines.c-tl,#gLines.c-bl) #dock { left: auto; right: var(--panel-right) }
 #app.mooring-split #dockPos { display: none }
-
-@media (max-width: 365px) {
-  #app :is(.hud-actions, #dock .helm-actions) .btn { text-transform: none }
-}
 
 @media (max-width: 320px) {
   #app #dock {

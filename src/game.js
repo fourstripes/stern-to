@@ -4680,7 +4680,7 @@ function addChallenge(value,label,level,mode=false){
   challenges.set(value,{level,mode});
   challengeSelect.add(new Option(label,value));
 }
-const noChallenge=new Option('Select a challenge','');
+const noChallenge=new Option('Select…','');
 noChallenge.disabled=true;
 challengeSelect.add(noChallenge);
 LEVELS.forEach((level,i)=>{if(!level.mission)addChallenge(String(i),level.name,i);});
