@@ -9,12 +9,28 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('Luminance lazy-loads independently and keeps her twin shafts and both tunnels', async t => {
   let requests = 0;
-  const game = createGameHarness({loadLuminanceModel:async () => { requests++; return luminance; }});
+  const game = createGameHarness({
+    async loadLuminanceModel() {
+      requests++;
+      if (requests === 1) throw new Error('test network error');
+      return luminance;
+    },
+  });
   t.after(() => game.close());
+  const selector = game.element('shipSel');
   assert.equal(requests, 0);
-  assert.equal(game.element('[data-ship="luminance"]').textContent, 'Luminance');
-  game.click('[data-ship="luminance"]');
+  assert.equal(selector.querySelector('option[value="luminance"]').textContent, 'Luminance');
+  game.select('shipSel', 'ls');
+  game.select('shipSel', 'luminance');
+  assert.equal(game.element('go').disabled, true);
   await settle();
+  assert.equal(selector.value, 'ls');
+  assert.equal(game.read('shipId'), 'ls');
+  assert.equal(game.element('go').disabled, false);
+
+  game.select('shipSel', 'luminance');
+  await settle();
+  assert.equal(selector.value, 'luminance');
   assert.equal(game.read('ownModel.name'), 'Luminance · 138.8 m exterior');
   assert.deepEqual(game.read('[LEN,BEAM,physics.propArm,physics.propAlong,physics.rudderArm,physics.thrusterArm,physics.sternThrusterArm]'),
     [138.8,21,4.45,-58.55,-62.7,52.65,-56.25]);
@@ -25,10 +41,10 @@ test('Luminance lazy-loads independently and keeps her twin shafts and both tunn
   game.frame();
   assert.equal(game.element('sternThrRow').hidden, false);
   assert.equal(game.element('sternThr').disabled, false);
-  game.click('[data-ship="super"]');
+  game.select('shipSel', 'super');
   assert.equal(luminance.group.parent, null);
-  game.click('[data-ship="luminance"]');
-  assert.equal(requests, 1);
+  game.select('shipSel', 'luminance');
+  assert.equal(requests, 2);
   assert.equal(game.read('ownModel === importedModels.get("luminance").group'), true);
   assert.deepEqual(game.errors, []);
 });

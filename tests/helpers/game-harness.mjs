@@ -216,6 +216,11 @@ export function createGameHarness(options = {}) {
     },
     async flush() { for (let i = 0; i < 5; i++) await Promise.resolve(); },
     click(id) { element(id).click(); },
+    select(id, value) {
+      const select = element(id);
+      select.value = String(value);
+      select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    },
     key(type, key, { target = document.activeElement, ...init } = {}) {
       const event = new window.KeyboardEvent(type, { bubbles: true, cancelable: true, key, ...init });
       element(target).dispatchEvent(event); return event;

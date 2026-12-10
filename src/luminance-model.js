@@ -93,7 +93,7 @@ function isDeckFace([a, b, c], area) {
 }
 
 export async function loadLuminanceModel() {
-  const url = new URL('../assets/models/luminance.glb?v=20261210-luminance-glazing', import.meta.url);
+  const url = new URL('../assets/models/luminance.glb?v=20261210-luminance-decks', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   return buildLuminanceModel(scene);
 }

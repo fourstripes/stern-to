@@ -20,7 +20,7 @@ test('every event shows the same navigable harbour for the selected yacht', t =>
 test('Canal run requires all six northbound gates and can restart in place', t => {
   const game = createGameHarness();
   t.after(() => game.close());
-  game.click('#berths .canalrun');
+  game.select('challengeSel', 'canal');
   assert.equal(game.element('mStart').hidden, true);
   game.click('go');
   game.frame();

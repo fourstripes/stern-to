@@ -31,12 +31,12 @@ test('wake trail survives a restart in place', t => {
 
 test('Explore opens the whole mission harbour with no berth, mission or clock to beat', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  h.run("document.querySelector('#berths .bc.explore').click();");
+  h.click('exploreMode');
   h.click('go');
   const r = h.read(`(()=>{S.lever=[.6,.6];S.gear=[1,1];for(let i=0;i<60*20;i++){T+=1/60;step(1/60);}return {explore,stops,state,done:S.done,name:$('bName').textContent,lvI,mission:!!LEVELS[lvI].mission,night:S.night||0};})()`);
   assert.equal(r.explore, true); assert.equal(r.stops, null); assert.equal(r.mission, true);
   assert.equal(r.state, 'play'); assert.equal(r.done, false); assert.equal(r.name, 'Explore'); assert.equal(r.night, 0);
-  h.run("pick(0);");
+  h.select('challengeSel', 0);
   assert.equal(h.read('explore'), false);
   assert.deepEqual(h.errors.map(String), []);
 });

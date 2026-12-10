@@ -55,6 +55,8 @@ function game() {
     const KN=1.94384,D2R=Math.PI/180,TAU=Math.PI*2;
     const sgn=Math.sign,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>(a+b)/2;
     ${between('const MISSION_I=', '\n')}
+    ${between('const challengeSelect=', '\n')}
+    ${between('const exploreMode=', '\n')}
     ${between('const ssm=', 'const formPoint')}
     ${between('/* ---------- ship ---------- */', '/* ---------- state ---------- */')}
     const WV=buildWaves(env),waterSettings={ocean:null};
@@ -63,7 +65,7 @@ function game() {
     let S,state='menu',T=0,parts=[],toastT=0,banner='',paused=false;
     let nightEnv0=null,physGood=null,physWarned=false;
     const KW={on:false,d:[1,0],pos:0,A:0,c:11},U={uNight:{value:0},uOceanInnerScale:{value:1},uOceanFarGain:{value:0}};
-    const cam={x:0,y:0},camOff={x:0,y:0},bEl={children:[]};
+    const cam={x:0,y:0},camOff={x:0,y:0};
     function applyNight(n){U.uNight.value=n;}
     ${between('function reset()', '/* ---------- results ---------- */')}
     ${between('function passage()', '/* toasts:')}

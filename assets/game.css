@@ -72,12 +72,6 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:0;height:22px}
 .card h1 span{color:var(--accent)}
 .card p{margin:0;color:var(--dim);max-width:60ch;text-wrap:pretty}
 .eyebrow{font-family:var(--display);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
-.berths{display:grid;gap:8px}
-.bc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;background:var(--panel-raised);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
-.bc[aria-pressed=true]{border-color:var(--accent-line);background:var(--accent-fill)}
-.bc strong{font-family:var(--display);font-size:19px;letter-spacing:.05em;text-transform:uppercase;font-weight:600}
-.bc em{font-style:normal;color:var(--dim);font-size:13px;grid-column:1}
-.bc .cond{grid-row:1/3;grid-column:2;align-self:center;text-align:right;font-family:var(--display);font-size:14px;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
 .conds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .conds label{display:flex;flex-direction:column;gap:2px;font-family:var(--display);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);min-width:0}
 .conds b{color:var(--ink);font-size:16px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
@@ -115,10 +109,6 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   .track{height:92px}
 }
 .lever.neutral .knob{background:currentColor}
-.shipsel{display:grid;gap:8px}
-.ship-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
-.shipsel .btn{min-height:44px;padding:7px 4px;letter-spacing:.04em}
-.shipsel .btn[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-fill)}
 /* results are a banner now: the game carries on underneath */
 #result{background:none;pointer-events:none;place-items:start center;}
 @media (min-width:821px){#result{place-items:start start;padding-left:max(14px,env(safe-area-inset-left,0px))}#result .card{margin:0}}
@@ -165,13 +155,6 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   background:var(--panel-solid);border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;z-index:2}
 .berth{display:contents}
 .hud-actions{order:4;display:flex;align-items:center;gap:6px;flex:none;pointer-events:auto}
-#app .hud-actions #yachtView{width:96px}
-.yacht-view-short{display:none}
-@media (max-width:560px){
-  #app .hud-actions #yachtView{width:44px}
-  .yacht-view-label{display:none}
-  .yacht-view-short{display:inline}
-}
 #bName,.berth .t{font-family:var(--display);font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;flex:none}
 #bName{max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .dmgl{display:none}.dmg{flex:0 0 56px;min-width:0;height:5px}
@@ -213,28 +196,37 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   .dock .btn{font-size:12.1px;letter-spacing:.03em}
   #toast{font-size:12.5px;left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);text-align:center}
   .card{padding:14px;gap:10px}.card h1{font-size:30px}.card p{font-size:13.5px}
-  .bc{padding:7px 10px}.bc strong{font-size:16px}.bc em{font-size:12px}
 }
 @media (orientation:landscape) and (max-height:520px){
   .dock{grid-template-columns:minmax(0,1fr) auto minmax(207px,253px) auto minmax(0,1fr);gap:4.6px 9.2px}
   .dock .track{height:57.5px}
   .inst dt{display:none}
 }
-/* main menu: short, and laid out to suit the screen */
-#menu .card{max-width:520px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"plays" "head" "ship" "berths" "mstart" "conds" "acts";gap:12px;padding:16px}
-#menu .hd{grid-area:head;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
-#menu h1{font-size:36px}
-#menu .shipsel{grid-area:ship}#menu .berths{grid-area:berths;grid-template-columns:1fr 1fr}#menu .conds{grid-area:conds}#menu .acts{grid-area:acts}
-#menu .bc{grid-template-columns:minmax(0,1fr);align-items:center;padding:8px 10px}
-#menu .bc strong{font-size:16px}
-#menu .bc .cond{grid-row:auto;grid-column:auto;text-align:left;font-size:12px;align-self:start}
+/* Main menu */
+#menu .card{max-width:520px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "choices" "modes" "mstart" "conds" "acts";gap:12px;padding:16px}
+#menu .hd{grid-area:head;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+#menu .menu-choices,#menu .menu-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#menu .menu-choices{grid-area:choices}
+#menu .menu-modes{grid-area:modes}
+#menu .conds{grid-area:conds}
+#menu .acts{grid-area:acts}
+#menu .menu-field{display:grid;gap:5px;min-width:0}
+#menu .menu-field label{font-family:var(--display);font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
+#menu .menu-select{position:relative;min-width:0}
+#menu .menu-select::after{content:"";position:absolute;right:14px;top:50%;width:6px;height:6px;border-right:1px solid var(--accent);border-bottom:1px solid var(--accent);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+#menu select{display:block;width:100%;min-width:0;min-height:46px;appearance:none;color-scheme:dark;color:var(--ink);background:var(--panel-raised);border:1px solid var(--line);border-radius:7px;font:600 16px var(--display);padding:8px 32px 8px 12px}
+#menu select:hover,#menu .menu-modes .btn:hover{border-color:var(--accent-line)}
+#menu select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#menu .menu-modes .btn{min-height:44px;font-size:14px}
+#menu .menu-modes .btn[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-fill)}
 #menu .acts .btn{flex:1 1 90px}
 #menu .go{font-size:16px;padding:10px}
+@media (max-width:360px){#menu .menu-choices{grid-template-columns:minmax(0,1fr)}}
 @media (orientation:landscape) and (max-height:560px){
-  #menu .card{max-width:760px;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);grid-template-areas:"plays plays" "head berths" "ship berths" "ship mstart" "acts conds";align-items:start;gap:10px 16px;padding:14px}
-  #menu h1{font-size:30px}
+  #menu .card{max-width:730px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-areas:"head head" "choices conds" "modes acts" "mstart mstart";align-items:start;gap:10px 16px;padding:14px}
   #menu .acts{align-self:end}
 }
+@media (orientation:landscape) and (max-height:560px) and (max-width:660px){#menu .menu-choices{grid-template-columns:minmax(0,1fr)}}
 /* the controls float in a box above the sea; the boat is framed in the space above it */
 .dock{left:50%;right:auto;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom,0px));width:max-content;max-width:calc(100% - 20px);
   grid-template-columns:auto auto 290px auto auto;border:1px solid var(--line);border-radius:14px;padding:8px 12px;background:rgba(6,22,32,.95);
@@ -317,7 +309,6 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 #menu .mstart{grid-area:mstart;display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-family:var(--display);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 #menu .mstart .btn{min-height:26px;padding:2px 8px;font-size:11px;letter-spacing:.05em;white-space:nowrap}
 #menu .mstart .btn[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-fill)}
-#menu .berths{margin-bottom:0}
 .help-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .help-opts .btn{min-width:0;font-size:12px;letter-spacing:.06em;padding:8px 6px;white-space:nowrap;line-height:1.15}
 #minBtn[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-fill)}
@@ -551,11 +542,11 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   #app.mooring-wide #anchorChain{font-size:9.5px}
 }
 
-/* Skinny, icon-led equipment panel: three tool icons, one card open at a time, plain circles on a small hull. */
-html #app,html #app.mooring-wide{--mooring-width:132px;--c:30px}
-@media (pointer:coarse){html #app,html #app.mooring-wide{--mooring-width:146px;--c:34px}}
+/* Icon-led equipment panel with one open tool at a time. */
+html #app,html #app.mooring-wide{--mooring-width:167px;--c:30px}
+@media (pointer:coarse){html #app,html #app.mooring-wide{--mooring-width:186px;--c:34px}}
 #app #gLines{padding:5px;gap:0;border-radius:12px}
-#app #gLines .mooring-toolbar{grid-template-columns:repeat(3,minmax(0,1fr)) 18px;gap:3px;align-items:center}
+#app #gLines .mooring-toolbar{grid-template-columns:repeat(4,minmax(0,1fr)) 18px;gap:3px;align-items:center}
 #app #gLines .mooring-toggle{position:relative;min-width:0;min-height:32px;height:32px;padding:0;border-radius:8px}
 @media (pointer:coarse){#app #gLines .mooring-toggle{min-height:38px;height:38px}}
 #app #gLines .mooring-label,#app #gLines .mooring-status,#app #gLines .equipment-label,#app #gLines .equipment-state,#app #gLines .line-label,#app #gLines #actName,#app #gLines .anchor-chain-label,#app #gLines #scopeTx,#app #gLines .anchor-goal .eyebrow,#app #gLines .anchor-goal p{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
@@ -570,6 +561,11 @@ html #app,html #app.mooring-wide{--mooring-width:132px;--c:30px}
 #app #gLines #cornerBtn{width:18px;height:32px;min-height:0;padding:0;border:0;background:none;color:var(--dim);font-size:13px}
 #app #gLines #cornerBtn:hover{color:var(--ink)}
 #app #gLines .mooring-panel{gap:5px;padding-top:6px}
+#app #gLines #viewBody{grid-template-columns:repeat(6,minmax(0,1fr))}
+#app #gLines #viewBody .btn{grid-column:span 2;display:grid;place-items:center;min-width:0;min-height:34px;padding:0;border-radius:7px}
+#app #gLines #viewBody .btn:is([data-view="2"],[data-view="3"]){grid-column:span 3}
+#app #gLines #viewBody .btn[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-fill)}
+@media (pointer:coarse){#app #gLines #viewBody .btn{min-height:44px}}
 /* the hull and its circles */
 #app #gLines .equipment-diagram{width:100%;max-width:none;height:130px;margin:0}
 #app #gLines .equipment-yacht{width:56px;height:126px;top:2px}
@@ -648,8 +644,6 @@ html #app,html #app.mooring-wide{--mooring-width:132px;--c:30px}
 html #app.mooring-split .dock{max-width:470px}
 
 /* Controls: a short key list (or touch list), the shared play count, then mirroring and Back. */
-#menu .card{grid-template-areas:"head" "ship" "berths" "mstart" "conds" "acts"}
-@media (orientation:landscape) and (max-height:560px){#menu .card{grid-template-areas:"head berths" "ship berths" "ship mstart" "acts conds"}}
 #help .card{max-width:460px;gap:12px}
 #help .plays{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0;padding:0 0 8px;border-bottom:1px solid var(--line);font-family:var(--display);font-size:12px;letter-spacing:.06em;color:var(--dim);white-space:nowrap}
 #help .plays[hidden]{display:none}
@@ -671,27 +665,15 @@ html #app.mooring-split .dock{max-width:470px}
 #app #gLines #chainRow,#app.mooring-wide #gLines #chainRow{grid-template-columns:minmax(0,1fr)}
 #app #gLines #anchorChain{grid-column:1;font-size:14px;padding:2px 0}
 
-/* menu: the three harbours on one row, Mission and Explore beneath */
-#menu .berths{grid-template-columns:repeat(12,minmax(0,1fr))}
-#menu .berths .bc{grid-column:span 4}
-#menu .berths .bc:is(.mission,.explore,.reefrun,.canalrun){grid-column:span 3}
-@media (max-width:400px){
-  #menu .berths .bc:is(.mission,.explore,.reefrun,.canalrun){grid-column:span 6}
-}
 /* Scale menu type with its panel and wrap longer labels at word boundaries. */
-#menu .hd,#menu .shipsel,#menu .berths,#menu .mstart,#menu .conds,#menu .acts{container-type:inline-size}
+#menu .hd,#menu .mstart,#menu .conds,#menu .acts{container-type:inline-size}
 #menu h1{font-size:clamp(20px,11cqi,36px);white-space:nowrap}
-#menu .hd{flex-direction:column;align-items:flex-start}
 #menu .menu-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;width:100%}
 #menu .active-players{display:flex;align-items:center;gap:5px;padding:3px 7px;border:1px solid var(--line);border-radius:999px;font-size:clamp(9px,3cqi,12px);color:var(--ink);white-space:nowrap}
 #menu .active-players[hidden]{display:none}
 #menu .active-players b{font-variant-numeric:tabular-nums}
 #menu .ship-status{color:var(--dim);font-size:clamp(11px,3cqi,14px)}
 #menu .ship-status:empty{position:absolute}
-#menu .shipsel .btn{font-size:clamp(9px,3.8cqi,14px);text-wrap:balance}
-#menu .berths .bc{padding:clamp(5px,1.8cqi,8px) clamp(4px,1.6cqi,10px);min-width:0}
-#menu .berths .bc strong{font-size:clamp(7px,3.45cqi,16px);letter-spacing:.01em;text-wrap:balance}
-#menu .berths .bc .cond{font-size:clamp(7px,2.4cqi,12px)}
 #menu .mstart,#menu .mstart .btn{font-size:clamp(8px,2.6cqi,11px)}
 @media (max-width:360px), (orientation:landscape) and (max-height:560px) and (max-width:620px){
   #menu .mstart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto}

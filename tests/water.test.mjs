@@ -574,7 +574,7 @@ test('a wave carrying its own running phase matches one worked out from time', (
 
 test('the Mission starts in long offshore swell, shelters its early stops and keeps the anchorage storm', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  h.click('#berths .bc.mission');
+  h.click('missionMode');
   h.run("$('cS').value='1.5';$('cS').dispatchEvent(new Event('input'));");
   for (const stage of [0, 1, 2, 3]) {
     h.click(`#mStart [data-k="${stage}"]`);
@@ -610,12 +610,12 @@ test('the Mission starts in long offshore swell, shelters its early stops and ke
   close(h.read('WV[6].amp'), 2.3);
 
   h.click('menuBtn');
-  h.click('#berths .bc.explore');
+  h.click('exploreMode');
   h.run("$('cS').value='1.5';$('cS').dispatchEvent(new Event('input'));");
   h.click('go');
   assert.deepEqual(h.read('[env.sh,WV[6].amp]'), [1.5, 2.3]);
   h.click('menuBtn');
-  h.click('#berths .bc.reefrun');
+  h.select('challengeSel', 'reef');
   h.click('go');
   assert.deepEqual(h.read('[env.sh,WV[6].amp]'), [1.1, 2.3]);
   assert.deepEqual(h.errors.map(String), []);
@@ -623,7 +623,7 @@ test('the Mission starts in long offshore swell, shelters its early stops and ke
 
 test('the shipyard stays sheltered through service completion and the Owner shortcut until the yacht clears the mouth', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  h.click('#berths .bc.mission');
+  h.click('missionMode');
   h.click('go');
   h.run(`(() => {
     S.stage=1; setStop(1);

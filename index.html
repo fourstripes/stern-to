@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261208-gow-model">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261210-harbour-docking">
+<link rel="stylesheet" href="assets/game.css?v=20261210-harbour-views">
 <link rel="stylesheet" href="assets/helm.css?v=20261209-helm-spacing">
 </head>
 <body>
@@ -56,7 +56,6 @@
     </dl>
     <span class="nav" title="Where to go next"><svg id="navA" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".45"/><path d="M12 3.5l5.5 13.5-5.5-3.2-5.5 3.2z" fill="currentColor"/></svg><b id="navL">Berth</b><span id="navD">0 m</span></span>
     <div class="hud-actions">
-      <button type="button" class="btn" id="yachtView" aria-pressed="false" aria-label="Yacht view" title="Yacht view"><span class="helm-face"><span class="yacht-view-label">Yacht view</span><span class="yacht-view-short" aria-hidden="true">View</span></span></button>
       <span class="sr-only" id="yachtViewStatus" role="status" aria-atomic="true"></span>
       <button type="button" class="btn" id="pauseBtn" aria-pressed="false"><span class="helm-face" id="pauseLabel">Pause</span></button>
       <button type="button" class="btn" id="menuBtn"><span class="helm-face">Menu</span></button>
@@ -134,8 +133,16 @@
         <button class="btn mooring-toggle" id="anchorsT" aria-controls="anchorBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="4.5" r="2"/><path d="M12 6.5V21M8 10h8M4.5 14.5C5 21 19 21 19.5 14.5M4.5 14.5 3 17M4.5 14.5 7 16M19.5 14.5 21 17M19.5 14.5 17 16"/></svg><span class="mooring-label">Anchors</span><span class="mooring-status" id="anchorsStatus"></span></button>
         <button class="btn mooring-toggle" id="linesT" aria-controls="lnBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 21h10M9 21V11h6v10M6.5 11h11"/><path d="M2.5 5.5C7 9.5 17 9.5 21.5 5.5"/></svg><span class="mooring-label">Lines</span><span class="mooring-status" id="linesStatus"></span></button>
         <button class="btn mooring-toggle" id="fendersT" aria-controls="fenderBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2v3"/><rect x="8" y="5" width="8" height="17" rx="4"/><path d="M8.5 10h7M8.5 17h7"/></svg><span class="mooring-label">Fenders</span><span class="mooring-status" id="fendersStatus"></span></button>
+        <button type="button" class="btn mooring-toggle" id="viewT" aria-label="View" title="View" aria-controls="viewBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="14" r="3.5"/></svg></button>
         <button class="btn" id="cornerBtn" title="Move this panel to another corner" aria-label="Move this panel to another corner">⤡</button>
       </div>
+        <div class="mooring-panel" id="viewBody" role="group" aria-label="Camera views" hidden>
+          <button type="button" class="btn" data-view="0" aria-label="Docking overview" title="Docking overview" aria-pressed="true"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16m4-4h11l2-2V9H9a3 3 0 0 0 0 7ZM2 4v16"/></svg></button>
+          <button type="button" class="btn" data-view="1" aria-label="Yacht view" title="Yacht view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14h20l-4 5H6zm4 0 2-4h10l3 4M10 10l2-4h4l2 4"/></svg></button>
+          <button type="button" class="btn" data-view="4" aria-label="Bridge view" title="Bridge view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14l2 7H3zm7-3V3m-3 3 3-3 3 3M9 15v4m6-4v4"/></svg></button>
+          <button type="button" class="btn" data-view="2" aria-label="Port bridge wing" title="Port bridge wing" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3c-3 2-4 5-4 8v9h8v-9c0-3-1-6-4-8ZM9 12H2m3-3-3 3 3 3"/></svg></button>
+          <button type="button" class="btn" data-view="3" aria-label="Starboard bridge wing" title="Starboard bridge wing" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3c-3 2-4 5-4 8v9h8v-9c0-3-1-6-4-8Zm6 9h7m-3-3 3 3-3 3"/></svg></button>
+        </div>
         <div class="mooring-panel" id="anchorBody" role="group" aria-labelledby="anchorsT" hidden>
           <div class="anchor-map">
             <div class="equipment-diagram" id="anchorDiagram" role="group" aria-label="Choose anchors on the yacht" data-mode="paired">
@@ -200,8 +207,20 @@
         </div>
         <div class="ship-status" id="spec" role="status"></div>
       </div>
-      <div class="shipsel" id="shipSel" role="group" aria-label="Yachts"></div>
-      <div class="berths" id="berths"></div>
+      <div class="menu-choices">
+        <div class="menu-field">
+          <label for="shipSel">Choose your vessel</label>
+          <div class="menu-select"><select id="shipSel" aria-describedby="spec"></select></div>
+        </div>
+        <div class="menu-field">
+          <label for="challengeSel">Choose your challenge</label>
+          <div class="menu-select"><select id="challengeSel"></select></div>
+        </div>
+      </div>
+      <div class="menu-modes">
+        <button class="btn" type="button" id="exploreMode" aria-pressed="false">Explore</button>
+        <button class="btn" type="button" id="missionMode" aria-pressed="false">Mission</button>
+      </div>
       <div class="mstart" id="mStart" hidden><span>Mission from</span><button class="btn" data-k="0" aria-pressed="true">1 · Fuel</button><button class="btn" data-k="1">2 · Yard</button><button class="btn" data-k="2">3 · Owner</button><button class="btn" data-k="3">4 · Anchorage</button></div>
       <div class="conds">
         <label for="cW">Wind <b id="cWv">5 kn</b><input type="range" id="cW" min="0" max="30" step="1" value="5"></label>
@@ -270,7 +289,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261210-harbour-docking"></script>
+<script type="module" src="src/main.js?v=20261210-harbour-views"></script>
 
 
 </body>

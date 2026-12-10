@@ -58,10 +58,10 @@ if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
 }
 
 try {
-  const { startGame } = await import('./game.js?v=20261210-harbour-docking');
+  const { startGame } = await import('./game.js?v=20261210-harbour-views');
   startGame({
     loadGowModel: async () => (await import('./gow-preview.js?v=20261210-gow-long-taper')).loadGowPreview(),
-    loadLuminanceModel: async () => (await import('./luminance-model.js?v=20261210-luminance-glazing')).loadLuminanceModel(),
+    loadLuminanceModel: async () => (await import('./luminance-model.js?v=20261210-luminance-decks')).loadLuminanceModel(),
     onPresenceMode(mode) {
       presenceMode = mode;
       presence?.setMode(mode);

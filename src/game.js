@@ -8,7 +8,7 @@ import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRA
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
-const app=$('app'),glc=$('gl'),cv=glc,yachtViewBtn=$('yachtView');
+const app=$('app'),glc=$('gl'),cv=glc,viewToggle=$('viewT');
 const KN=1.94384,D2R=Math.PI/180,TAU=Math.PI*2;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, sgn=Math.sign, rnd=(a,b)=>a+Math.random()*(b-a);
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -43,10 +43,11 @@ let buoys=[],obstacles=[],lvI=0,LV=LEVELS[0],slip=LV.slip,stops=null,allSlips=[]
    winding channel marked with red and green lateral buoys (IALA A: red to port coming in from sea). Touching the reef
    holes the yacht; running onto the shore wrecks her. Outside the reef a long ocean swell runs in. */
 let worldEdge=true; /* the reef, shore and ocean swell (open-water handling tests switch them off) */
-const EXIT_A=Math.PI/2,REEF_RIN=990,REEF_HW=38,OCEAN_R0=1180,OCEAN_R1=1480;
+const EXIT_A=Math.PI/2,REEF_RIN=1065,REEF_HW=38,OCEAN_R0=1180,OCEAN_R1=1480;
 const REEF_CH=[[0,800],[0,920],[20,1000],[46,1080],[20,1160],[0,1240],[0,1440]]; /* straight, then one gentle hump to port and back: a camel's back */
 const RUN_A=[250,770,180];
-const MISSION_A=[0,1905,-90]; /* the mission starts at sea, where the reef run finishes: in through the pass to the fuel dock */ /* reef run start: inside the lagoon, heading west with the reef to port, one left turn into the pass */
+const MISSION_A=[0,1905,-90]; /* the mission begins offshore at the reef run finish */
+const EXPLORE_START=[-225,275,0]; /* open water inside the lagoon, with turning room */
 const REEF_KNOB=[-1,1080,20],KNOB_MARK={x:22,y:1080,t:'red'};
 /* a small reef standing in the middle of the pass, with the channel opened out either side: east and west cardinal marks,
    pass either side of it */
@@ -61,7 +62,8 @@ function tideAt(x,y,out){out[0]=out[1]=0;if(!worldEdge||!tideV)return out;const 
 const tideP=[0,0];
 const REEF_P=(()=>{let seed=11;const R=()=>(seed=(seed*16807)%2147483647)/2147483647,out=[REEF_KNOB,MID_REEF];
   const segD=(x,y,a,b)=>{const ex=b[0]-a[0],ey=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*ex+(y-a[1])*ey)/(ex*ex+ey*ey)));return Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t);};
-  for(let k=0;k<600&&out.length<8;k++){const a=EXIT_A+(R()-.5)*.9,r=760+R()*220,x=Math.cos(a)*r,y=Math.sin(a)*r,rad=22+R()*24;
+  // Keep the scattered heads clear of the harbour approach as well as the marked pass.
+  for(let k=0;k<600&&out.length<8;k++){const a=EXIT_A+(R()-.5)*.9,r=900+R()*220,x=Math.cos(a)*r,y=Math.sin(a)*r,rad=22+R()*24;
     if(reefChD(x,y)>chHW(y)+rad+16&&segD(x,y,RUN_A,REEF_CH[0])>rad+70&&out.every(q=>Math.hypot(q[0]-x,q[1]-y)>q[2]+rad+30))out.push([x,y,rad]);}return out;})(); /* coral heads scattered inside the barrier */
 /* how far onto the reef a point is, in metres: positive on the reef, negative over open water (the sea shader uses the same sum) */
 function reefD(x,y){const r=Math.hypot(x,y),a=Math.atan2(y,x);let da=a-EXIT_A;da=((da+Math.PI)%TAU+TAU)%TAU-Math.PI;
@@ -421,9 +423,11 @@ function reset(){
   if(stops)env.sh=missionStartSwell();
   if(U.uNight.value)applyNight(0);
   physGood=null;physWarned=false;
-  const s=canalRun?CANAL.start:reefRun?[RUN_A[0]/GEO,RUN_A[1]/GEO,RUN_A[2]]:LV.mission&&!explore?[MISSION_A[0]/GEO,MISSION_A[1]/GEO,MISSION_A[2]]:LV.start; /* the reef sits at fixed world positions, whatever the harbour scale */ /* the reef run starts inside the mouth, heading for the pass */
+  const fixedStart=reefRun?RUN_A:stops?MISSION_A:null;
+  const [x,y,heading]=fixedStart??(canalRun?CANAL.start:explore?EXPLORE_START:LV.start);
+  const launchScale=fixedStart?1:GEO;
   tideV=(Math.random()<.5?-1:1)*(.45+.5*Math.random()); /* each run its own tide, in or out, about 0.9 to 1.8 kn */
-  S={x:s[0]*GEO,y:s[1]*GEO,stage:0,svc:null,dmgBank:0,mode:'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:Array(fenderStations().length*2).fill(0),boom:null,bowX:previewHull()?importedBowHome():19.5,bowSide:-1,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:s[2]*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],shiftTarget:[0,0],bumpOwned:[false,false],thr:0,thrSet:0,thrAct:0,sternThr:0,sternThrAct:0,rud:0,
+  S={x:x*launchScale,y:y*launchScale,stage:0,svc:null,dmgBank:0,mode:'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:Array(fenderStations().length*2).fill(0),boom:null,bowX:previewHull()?importedBowHome():19.5,bowSide:-1,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:heading*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],shiftTarget:[0,0],bumpOwned:[false,false],thr:0,thrSet:0,thrAct:0,sternThr:0,sternThrAct:0,rud:0,
      damage:0,hits:0,t:0,hold:0,inPos:false,lastTouch:-9,roll:0,shake:0};
   if(canalRun)S.canalGate=0;
   parts=[];$('rud').value=0;cam.x=S.x;cam.y=S.y;
@@ -2770,7 +2774,7 @@ function buildCanalWaterfront(blocks){
   const parts=[],scale=Math.min(1.45,Math.sqrt(GEO));
   const part=(x,z,w,h,d,base,color)=>parts.push({x,z,w,h,d,base,color});
   const villas=['#dfd7bb','#c6d8cf','#d9bfaa','#e2dcc9','#bbccce'];
-  const houses=[-173,-141,-102,-64,-21,25,69,111,149,177];
+  const houses=[-172,-130,-88,-45,0,43,87,132,176];
   const sheds=[-158,-99,-37,47,108,162];
   const roof=['#667478','#58666b','#717978'];
   const nearLand=(x,z)=>obstacles.some(o=>o.kind==='land'&&inside([x,z],o.p));
@@ -2782,7 +2786,7 @@ function buildCanalWaterfront(blocks){
     part(east+3.5*scale,0,2*scale,.035,379*GEO,quay,'#aeaba4');
     houses.forEach((at,i)=>{
       const z=at*GEO,w=(12+i%3)*scale,d=(16+2*(i%4))*scale,h=6.7+3.2*(i%3===2);
-      const x=west-11*scale-w/2;
+      const x=west-(12+i%3)*scale-w/2;
       blocks.push([x,z,w,d,h,0,villas[i%villas.length]]);
       part(x,z,w+.38,.20,d+.38,quay+h-.06,'#e7e0cc');
       part(x+w/2+.45,z,1.12,.24,d-.65,quay+3.45,'#e4ddce');
@@ -2898,7 +2902,8 @@ function build3D(){
        if(keep.length*3<pa.count){const ng=new T3.BufferGeometry();for(const name of Object.keys(g.attributes)){const at=g.attributes[name],sz=at.itemSize,arr=new Float32Array(keep.length*3*sz);keep.forEach((t,i)=>arr.set(at.array.subarray(t*sz,(t+3)*sz),i*3*sz));ng.setAttribute(name,new T3.Float32BufferAttribute(arr,sz));}g.dispose();g=ng;}}}
     {const qm=new T3.Mesh(g,land?M('#b3ad9c',.95):M('#8f7550',.9));qm.userData.quay=o;lvG.add(qm);}
     if(land){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const v of o.p){x0=Math.min(x0,v[0]);x1=Math.max(x1,v[0]);y0=Math.min(y0,v[1]);y1=Math.max(y1,v[1]);}
-      for(let x=x0+30;x<x1-30;x+=27)for(let y=y0+30;y<y1-30;y+=25){
+      // Leave a wider street between the inland house plots.
+      for(let x=x0+30;x<x1-30;x+=31)for(let y=y0+30;y<y1-30;y+=29){
         const besideCanal=waterfront.length&&x>=west-setback&&x<=east+setback&&y>=yNorth&&y<=ySouth;
         if(besideCanal||!allSlips.some(q=>Math.hypot(x-q.x,y-q.y)<420))continue;
         if(rand()<.62&&blocks.length<220)blocks.push([x,y,13+rand()*9,11+rand()*8,5+rand()*11,rand()]);
@@ -4112,25 +4117,24 @@ function drawFrame(now){
     rotv=start.rotv+elapsed*.1;
     if(S.cineDone)start.endFramed=true;
   }
-  const view=S.cineT==null||reduceMotion?yachtCamera:null,wing=view?.wing,snap=snapYachtCamera;
+  const view=S.cineT==null||reduceMotion?yachtCamera:null,eye=view?.wing??view?.bridge,snap=snapYachtCamera;
   snapYachtCamera=false;
   const cs=Math.cos(RP),sn=Math.sin(RP);
-  const fov=wing?clamp((AW<AH*.8?52:46)/Math.sqrt(zoomMul),27,68):overviewFov;
+  const fov=eye?clamp((AW<AH*.8?52:46)/Math.sqrt(zoomMul),27,68):overviewFov;
   if(Math.abs(camera.fov-fov)>.03){camera.fov=fov;projectionDirty=true;}
   camera.up.set(0,1,0);
   S.shake=Math.max(0,S.shake-dt*2.5);
-  if(wing){
-    // The eye follows heading just outside the deck edge. Keeping the local
-    // horizon level makes the quay and waterline easier to judge in swell.
-    cam.x=RX+wing.station*cs-wing.across*sn;
-    cam.y=RY+wing.station*sn+wing.across*cs;
-    const heading=RP+Math.PI+clamp(rotv,-.34,.34);
+  if(eye){
+    // Keep the eye on the selected bridge position, with a level horizon.
+    cam.x=RX+eye.station*cs-eye.across*sn;
+    cam.y=RY+eye.station*sn+eye.across*cs;
+    const heading=RP+(view.wing?Math.PI:0)+bridgeRotation(view,rotv);
     yawE=Math.atan2(-Math.cos(heading),-Math.sin(heading));
-    pitchE+=(clamp(pitch,.10,.70)-pitchE)*(snap?1:1-Math.exp(-rdt*8));
+    pitchE+=(pitch-pitchE)*(snap?1:1-Math.exp(-rdt*8));
     camD=LEN*.64;
     const reach=camD*Math.cos(pitchE);
-    camLookY=wing.height-Math.sin(pitchE)*camD;
-    camera.position.set(cam.x,wing.height,cam.y);
+    camLookY=eye.height-Math.sin(pitchE)*camD;
+    camera.position.set(cam.x,eye.height,cam.y);
     camera.lookAt(cam.x+Math.cos(heading)*reach,camLookY,cam.y+Math.sin(heading)*reach);
   }else{
     const ld=view?0:Math.min(1.2,camD/160);
@@ -4150,7 +4154,7 @@ function drawFrame(now){
     camera.lookAt(cam.x,camLookY,cam.y);
   }
   /* Fit the near plane to the view. The wing must retain the nearest deck edge. */
-  const nr=wing ? .30 : clamp(camD*.08,1,12);
+  const nr=eye ? .30 : clamp(camD*.08,1,12);
   if(Math.abs(nr-camera.near)>camera.near*.04){camera.near=nr;projectionDirty=true;}
   // keep the boat in the middle of whatever screen the panels leave free
   if(projectionDirty){camera.aspect=AW/AH;camera.setViewOffset(AW,AH,viewOffsetX,Math.round(botH/2+AH*.035),AW,AH);projectionDirty=false;}
@@ -4444,74 +4448,78 @@ function yachtViewBounds(){
   const x=(min.x+max.x)/2,z=(min.z+max.z)/2,y=Math.max(4,max.y*.43);
   return {x,y,z,minZ:min.z,maxZ:max.z,corners:corners.map(([px,py,pz])=>[px-x,py-y,pz-z])};
 }
-const YACHT_VIEWS=[
-  ['Docking overview','Yacht view','View'],
-  ['Yacht view','Yacht view','Yacht'],
-  ['Port bridge wing','Port wing','Port'],
-  ['Starboard bridge wing','Starboard wing','Stbd'],
-];
-// Stations are relative to the bow-facing local X axis. Heights use each
-// imported vessel's bridge deck. The standard fleet scales one shared bridge.
+const viewButtons=[...$('viewBody').querySelectorAll('[data-view]')];
+// Each imported yacht has a different bridge position and height. The
+// standard fleet shares one set of stations scaled to the current length.
 const bridgeWingStations={gow:[.151,13.7],luminance:[.075,18.5]};
+const bridgeStations={gow:[.179,14.95],luminance:[.103,20.5]};
 function yachtWing(view,side){
-  const [fraction,height]=previewHull()?(bridgeWingStations[shipId]||[.057,10.4*SL]):[.057,10.4*SL];
+  const [fraction,height]=(previewHull()&&bridgeWingStations[shipId])||[.057,10.4*SL];
   const station=LEN*fraction;
   const edge=Math.max(BEAM/2,side<0?-view.minZ:view.maxZ,previewHull()?.deckEdge(station)||0);
-  const across=side*(edge+clamp(BEAM*.11,1.05,2.4));
-  return {station,across,height};
+  return {station,across:side*(edge+clamp(BEAM*.11,1.05,2.4)),height};
 }
-function updateYachtViewButton(announce=true){
-  if(!yachtViewBtn)return;
+function yachtBridge(){
+  const [fraction,height]=(previewHull()&&bridgeStations[shipId])||[.103,11.25*SL];
+  return {station:LEN*fraction,across:0,height};
+}
+function updateViewButtons(announce=true){
   const mode=yachtCamera?.mode??0;
-  const [name,label,short]=YACHT_VIEWS[mode];
-  const next=YACHT_VIEWS[(mode+1)%YACHT_VIEWS.length][0];
-  yachtViewBtn.title=`${name}. Switch to ${next}.`;
-  yachtViewBtn.setAttribute('aria-label',yachtViewBtn.title);
-  yachtViewBtn.setAttribute('aria-pressed',String(mode!==0));
-  const fullLabel=yachtViewBtn.querySelector('.yacht-view-label'),shortLabel=yachtViewBtn.querySelector('.yacht-view-short');
-  if(fullLabel)fullLabel.textContent=label;
-  if(shortLabel)shortLabel.textContent=short;
-  const status=$('yachtViewStatus');
-  if(announce&&status)status.textContent=name;
+  for(const button of viewButtons){
+    const active=Number(button.dataset.view)===mode;
+    button.setAttribute('aria-pressed',String(active));
+    if(active&&announce)$('yachtViewStatus').textContent=button.getAttribute('aria-label');
+  }
+  viewToggle.classList.toggle('has-equipment',mode!==0);
 }
 function exitYachtView(restore=true){
   if(!yachtCamera)return;
   const saved=yachtCamera.docking;
-  snapYachtCamera=!!yachtCamera.wing||hold||reduceMotion;
+  snapYachtCamera=Boolean(yachtCamera.wing||yachtCamera.bridge||hold||reduceMotion);
   yachtCamera=null;
   if(restore){
     ({pitch,zoomMul,rotv,topDown,chase}=saved);camOff.x=saved.x;camOff.y=saved.y;
   }
-  updateYachtViewButton();
+  updateViewButtons();
 }
-updateYachtViewButton(false);
-if(yachtViewBtn)yachtViewBtn.onclick=event=>{
-  if(state!=='play'||cv.inert||S.cineT!=null)return;
-  const mode=(yachtCamera?.mode??0)+1;
-  if(mode===YACHT_VIEWS.length)exitYachtView();
-  else if(mode===1){
-    yachtCamera={...yachtViewBounds(),mode,docking:{pitch,zoomMul,rotv,topDown,chase,x:camOff.x,y:camOff.y}};
+function setYachtView(mode){
+  if(mode===(yachtCamera?.mode??0))return;
+  if(mode===0){exitYachtView();return;}
+  const closeView=yachtCamera?.wing||yachtCamera?.bridge;
+  const docking=yachtCamera?.docking??{pitch,zoomMul,rotv,topDown,chase,x:camOff.x,y:camOff.y};
+  yachtCamera={...yachtViewBounds(),mode,docking};
+  zoomMul=1;topDown=chase=false;camOff.x=camOff.y=0;
+  if(mode===1){
     const aft=Math.atan2(-Math.cos(RP),-Math.sin(RP));
     const side=Math.sin(yawE-aft)<0?-1:1;
-    rotv=aft+side*(AW<AH*.8?.49:.83);
-    pitch=.51;zoomMul=1;topDown=chase=false;camOff.x=camOff.y=0;
-    snapYachtCamera=hold||reduceMotion;
-    updateYachtViewButton();
+    rotv=aft+side*(AW<AH*.8?.49:.83);pitch=.51;
+  }else if(mode===4){
+    yachtCamera.bridge=yachtBridge();rotv=0;pitch=.32;
   }else{
     const side=mode===2?-1:1;
-    yachtCamera.mode=mode;yachtCamera.wing=yachtWing(yachtCamera,side);
-    rotv=-side*.07;pitch=.30;zoomMul=1;topDown=chase=false;camOff.x=camOff.y=0;
-    // Transition directly across the bridge instead of passing through it.
-    snapYachtCamera=true;
-    updateYachtViewButton();
+    yachtCamera.wing=yachtWing(yachtCamera,side);rotv=-side*.07;pitch=.30;
   }
-  // Return keyboard helm shortcuts after activating the camera with mouse or touch.
+  // Jump between bridge positions without moving through the yacht.
+  snapYachtCamera=Boolean(closeView||mode>1||hold||reduceMotion);
+  updateViewButtons();
+}
+updateViewButtons(false);
+for(const button of viewButtons)button.onclick=event=>{
+  if(state!=='play'||cv.inert||S.cineT!=null)return;
+  setYachtView(Number(button.dataset.view));
   if(event.detail)cv.focus({preventScroll:true});
   invalidateFrame();
 };
+function bridgeRotation(view,angle){
+  if(view?.wing){
+    // Resolve the whole outboard half-circle, from straight aft to forward.
+    return view.wing.across<0?clamp(angle,0,Math.PI):clamp(angle,-Math.PI,0);
+  }
+  return view?.bridge?clamp(angle,-.6,.6):angle;
+}
 function turnCamera(angle){
   rotv+=angle;
-  if(yachtCamera?.wing&&S.cineT==null)rotv=clamp(rotv,-.34,.34);
+  if(S.cineT==null||reduceMotion)rotv=bridgeRotation(yachtCamera,rotv);
 }
 const gest=()=>{const[a,b]=pts.values();return{a:Math.atan2(b.y-a.y,b.x-a.x),d:Math.hypot(b.x-a.x,b.y-a.y)};};
 cv.addEventListener('pointerdown',e=>{
@@ -4529,9 +4537,9 @@ cv.addEventListener('pointermove',e=>{
     if(g2.d>=8&&n.d>=8){const da=n.a-g2.a;turnCamera(-Math.atan2(Math.sin(da),Math.cos(da)));zoomBy(n.d/g2.d);}
     g2=n;return;
   }
-  if(yachtCamera?.wing&&S.cineT==null){
-    // Drag the viewing direction while the eye stays on the bridge wing.
-    turnCamera(dx*.006*(p.pan?1:-1));pitch=clamp(pitch+dy*.005,.10,.70);return;
+  if((yachtCamera?.wing||yachtCamera?.bridge)&&(S.cineT==null||reduceMotion)){
+    // Drag the viewing direction while the eye stays in place.
+    turnCamera(dx*.009*(p.pan?1:-1));pitch=clamp(pitch+dy*.005,.10,.70);return;
   }
   if(p.pan){const s=camD*.7/AH,c0=Math.cos(yawE),s0=Math.sin(yawE),f=dy*s/Math.max(.35,Math.sin(pitchE)),r=-dx*s;
     const nx=clamp(camOff.x+c0*r-s0*f,-300,300),ny=clamp(camOff.y-s0*r-c0*f,-300,300);cam.x+=nx-camOff.x;cam.y+=ny-camOff.y;camOff.x=nx;camOff.y=ny;}
@@ -4545,7 +4553,7 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('dblclick',()=>{if(cv.inert)return;if(S.cineT==null)exitYachtView(false);camOff.x=camOff.y=0;zoomMul=1;rotv=0;pitch=.27;topDown=false;chase=false;invalidateFrame();});
 
 function setMooringSection(section){
-  const panels={anchors:'anchorBody',lines:'lnBody',fenders:'fenderBody'};
+  const panels={anchors:'anchorBody',lines:'lnBody',fenders:'fenderBody',view:'viewBody'};
   if(section!==null&&!Object.hasOwn(panels,section))return;
   const previous=mooringSection,focused=previous&&$(panels[previous]).contains(document.activeElement);
   if(section!==previous){
@@ -4557,7 +4565,7 @@ function setMooringSection(section){
   syncMooringLayout();updateMooringUI();invalidateLayout();
   if(focused&&section!==previous){const heading=$((section||previous)+'T');if(!heading.closest('[inert]'))heading.focus({preventScroll:true});}
 }
-for(const section of ['anchors','lines','fenders'])$(section+'T').onclick=()=>setMooringSection(mooringSection===section?null:section);
+for(const section of ['anchors','lines','fenders','view'])$(section+'T').onclick=()=>setMooringSection(mooringSection===section?null:section);
 {const CORN=['c-tr','c-br','c-bl','c-tl'],g=$('gLines'),setC=c=>{CORN.forEach(k=>g.classList.toggle(k,k===c));try{localStorage.setItem('sternto-panel',c);}catch(e){}invalidateLayout();};
  try{const c=localStorage.getItem('sternto-panel');if(CORN.includes(c))setC(c);}catch(e){}
  $('cornerBtn').onclick=()=>{const cur=CORN.find(k=>g.classList.contains(k))||'c-tr';setC(CORN[(CORN.indexOf(cur)+1)%4]);};}
@@ -4599,7 +4607,7 @@ addEventListener('keydown',e=>{
     else if(k==='['||k===']')turnCamera(k==='['?-.1:.1);
     else if(k==='t'||k==='v'){
       if(!e.repeat){
-        if(yachtCamera?.wing&&S.cineT==null)exitYachtView();
+        if((yachtCamera?.wing||yachtCamera?.bridge)&&S.cineT==null)exitYachtView();
         if(k==='t')topDown=!topDown;else chase=!chase;
       }
     }
@@ -4626,7 +4634,8 @@ function syncPlayerPresence(){
 function refreshModalState(preferred){
   const modal=currentModal();
   const cinematic=S&&S.cineT!=null&&!S.cineDone;
-  if(yachtViewBtn)yachtViewBtn.disabled=S?.cineT!=null;
+  viewToggle.disabled=S?.cineT!=null;
+  for(const button of viewButtons)button.disabled=viewToggle.disabled;
   for(const el of [hudEl,$('dock'),$('gLines'),$('result'),glc])el.inert=!!modal||!!(cinematic&&el!==hudEl&&el!==$('result'));
   $('menu').inert=modal===$('help');
   if(modal){
@@ -4663,33 +4672,38 @@ function syncWakeLock(){
     wakeSentinel=lock;lock.addEventListener('release',()=>{if(wakeSentinel===lock)wakeSentinel=null;});
   }).catch(()=>{}).finally(()=>{wakeRequest=null;});
 }
-const bEl=$('berths');
-LEVELS.forEach((L,i)=>{const b=document.createElement('button');b.className='bc'+(L.mission?' mission':'');b.type='button';
-  b.innerHTML=`<strong>${L.name}</strong>`;
-  b.onclick=()=>pick(i);bEl.appendChild(b);});
 const MISSION_I=LEVELS.findIndex(L=>L.mission);
-{const b=document.createElement('button');b.className='bc explore';b.type='button';b.innerHTML='<strong>Explore</strong>';b.onclick=()=>pick(MISSION_I,true);bEl.appendChild(b);}
-{const b=document.createElement('button');b.className='bc reefrun';b.type='button';b.innerHTML='<strong>Reef run</strong>';b.onclick=()=>pick(MISSION_I,'reef');bEl.appendChild(b);}
-const canalButton=document.createElement('button');
-canalButton.className='bc canalrun';canalButton.type='button';
-canalButton.innerHTML='<strong>'+CANAL.name+'</strong>';
-canalButton.onclick=()=>pick(MISSION_I,'canal');bEl.appendChild(canalButton);
-const sEl=$('shipSel');
+const challengeSelect=$('challengeSel'),vesselSelect=$('shipSel');
+const exploreMode=$('exploreMode'),missionMode=$('missionMode');
+const challenges=new Map();
+function addChallenge(value,label,level,mode=false){
+  challenges.set(value,{level,mode});
+  challengeSelect.add(new Option(label,value));
+}
+const noChallenge=new Option('Select a challenge','');
+noChallenge.disabled=true;
+challengeSelect.add(noChallenge);
+LEVELS.forEach((level,i)=>{if(!level.mission)addChallenge(String(i),level.name,i);});
+addChallenge('reef','Reef run',MISSION_I,'reef');
+addChallenge('canal',CANAL.name,MISSION_I,'canal');
+challengeSelect.onchange=()=>{
+  const selection=challenges.get(challengeSelect.value);
+  if(selection)pick(selection.level,selection.mode);
+};
+exploreMode.onclick=()=>pick(MISSION_I,true);
+missionMode.onclick=()=>pick(MISSION_I);
 const shipLabel=({name,L,m})=>name??`${L} m · ${(m/1e3).toLocaleString('en-AU')} t`;
 const modelLoaders={gow:lifecycle.loadGowModel,luminance:lifecycle.loadLuminanceModel},modelRequests=new Map();
-const shipButtons=new Map();
 let pendingShip=null;
 for(const [label,ids] of [['Standard yachts',['super','ls','standard102']],['Named yachts',['gow','luminance']]]){
-  const row=document.createElement('div');row.className='ship-row';row.setAttribute('role','group');row.setAttribute('aria-label',label);
-  for(const id of ids){
-    const b=document.createElement('button');b.className='btn';b.type='button';b.textContent=shipLabel(SHIPS[id]);b.dataset.ship=id;
-    b.onclick=()=>chooseShip(id);shipButtons.set(id,b);row.appendChild(b);
-  }
-  sEl.appendChild(row);
+  const group=document.createElement('optgroup');group.label=label;
+  for(const id of ids)group.appendChild(new Option(shipLabel(SHIPS[id]),id));
+  vesselSelect.appendChild(group);
 }
+vesselSelect.onchange=()=>chooseShip(vesselSelect.value);
 function clearShipLoading(){
   if(!pendingShip)return;
-  pendingShip.button?.removeAttribute('aria-busy');pendingShip=null;
+  vesselSelect.removeAttribute('aria-busy');pendingShip=null;
   $('go').disabled=false;$('resume').disabled=false;
 }
 async function chooseShip(id){
@@ -4697,7 +4711,7 @@ async function chooseShip(id){
   clearShipLoading();
   const load=modelLoaders[id];
   if(load&&!importedModels.has(id)){
-    const button=shipButtons.get(id),selection={id,button};pendingShip=selection;button?.setAttribute('aria-busy','true');
+    const selection={id};pendingShip=selection;vesselSelect.setAttribute('aria-busy','true');
     $('go').disabled=true;$('resume').disabled=true;
     const label=shipLabel(SHIPS[id]);
     $('spec').textContent='Loading '+label+'…';
@@ -4714,6 +4728,7 @@ async function chooseShip(id){
       console.warn('Could not load '+label,error);
       if(id!=='gow'){
         clearShipLoading();
+        vesselSelect.value=shipId;
         $('spec').textContent='Could not load '+label+'. Select it to retry.';
         return;
       }
@@ -4727,7 +4742,7 @@ async function chooseShip(id){
 function setShip(id){
   if(id!==shipId)exitYachtView();
   setShipParams(id);buildOwn();$('spec').textContent='';
-  for(const [key,button] of shipButtons)button.setAttribute('aria-pressed',key===id);
+  vesselSelect.value=id;
   pick(lvI,canalRun?'canal':reefRun?'reef':explore);
 }
 function condLabels(){$('cWv').textContent=env.wk+' kn';$('cDv').textContent=pt(env.wFrom);$('cSv').textContent=selectedWeather.sh.toFixed(1)+(stops?' m base':' m');}
@@ -4740,9 +4755,11 @@ function pick(i,ex=false){
   else selectedWeather={wk:LV.wind[0],wFrom:LV.wind[1],sh:LV.swell[0],sFrom:LV.swell[1]};
   Object.assign(env,selectedWeather);
   $('cW').value=env.wk;$('cD').value=env.wFrom;$('cS').value=env.sh;condLabels();
-  const selected=canalRun?canalButton:bEl.children[reefRun?LEVELS.length+1:explore?LEVELS.length:i];
-  [...bEl.children].forEach(b=>b.setAttribute('aria-pressed',b===selected));
-  $('mStart').hidden=!mission||explore||reefRun||canalRun;
+  const missionModeActive=mission&&!explore&&!reefRun&&!canalRun;
+  challengeSelect.value=canalRun?'canal':reefRun?'reef':mission?'':String(i);
+  exploreMode.setAttribute('aria-pressed',String(explore));
+  missionMode.setAttribute('aria-pressed',String(missionModeActive));
+  $('mStart').hidden=!missionModeActive;
   $('bName').textContent=canalRun?CANAL.name:explore?'Explore':reefRun?'Reef run':LV.name;reset();
   if(state==='menu'){paused=false;$('resume').hidden=true;$('go').classList.add('hot');}
 }

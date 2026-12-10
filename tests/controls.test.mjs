@@ -168,7 +168,7 @@ test('repeated camera and restart keys do not retrigger one-shot actions',t=>{
   h.run('S.t=37');h.key('keydown','r',{target:'gl',repeat:true});assert.equal(h.read('S.t'),37);
 });
 
-test('Yacht view cycles through both bridge wings while paused and restores docking',t=>{
+test('the View panel selects each bridge view and restores docking while paused',t=>{
   const h=fixture(t,{width:390,height:844});
   h.run("setShip('gow')");
   play(h);
@@ -176,32 +176,52 @@ test('Yacht view cycles through both bridge wings while paused and restores dock
   h.click('pauseBtn');
   const docking=h.read('[pitch,zoomMul,rotv,topDown,chase,camOff.x,camOff.y]');
   const time=h.read('S.t');
-  const view=()=>{h.click('yachtView');h.frame();};
-  view();
+  assert.equal(h.element('viewBody').hidden,true);
+  h.click('viewT');
+  assert.equal(h.element('viewT').getAttribute('aria-expanded'),'true');
+  assert.equal(h.element('viewBody').hidden,false);
+  const view=mode=>{h.click(`[data-view="${mode}"]`);h.frame();
+    assert.deepEqual([...h.element('viewBody').querySelectorAll('[data-view][aria-pressed="true"]')].map(b=>+b.dataset.view),[mode]);};
+  view(1);
   assert.equal(h.read('yachtCamera.mode'),1);
-  assert.equal(h.element('yachtView').getAttribute('aria-pressed'),'true');
   assert.ok(h.read('Math.abs(camD-yachtViewDistance(yachtCamera,yawE+RP,pitchE))<1e-6'));
 
+  const direction=()=>h.read(`(() => {
+    const ray=camera.getWorldDirection(new T3.Vector3());
+    return {forward:ray.x*Math.cos(RP)+ray.z*Math.sin(RP),
+      lateral:-ray.x*Math.sin(RP)+ray.z*Math.cos(RP),
+      hud:-ray.x*Math.sin(yawE)-ray.z*Math.cos(yawE),
+      across:yachtCamera.wing?.across??yachtCamera.bridge.across};
+  })()`);
   for(const [mode,side,label] of [[2,-1,'Port bridge wing'],[3,1,'Starboard bridge wing']]){
-    view();
-    assert.equal(h.read('yachtCamera.mode'),mode);
+    view(mode);
     assert.equal(h.element('yachtViewStatus').textContent,label);
-    const direction=h.read(`(() => {
-      const forward=camera.getWorldDirection(new T3.Vector3());
-      const aft=forward.x*Math.cos(RP)+forward.z*Math.sin(RP);
-      const hud=-forward.x*Math.sin(yawE)-forward.z*Math.cos(yawE);
-      return {aft,hud,across:yachtCamera.wing.across};
-    })()`);
-    assert.ok(direction.aft < -.9,'the bridge wing looks aft');
-    assert.ok(direction.hud > .9,'navigation shares the camera bearing');
-    assert.equal(Math.sign(direction.across),side);
+    const aft=direction();
+    assert.ok(aft.forward<-.9,'the bridge wing defaults to looking aft');
+    assert.ok(aft.hud>.9,'navigation shares the camera bearing');
+    assert.equal(Math.sign(aft.across),side);
+    const eye=h.read('camera.position.toArray()');
+    h.pointer('gl','pointerdown',{clientX:195,clientY:160});
+    h.pointer('gl','pointermove',{clientX:195+side*175,clientY:160});h.frame();
+    assert.ok(direction().lateral*side>.9,'the view passes through abeam on the selected side');
+    h.pointer('gl','pointermove',{clientX:195+side*400,clientY:160});h.frame();
+    h.pointer('gl','pointerup',{clientX:195+side*400,clientY:160});
+    const ahead=direction();
+    assert.ok(ahead.forward>.9 && Math.abs(ahead.lateral)<1e-8,'the outboard sweep reaches straight ahead');
+    assert.deepEqual(h.read('camera.position.toArray()'),eye,'turning cannot send the eye through the boat');
   }
 
-  view();
-  assert.equal(h.element('yachtView').getAttribute('aria-pressed'),'false');
+  view(4);
+  assert.equal(h.element('yachtViewStatus').textContent,'Bridge view');
+  assert.ok(direction().forward>.9);
+  assert.equal(direction().across,0);
+  view(0);
   assert.equal(h.element('yachtViewStatus').textContent,'Docking overview');
   assert.deepEqual(h.read('[pitch,zoomMul,rotv,topDown,chase,camOff.x,camOff.y]'),docking);
   assert.equal(h.read('S.t'),time);
+  h.click('anchorsT');
+  assert.equal(h.element('viewBody').hidden,true);
+  assert.equal(h.element('anchorBody').hidden,false);
   assert.deepEqual(h.errors,[]);
 });
 

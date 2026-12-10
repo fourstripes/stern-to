@@ -9,12 +9,15 @@ function game(t, options) {
   return harness;
 }
 
-test('the three standard sizes reuse the 50 m model and named yachts occupy their own selector row', t => {
+test('the yacht selector lists the named yachts and the three sizes that share the 50 m model', t => {
   const h = game(t);
-  const rows = [...h.element('shipSel').children];
-  assert.deepEqual(rows.map(row => [...row.children].map(button => button.textContent)), [
-    ['50 m · 500 t', '74 m · 1,500 t', '102 m · 3,350 t'],
-    ['M/Y Gow-zilla', 'Luminance'],
+  const selector = h.element('shipSel');
+  assert.deepEqual([...selector.options].map(option => [option.value, option.textContent]), [
+    ['super', '50 m · 500 t'],
+    ['ls', '74 m · 1,500 t'],
+    ['standard102', '102 m · 3,350 t'],
+    ['gow', 'M/Y Gow-zilla'],
+    ['luminance', 'Luminance'],
   ]);
   const baseMeshes = h.read('ownModel.children.map(mesh=>mesh.geometry.uuid)');
   for (const [id, length, beam, mass, hasSternThruster] of [
@@ -22,12 +25,12 @@ test('the three standard sizes reuse the 50 m model and named yachts occupy thei
     ['ls', 74, 12.6, 1.5e6, false],
     ['standard102', 102, 15.6, 3.35e6, true],
   ]) {
-    h.click(`[data-ship="${id}"]`);
+    h.select('shipSel', id);
     h.frame();
     assert.deepEqual(h.read('[LEN,BEAM,SHIPS[shipId].m]'), [length, beam, mass]);
     assert.deepEqual(h.read('ownModel.scale.toArray()'), [length / 50, length / 50, beam / 9.4]);
     assert.deepEqual(h.read('ownModel.children.map(mesh=>mesh.geometry.uuid)'), baseMeshes);
-    assert.equal(h.element(`[data-ship="${id}"]`).getAttribute('aria-pressed'), 'true');
+    assert.equal(selector.value, id);
     assert.equal(h.element('sternThrRow').hidden, !hasSternThruster);
   }
   assert.deepEqual(h.errors, []);
@@ -62,7 +65,7 @@ test('all yachts and four harbours build, simulate and reset with real Three.js 
       assert.ok(Math.abs(h.run('S.t') - .25) < 1e-9, `${label}: fixed simulation advances`);
       finiteScene(h, label);
       h.run('reset();');
-      assert.deepEqual(h.read('[S.x,S.y,S.psi]'), h.read('LV.mission?[MISSION_A[0]/GEO*GEO,MISSION_A[1]/GEO*GEO,MISSION_A[2]*D2R]:[LV.start[0]*GEO,LV.start[1]*GEO,LV.start[2]*D2R]'), `${label}: restart location`);
+      assert.deepEqual(h.read('[S.x,S.y,S.psi]'), h.read('LV.mission?[MISSION_A[0],MISSION_A[1],MISSION_A[2]*D2R]:[LV.start[0]*GEO,LV.start[1]*GEO,LV.start[2]*D2R]'), `${label}: restart location`);
       assert.deepEqual(h.read('[S.t,S.u,S.v,S.r,parts.length]'), [0, 0, 0, 0, 0], `${label}: reset state`);
       h.run('openMenu();');
     }

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameHarness } from './helpers/game-harness.mjs';
+import { withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
+import { loadLuminanceModel } from '../src/luminance-model.js';
 import { buildWaves, sampleWater, evaluateWater } from '../src/water.js';
 
 const ocean = { shelterX: 0, shelterZ: 0, scale: 1, king: { on: false, d: [1, 0], pos: 0, A: 0 }, ocean: { x: 0, z: 0, r0: 1180, r1: 1480 } };
@@ -36,10 +38,17 @@ test('the reef channel is clear for the biggest yacht and marked red to port hea
 test('touching the reef holes the yacht, the shore wrecks her, and the way out is clear', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.click('go');
-  const reef = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;S.x=-150;S.y=1000;S.psi=Math.PI/2;S.u=3;S.v=S.r=0;S.lever=[.6,.6];S.rpm=[.6,.6];S.gear=[1,1];const d0=S.damage;
-    for(let i=0;i<600&&S.damage===d0;i++){T+=1/60;step(1/60);}return {hit:S.damage>d0,wreck:!!S.wreck,y:S.y,engines:[...S.lever,...S.rpm,...S.gear]};})()`);
+  const reef = h.read(`(()=>{
+    reset();state='play';obstacles=[];env.wk=env.sh=0;
+    const x=-150,edge=Array.from({length:320},(_,i)=>REEF_RIN-120+i).find(y=>reefD(x,y)>0);
+    S.x=x;S.y=edge-LEN/2-12;S.psi=Math.PI/2;S.u=3;S.v=S.r=0;S.lever=[.6,.6];S.rpm=[.6,.6];S.gear=[1,1];
+    const startedClear=ownPoly(false).every(([hx,hy])=>reefD(hx,hy)<0);
+    for(let i=0;i<600&&!S.damage;i++){T+=1/60;step(1/60);}
+    return {startedClear,hit:S.damage>0,y:S.y,edge,engines:[...S.lever,...S.rpm,...S.gear]};
+  })()`);
+  assert.equal(reef.startedClear, true, 'starts clear of the barrier');
   assert.equal(reef.hit, true, 'running onto the reef damages the yacht');
-  assert.ok(reef.y < 1060, 'and she is stopped on it, not sailing through');
+  assert.ok(reef.y < reef.edge, 'the bow stops the yacht before its centre enters the reef');
   assert.deepEqual(reef.engines, [0,0,0,0,0,0], 'grounding cuts both main engines');
   const shore = h.read(`(()=>{reset();state='play';obstacles=[];env.wk=env.sh=0;const a=0,r=LAND[0].rr(a)+20;S.x=Math.cos(a)*r;S.y=Math.sin(a)*r;S.psi=0;S.u=2;S.v=S.r=0;S.lever=[.6,.6];S.rpm=[.6,.6];S.gear=[1,1];
     T+=1/60;step(1/60);return {damage:S.damage,wreck:!!S.wreck,engines:[...S.lever,...S.rpm,...S.gear]};})()`);
@@ -50,6 +59,43 @@ test('touching the reef holes the yacht, the shore wrecks her, and the way out i
   assert.equal(out.damage, 0, 'the open mouth and the sea beyond are safe water');
   assert.ok(out.y > 1400, 'she sails out to sea');
   assert.deepEqual(h.errors.map(String), []);
+});
+
+test('Luminance has clear water under the whole hull at Fuel quay and Explore starts', async t => {
+  const model = await withLocalModelEnvironment(loadLuminanceModel);
+  const h = createGameHarness();
+  t.after(() => h.close());
+  h.window.luminance = model;
+  h.run("importedModels.set('luminance',luminance);setShip('luminance')");
+
+  for(const selection of ['pick(0)', 'pick(3,true)']){
+    h.run(selection);
+    h.click('go');
+    const result = h.read(`(() => {
+      const outline=ownPoly(false);
+      let reefDepth=-Infinity,shore=false;
+      for(let i=0;i<outline.length;i++){
+        const [ax,ay]=outline[i],[bx,by]=outline[(i+1)%outline.length];
+        const count=Math.ceil(Math.hypot(bx-ax,by-ay));
+        for(let j=0;j<count;j++){
+          const x=ax+(bx-ax)*j/count,y=ay+(by-ay)*j/count;
+          reefDepth=Math.max(reefDepth,reefD(x,y));
+          shore||=LAND.some(ridge=>ridge.on(Math.atan2(y,x),Math.hypot(x,y)));
+        }
+      }
+      const collision=obstacles.some(o=>sat(ownPoly(),o.p));
+      const [x,y]=[S.x,S.y];
+      tideV=env.wk=env.sh=0;setWaves();
+      for(let tick=0;tick<60;tick++)step(1/60);
+      return {reefDepth,shore,collision,wreck:S.wreck,damage:S.damage,drift:Math.hypot(S.x-x,S.y-y)};
+    })()`);
+    assert.ok(result.reefDepth < -45, selection+' clears the visible reef shallows: '+result.reefDepth);
+    assert.equal(result.shore, false, selection);
+    assert.equal(result.collision, false, selection);
+    assert.equal(result.wreck, false, selection);
+    assert.equal(result.damage, 0, selection);
+    assert.ok(result.drift < .5, selection+' can idle in place');
+  }
 });
 
 test('Gow-zilla clears the width of the reef pass with its full hull in either direction', t => {
@@ -113,7 +159,7 @@ test('the inward and outward HUD courses guide the full yacht around the central
 
 test('the reef run: the tide runs along the pass, and driving through every ring out to sea finishes the run', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  h.run("document.querySelector('#berths .bc.reefrun').click();");
+  h.select('challengeSel', 'reef');
   h.click('go');
   const r = h.read(`(()=>{const a=[0,0],b=[0,0];tideV=.6;tideAt(24,1000,a);tideAt(0,300,b);const inPass=Math.hypot(a[0],a[1]),inHarbour=Math.hypot(b[0],b[1]);
     const startX=S.x,startY=S.y,startPsi=S.psi,f=runFin();S.x=f[0];S.y=f[1]-5;S.psi=Math.PI/2;S.u=2;S.v=S.r=0;T+=1/60;step(1/60);
