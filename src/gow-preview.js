@@ -1,4 +1,4 @@
-import * as T3 from '../vendor/three.module.min.js?v=20261208-gow-model';
+import * as T3 from '../vendor/three.module.min.js?v=20261210-yacht-lighting';
 
 const SOURCE_LENGTH = 86.01;
 const SOURCE_WIDTH = 13.9351;
@@ -113,76 +113,6 @@ export function deckSampler(geometries, includeTriangle = null) {
 
 const deckSurface = /^(Closed_main_aft_deck|Closed_forebody_deck|Closed_swim_platform|Recessed_timber_foredeck)/i;
 
-// One small outdoor reflection serves the polished surfaces on this yacht.
-// Keep the teak, rubber, underside and pool independent of the coat highlight.
-const reflectiveFinishes = new Map([
-  ['Deep navy hull enamel', .43],
-  ['Ivory topsides', .24],
-  ['Blue-black solar glazing', .47],
-  ['Smoked hull ribbon glazing', .45],
-  ['Cool blue hull porthole glazing', .43],
-  ['Smoked stern pool glass', .37],
-  ['Satin charcoal mast finish', .26],
-  ['Dark slate mast enamel', .26],
-  ['Satin stainless steel', .42],
-  ['Soft satin chrome rails', .30],
-]);
-
-function fitGowReflections(batches) {
-  if (typeof document === 'undefined') return;
-  const materials = new Map();
-  for (const { material } of batches) {
-    const strength = reflectiveFinishes.get(material.name);
-    if (strength) materials.set(material, strength);
-  }
-  if (!materials.size) return;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  const horizon = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  for (const [height, color] of [
-    [0, '#6888a5'], [.30, '#97b4c5'], [.46, '#cad7dc'],
-    [.50, '#9fb7bc'], [.61, '#4a6870'], [1, '#203842'],
-  ]) horizon.addColorStop(height, color);
-  ctx.fillStyle = horizon;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Broad, soft highlights help show the curved rake and beveled roof edges.
-  for (const [x, y, width, height] of [[24, 21, 23, 5.4], [74, 15, 35, 7], [104, 25, 19, 4.2]]) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(width, height);
-    const cloud = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    cloud.addColorStop(0, 'rgba(250,248,240,.77)');
-    cloud.addColorStop(1, 'rgba(250,248,240,0)');
-    ctx.fillStyle = cloud;
-    ctx.fillRect(-1, -1, 2, 2);
-    ctx.restore();
-  }
-
-  const reflection = new T3.CanvasTexture(canvas);
-  reflection.name = 'Gow-zilla sky and sea reflection';
-  reflection.mapping = 303; // EquirectangularReflectionMapping in the pinned engine.
-  reflection.colorSpace = T3.SRGBColorSpace;
-  for (const [material, strength] of materials) {
-    material.envMap = reflection;
-    material.envMapIntensity = strength;
-    material.needsUpdate = true;
-  }
-
-  let lastNight = 0;
-  return night => {
-    if (night === lastNight) return;
-    lastNight = night;
-    const daylight = 1 - .88 * night;
-    for (const [material, strength] of materials) material.envMapIntensity = strength * daylight;
-  };
-}
-
 export async function loadGowPreview() {
   const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261210-gow-long-taper', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
@@ -212,7 +142,6 @@ export async function loadGowPreview() {
     if (!batches.has(key)) batches.set(key, {material, geometries: []});
     batches.get(key).geometries.push(geometry);
   });
-  const setReflectionNight = fitGowReflections(batches.values());
   const waterline = hullSection(hull, 0);
   const flare = hullSection(hull, 1.45);
   const deck = deckSampler(decks);
@@ -250,7 +179,7 @@ export async function loadGowPreview() {
     group.add(outlet);
   }
   return {
-    group, waterline, flare, hawseSection, glass, point, triangles, washFittings, setReflectionNight,
+    group, waterline, flare, hawseSection, glass, point, triangles, washFittings,
     mastheadLight: mountPoint('Masthead_light_mount', [-8.51, 25.04, 0]),
     anchorPoleMount: mountPoint('Anchor_pole_mount', [-8.8, 17, 0]),
     ...deck,

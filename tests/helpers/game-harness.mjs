@@ -8,6 +8,7 @@ import * as navigation from '../../src/navigation.js';
 import * as water from '../../src/water.js';
 import * as shaders from '../../src/shaders.js';
 import * as levels from '../../src/levels.js';
+import * as yachtLighting from '../../src/yacht-lighting.js';
 
 // This is a JavaScript/DOM integration harness, not a browser or a GPU renderer.
 // All game code and Three.js geometry/material/matrix classes execute unchanged.
@@ -113,6 +114,7 @@ export function createGameHarness(options = {}) {
       this.geometries = new Set(); this.materials = new Set(); this.textures = new Set(); this.instances = new Set();
       this.disposals = { geometries: 0, materials: 0, textures: 0, instances: 0 };
       this.shaderIncludes = new Set();
+      this.shadowMap = { enabled: false, autoUpdate: true, needsUpdate: false };
       this.renderCalls = 0; this.foamPasses = 0; this.clearCalls = 0; this.resizeCalls = 0;
       this.info = { memory: { geometries: 0, textures: 0 }, render: { calls: 0 }, programs: [] };
       this.context = { isContextLost: () => this.contextLost };
@@ -164,7 +166,7 @@ export function createGameHarness(options = {}) {
     }
   }
 
-  Object.assign(window, runtime, physics, navigation, water, shaders, levels, { T3: { ...THREE, WebGLRenderer: FakeRenderer } });
+  Object.assign(window, runtime, physics, navigation, water, shaders, levels, yachtLighting, { T3: { ...THREE, WebGLRenderer: FakeRenderer } });
   const source = readFileSync(new URL('../../src/game.js', import.meta.url), 'utf8')
     .replace(/^import\s[^;]+;\s*$/gm, '').replace('export function startGame', 'function startGame');
   const lastBrace = source.lastIndexOf('}');

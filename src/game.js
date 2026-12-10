@@ -1,9 +1,10 @@
-import * as T3 from '../vendor/three.module.min.js?v=20261208-gow-model';
+import * as T3 from '../vendor/three.module.min.js?v=20261210-yacht-lighting';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
 import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261210-yacht-fleet';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261123-simulation';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261208-mission-rollers';
 import { CANAL, HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261210-town-canal';
+import { createYachtLighting } from './yacht-lighting.js?v=20261210-yacht-lighting';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261210-yacht-fleet';
 
 export function startGame(lifecycle = {}) {
@@ -1246,7 +1247,35 @@ const DAYLIGHT={sun:new T3.Color(1,.965,.923),sky:new T3.Color(.78,.83,.87),
 const MOONLIGHT={sun:new T3.Color(.75,.82,1),sky:new T3.Color(.32,.40,.58),
   water:col(0x161d22),key:.30,fill:.16};
 const hemiL=new T3.HemisphereLight(DAYLIGHT.sky,DAYLIGHT.water,DAYLIGHT.fill*LIGHT_SCALE);scene3.add(hemiL);
-const sunL=new T3.DirectionalLight(DAYLIGHT.sun,DAYLIGHT.key*LIGHT_SCALE);sunL.position.copy(SUN).multiplyScalar(100);scene3.add(sunL);
+const sunL=new T3.DirectionalLight(DAYLIGHT.sun,DAYLIGHT.key*LIGHT_SCALE);
+const yachtLighting=createYachtLighting({createCanvas:()=>document.createElement('canvas')});
+const shadowCenter=new T3.Vector3(),shadowBounds=new T3.Box3(),shadowSize=new T3.Vector3();
+let shadowRadius=30,shadowResolution=0;
+sunL.shadow.bias=-.00018;
+sunL.shadow.normalBias=.05;
+sunL.shadow.radius=1.65;
+scene3.add(sunL,sunL.target);
+
+function updateYachtShadow(){
+  const target=sunL.target.position.copy(shadowCenter).applyMatrix4(own.matrixWorld);
+  const distance=shadowRadius*2;
+  sunL.position.copy(target).addScaledVector(SUN,distance);
+  const map=renderer.shadowMap,shadow=sunL.shadow;
+  sunL.castShadow=shadowResolution>0;
+  if(!sunL.castShadow){map.enabled=false;return;}
+  map.enabled=true;map.autoUpdate=false;
+  // The reflection and main view share the same yacht shadow for this frame.
+  map.needsUpdate=true;
+  shadow.intensity=.72-.29*U.uNight.value;
+  shadow.mapSize.setScalar(shadowResolution);
+  const camera=shadow.camera;
+  if(camera.right!==shadowRadius){
+    camera.left=camera.bottom=-shadowRadius;
+    camera.right=camera.top=shadowRadius;
+    camera.near=shadowRadius*.8;camera.far=shadowRadius*3.2;
+    camera.updateProjectionMatrix();
+  }
+}
 
 /* waves: one definition drives the sea surface, the lighting and how the boats ride */
 const waterCoarse=matchMedia('(pointer: coarse)').matches||innerWidth<600;
@@ -1368,8 +1397,11 @@ sea.frustumCulled=false;sea.layers.set(1);scene3.add(sea);
 /* Graphics: Auto adapts to the device and the frame rate; High, Medium and Low hold a fixed level. */
 const GFX_MODES=['auto','high','medium','low'],GFX_TIER={high:{coarse:false,low:false,scale:1},medium:{coarse:true,low:false,scale:.85},low:{coarse:true,low:true,scale:.7}};
 let gfx='auto';try{const g=localStorage.getItem('sternto-gfx');if(GFX_MODES.includes(g))gfx=g;}catch(e){}
+const yachtShadowResolution=(coarse,low)=>low?0:coarse?1024:2048;
+shadowResolution=yachtShadowResolution(waterCoarse,false);
 function applyWaterQuality(low){
   const t=GFX_TIER[gfx],coarse=t?t.coarse:waterCoarse;if(t)low=t.low;
+  shadowResolution=yachtShadowResolution(coarse,low);
   const next=waterQuality(coarse,low);
   if(next.segments!==waterTier.segments){const old=sea.geometry;sea.geometry=seaGeometry(next.segments);old.dispose();}
   waterTier=next;U.uLow.value=coarse||low?1:0;
@@ -1401,6 +1433,12 @@ const formPoint=(x,y,z)=>{const f=ssm(-1,14.5,x),b=ssm(-1,-17.5,x),h=Math.max(0,
   return [x+(FORM.brow*crown-bowLean)*f+(FORM.rake*.35*h-.10*crown)*b,
     y+SHEER(x)+FORM.camber*crown*(.72*f+.28*b),z*(1-FORM.taper*Math.pow(f,1.6)-FORM.taperAft*b*b)];};
 const rrD=(...a)=>new T3.Shape(rrShape(...a).getSpacedPoints(140).slice(0,-1)); /* the last spaced point repeats the first */
+function canopyG(outline,top,bottom){
+  // Round the fascia inside the existing outline so the overhang still fits each tier.
+  const round=.07;
+  const geometry=new T3.ExtrudeGeometry(outline,{depth:top-bottom-2*round,bevelThickness:round,bevelSize:.11,bevelOffset:-.11,bevelSegments:3});
+  return geometry.rotateX(Math.PI/2).translate(0,top-round,0);
+}
 // Give the two curves at the stem their own samples. Even spacing around
 // the whole hull leaves too few faces to shade the small radius smoothly.
 function hullD(sx,sy,nose=NOSE){
@@ -1434,9 +1472,9 @@ function smoothNormals(g,cosT=.5){
 const BOOT_STRIPE_LENGTH_SCALE=1.003;
 const YG=[
  [slabG(hullD(1,1),3.3,-1.6,44),'hull'],[slabG(hullD(BOOT_STRIPE_LENGTH_SCALE,1.012),.32,-.3,2),'trim'],[slabG(new T3.Shape(deckPts),3.38,3.2),'deckEdge'],
- [slabG(rrD(-15.5,-3.4,29,6.8,2.3),5.9,3.0),'s1'],[slabG(rrD(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2),'glass'],[slabG(rrD(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
- [slabG(rrD(-11.5,-2.75,20,5.5,2.1),8.5,6.05),'s2'],[slabG(rrD(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9),'glass'],[slabG(rrD(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
- [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[slabG(rrD(-7,-2.4,12.5,4.8,2),10.6,10.45),'s2'],
+ [slabG(rrD(-15.5,-3.4,29,6.8,2.3),5.9,3.0),'s1'],[slabG(rrD(-15.6,-3.46,29.2,6.92,2.35),5.3,4.2),'glass'],[canopyG(rrD(-17,-3.8,31.5,7.6,2.5),6.05,5.9),'s2'],
+ [slabG(rrD(-11.5,-2.75,20,5.5,2.1),8.5,6.05),'s2'],[slabG(rrD(-11.6,-2.81,20.2,5.62,2.15),7.9,6.9),'glass'],[canopyG(rrD(-13.5,-3.1,23,6.2,2.3),8.65,8.5),'s2'],
+ [slabG(rrD(-5.5,-2.1,10,4.2,1.8),10.4,8.65),'s3'],[slabG(rrD(-5.6,-2.16,10.2,4.32,1.85),9.9,9.2),'glass'],[canopyG(rrD(-7,-2.4,12.5,4.8,2),10.60,10.40),'s2'],
  [slabG(rrShape(-21.5,-1.5,3.2,3,.5),3.43,3.3),'pool'],
  [new T3.CylinderGeometry(.42,.56,2.1,16).scale(1,1,.72).rotateZ(.2).translate(-.7,11.6,0),'trim'],[new T3.SphereGeometry(.62,14,10).translate(-3.6,11.32,1.45),'s2'],[new T3.SphereGeometry(.62,14,10).translate(-3.6,11.32,-1.45),'s2'],[new T3.CylinderGeometry(.22,.28,.5,10).translate(-3.6,10.85,1.45),'s3'],[new T3.CylinderGeometry(.22,.28,.5,10).translate(-3.6,10.85,-1.45),'s3'],[new T3.CylinderGeometry(.08,.12,.6,8).translate(2.6,10.9,0),'s2']];
 // sheer: the deck line sweeps up toward the bow, about a metre at the stem
@@ -1639,7 +1677,7 @@ function makeLS(){
 }
 const GOW_LOOK={...OWN,hull:'#132736',rim:'#dce5e8',trim:'#304a59',deck:'#bf9d6c',s1:'#e7ecee',s2:'#f7fafb',s3:'#d8e2e6'};
 function makeGow(){
-  const g=makeYacht(GOW_LOOK,LEN);
+  const g=makeYacht(GOW_LOOK,LEN,false,true);
   const radar=g.userData.radar,{x,y,z}=radar.position;
   // The raised scanner has a tapered foot and two short angled braces.
   const mastG=mergeGeometries([
@@ -1663,8 +1701,20 @@ function antifoul(hex){if(antifoulC.has(hex))return antifoulC.get(hex);
 function portholeGeo(L){const key=Math.round(L);if(portholeCache.has(key))return portholeCache.get(key);
   const k=50/L,step=2.4*k,list=[];for(let x=-12;x<=12.01;x+=step)for(const sd of [-1,1])list.push(new T3.CylinderGeometry(.5,.5,.06,10).rotateX(Math.PI/2).scale(.38*k*1.3,.3*k*1.3,1).translate(x,1.75,sd*(HULL_SIDE(x)+.015)));
   const g=mergeGeometries(list);portholeCache.set(key,g);sharedGeometries.add(g);return g;}
-function makeYacht(k,L=50,band=false){
+function makeYacht(k,L=50,band=false,player=false){
   const g=new T3.Group(),mats={hull:antifoul(k.hull),rim:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide,map:teakTex}),deckEdge:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
+  if(player){
+    const hull=mats.hull;
+    mats.hull=hull.clone();
+    mats.hull.name='Yacht hull enamel';mats.hull.roughness=.33;
+    mats.hull.onBeforeCompile=hull.onBeforeCompile;
+    mats.hull.customProgramCacheKey=hull.customProgramCacheKey;
+    for(const key of ['rim','trim','deckEdge','s1','s2','s3']){
+      mats[key]=mats[key].clone();
+      mats[key].name='Yacht superstructure paint';mats[key].roughness=.34;
+    }
+    mats.glass=ownGlass;
+  }
   for(const [geo,key] of YG_DRAW)g.add(new T3.Mesh(geo,mats[key]));
   const [fittingFaces,fittingRims]=hullFittingBatches[band?1:0];
   g.add(new T3.Mesh(fittingFaces,mats.pocket),new T3.Mesh(fittingRims,M('#3c464e',.55)));
@@ -1972,7 +2022,7 @@ const anchLamp=new T3.Mesh(new T3.SphereGeometry(.2,8,6),new T3.MeshBasicMateria
 {const g=new T3.Sprite(new T3.SpriteMaterial({map:glowTex,color:0xfff8e8,transparent:true,depthWrite:false,blending:T3.AdditiveBlending,opacity:.6}));g.scale.set(1.8,1.8,1);anchLamp.add(g);}
 anchMast.add(anchLamp);anchMast.visible=false;own.add(anchMast);
 const ownGlass=new T3.MeshStandardMaterial({color:col('#0c1821'),roughness:.12,metalness:.05,emissive:col('#1c2633'),side:T3.DoubleSide}),discoL=new T3.PointLight(0xffffff,0,110);discoL.position.set(0,9,0);own.add(discoL);
-sharedMaterials.add(ownGlass);
+ownGlass.name='Yacht tinted glass';sharedMaterials.add(ownGlass);
 // Point lights now use inverse-square attenuation. Calibrate the accent around the deck, 6 m away.
 const PARTY_LIGHT_SCALE=LIGHT_SCALE*6*6;
 const fenderG=new T3.Group();own.add(fenderG);
@@ -1992,17 +2042,24 @@ let ownModel=null,ownModelImported=false,deckY=3.38;
 function buildOwn(){
   const model=previewHull(), hs=SL;
   if(ownModel){
+    yachtLighting.attach(null);
     if(ownModelImported)ownModel.removeFromParent();
     else disposeTransientGroup(ownModel);
   }
   ownModelImported=Boolean(model);
   if(model) ownModel=model.group;
   else{
-    ownModel=shipId==='gow'?makeGow():makeYacht(OWN);
+    ownModel=shipId==='gow'?makeGow():makeYacht(OWN,50,false,true);
     ownModel.scale.set(SL,hs,SB);
-    const gl=M('#0c1821',.12,'#1c2633');
-    ownModel.children.forEach(mesh=>{if(mesh.material===gl)mesh.material=ownGlass;});
   }
+  yachtLighting.attach(ownModel);
+  shadowBounds.setFromObject(ownModel).getCenter(shadowCenter);
+  shadowRadius=.5*shadowBounds.getSize(shadowSize).length()+1;
+  ownModel.traverse(mesh=>{
+    if(!mesh.isMesh) return;
+    const surfaces=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+    mesh.castShadow=mesh.receiveShadow=surfaces.some(surface=>surface.isMeshStandardMaterial&&!surface.transparent);
+  });
   own.add(ownModel);deckY=3.38*hs;
   const outline=U.uPreviewHull.value;
   if(model){
@@ -3207,7 +3264,7 @@ let nightEnv0=null;
 function applyNight(n){
   const e=n*n*(3-2*n);U.uNight.value=e;
   {const gm=M('#0c1821',.12,'#1c2633');if(EX.boatWindows)gm.emissive.setRGB(.11+.3*e,.15+.2*e,.2+.05*e);else gm.emissive.set('#1c2633');}chainLinks.material.emissive.setScalar(.95*e);
-  SUN.copy(SUN0).lerp(MOON,e).normalize();sunL.position.copy(SUN).multiplyScalar(100);
+  SUN.copy(SUN0).lerp(MOON,e).normalize();
   sunL.intensity=(DAYLIGHT.key+(MOONLIGHT.key-DAYLIGHT.key)*e)*LIGHT_SCALE;
   sunL.color.copy(DAYLIGHT.sun).lerp(MOONLIGHT.sun,e);
   hemiL.intensity=(DAYLIGHT.fill+(MOONLIGHT.fill-DAYLIGHT.fill)*e)*LIGHT_SCALE;
@@ -3596,7 +3653,7 @@ function sync3D(dt){
   // The camera and lights follow the fixed-step mission state.
   {const q=S.cineT==null?0:clamp((S.cineT-1.2)/2.2,0,1);anchMast.scale.y=Math.max(.001,q);anchMast.visible=q>0;anchLamp.visible=q>=1;}
   {const nv=U.uNight.value;navGlow.forEach(g=>{g.material.opacity=nv*.55;g.visible=nv>.02;});}
-  previewHull()?.setReflectionNight?.(U.uNight.value);
+  yachtLighting.setNight(U.uNight.value);
   U.uUW.value=Math.max(S.uw||0,ssm(.4,.75,U.uNight.value)); /* the yacht's underwater lights come on after dark */
   ropePx=.75*2*Math.tan(camera.fov*D2R/2)/Math.max(200,AH||720);
   U.uT.value=T;if(state!=='play'||hold)setWaves(); /* in play only the fixed sim step rebuilds the sea, so the swell is identical at any refresh rate */
@@ -4169,7 +4226,7 @@ function drawFrame(now){
   const sx=(px*.5+.5)*AW,sy=topH+(-py*.5+.5)*AH,top=topH+14,bot=topH+AH-botH-14,acy=topH+(AH-botH)/2,acx=AW/2;
   const off=!explore&&(sx<10||sx>AW-10||sy<top||sy>bot);ptr.hidden=!off;
   if(off){ptr.style.left=clamp(sx,22,AW-22)+'px';ptr.style.top=clamp(sy,top+8,bot-8)+'px';ptr.style.transform='rotate('+Math.atan2(sy-acy,sx-acx)+'rad)';}
-  renderReflection();renderer.render(scene3,camera);hud();
+  updateYachtShadow();renderReflection();renderer.render(scene3,camera);hud();
 }
 const hudEl=document.querySelector('.hud'),ptr=$('ptr');
 

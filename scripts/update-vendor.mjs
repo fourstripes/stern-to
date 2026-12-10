@@ -5,11 +5,11 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const source = await readFile(path.join(root, 'src/game.js'), 'utf8');
-const preview = await readFile(path.join(root, 'src/gow-preview.js'), 'utf8');
+const sources = await Promise.all(['game.js', 'gow-preview.js', 'yacht-lighting.js']
+  .map(file => readFile(path.join(root, 'src', file), 'utf8')));
 const addons = ['GLTFLoader', 'mergeGeometries'];
 const names = [...new Set([
-  ...[...(source + preview).matchAll(/\bT3\.([A-Za-z0-9_]+)/g)].map(match => match[1]),
+  ...[...sources.join('\n').matchAll(/\bT3\.([A-Za-z0-9_]+)/g)].map(match => match[1]),
   'REVISION', 'ShaderChunk'
 ])].filter(name => !addons.includes(name)).sort();
 const packageJson = JSON.parse(await readFile(path.join(root, 'node_modules/three/package.json'), 'utf8'));

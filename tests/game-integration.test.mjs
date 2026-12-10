@@ -36,6 +36,26 @@ test('the yacht selector lists the named yachts and the three sizes that share t
   assert.deepEqual(h.errors, []);
 });
 
+test('yacht shadows follow the selected ship and respect graphics quality', t => {
+  const h = game(t);
+  h.run("gfx='high';applyWaterQuality(false);setShip('standard102');");
+  h.frame();
+  assert.deepEqual(h.read('[renderer.shadowMap.enabled,renderer.shadowMap.autoUpdate,sunL.shadow.mapSize.x]'), [true, false, 2048]);
+  assert.equal(h.run(`(() => {
+    const casters=[];scene3.traverse(mesh=>{if(mesh.isMesh&&mesh.castShadow)casters.push(mesh);});
+    return casters.length>0&&casters.every(mesh=>mesh.parent===ownModel&&mesh.receiveShadow);
+  })()`), true);
+  const largeRadius = h.run('sunL.shadow.camera.right');
+  h.run("gfx='medium';applyWaterQuality(false);setShip('super');");
+  h.frame();
+  assert.ok(h.run('sunL.shadow.camera.right') < largeRadius);
+  assert.equal(h.run('sunL.shadow.mapSize.x'), 1024);
+  assert.ok(h.run('sunL.target.position.distanceTo(shadowCenter.clone().applyMatrix4(own.matrixWorld))') < 1e-8);
+  h.run("gfx='low';applyWaterQuality(true);invalidateFrame();");
+  h.frame();
+  assert.deepEqual(h.read('[renderer.shadowMap.enabled,sunL.castShadow]'), [false, false]);
+});
+
 function finiteScene(h, label) {
   assert.equal(h.run(`(() => {
     let finite = camera.projectionMatrix.elements.every(Number.isFinite);

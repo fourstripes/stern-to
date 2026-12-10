@@ -31,6 +31,7 @@ Open `http://127.0.0.1:8080/` in a current browser with WebGL 2 enabled. The ES 
 | `tests/` | Timing, simulation, controls, startup and whole-game integration checks |
 | `docs/review-2026-11-23.md` | Review decisions, verification and remaining visual release check |
 | `docs/simulation-review-2026-11-23.md` | Physics calibration, water and traffic changes, anchorage rules and validation |
+| [Vessel art workflow](docs/vessel-art.md) | Shared modeling, material, export and in-game review steps |
 
 The sea is a custom shader: summed waves with a middle cascade of wind chop and fine ripples on top, sunlight glowing turquoise through the thin tops of the waves, whitecaps where the surface folds over in a strong wind, and (on High graphics, or Auto on a capable screen) reflections of the yachts, quays and town rippled by the surface. A Graphics setting on the Controls page chooses Auto, High, Medium or Low. Shaders live in src/shaders.js and the vessels and harbours in src/levels.js.
 

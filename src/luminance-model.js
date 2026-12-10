@@ -1,82 +1,11 @@
-import * as T3 from '../vendor/three.module.min.js?v=20261208-gow-model';
-import { deckSampler, hullSection } from './gow-preview.js?v=20261210-yacht-fleet';
+import * as T3 from '../vendor/three.module.min.js?v=20261210-yacht-lighting';
+import { deckSampler, hullSection } from './gow-preview.js?v=20261210-yacht-lighting';
 
 const LENGTH = 138.8;
 const BEAM = 21;
 const DRAFT = 5.3;
 const BOW_TO_GAME = new T3.Matrix4().makeRotationY(Math.PI / 2);
 const STOWED_ANCHOR = /^Stowed_anchor/i;
-// EquirectangularReflectionMapping in the pinned Three.js build.
-const SKY_REFLECTION_MAPPING = 303;
-
-function marinaReflection() {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  for (const [height, color] of [
-    [0, '#708fa6'], [.32, '#a1bac9'], [.47, '#d1dee2'],
-    [.50, '#a3b9bc'], [.59, '#43636b'], [1, '#1a3440']
-  ]) sky.addColorStop(height, color);
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Soft cloud reflections give the polished surfaces a shape when the camera orbits.
-  for (const [x, y, width, height] of [[42, 43, 49, 9], [167, 36, 51, 12], [214, 48, 35, 6]]) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(width, height);
-    const cloud = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    cloud.addColorStop(0, 'rgba(247,249,250,.77)');
-    cloud.addColorStop(1, 'rgba(247,249,250,0)');
-    ctx.fillStyle = cloud;
-    ctx.fillRect(-1, -1, 2, 2);
-    ctx.restore();
-  }
-
-  const reflection = new T3.CanvasTexture(canvas);
-  reflection.name = 'Luminance marina sky';
-  reflection.mapping = SKY_REFLECTION_MAPPING;
-  reflection.colorSpace = T3.SRGBColorSpace;
-  return reflection;
-}
-
-function reflectionStrength(name) {
-  if (/hull_paint/i.test(name)) return .56;
-  if (/Midnight navy painted trim/i.test(name)) return .47;
-  if (/painted (?:white|aluminium)|aluminium|gelcoat/i.test(name)) return .33;
-  if (/glazing|smoked|skylight|windscreen/i.test(name)) return .40;
-  if (/stainless|exhaust steel|manganese bronze/i.test(name)) return .46;
-  return 0;
-}
-
-function fitSurfaceReflections(parts) {
-  const strengthByMaterial = new Map();
-  for (const {material} of parts) {
-    const strength = reflectionStrength(material.name);
-    if (strength) strengthByMaterial.set(material, strength);
-  }
-  const reflection = strengthByMaterial.size && marinaReflection();
-  if (!reflection) return undefined;
-  for (const [material, strength] of strengthByMaterial) {
-    material.envMap = reflection;
-    material.envMapIntensity = strength;
-    material.needsUpdate = true;
-  }
-  let lastNight = 0;
-  return night => {
-    if (night === lastNight) return;
-    lastNight = night;
-    const daylight = 1 - .88 * night;
-    for (const [material, strength] of strengthByMaterial) {
-      material.envMapIntensity = strength * daylight;
-    }
-  };
-}
-
 function belongsToHull(object) {
   for (let part = object; part; part = part.parent) {
     if (part.name === 'Hull') return true;
@@ -121,7 +50,6 @@ export function buildLuminanceModel(scene) {
   if (Math.abs(dimensions.x - LENGTH) > .22 || Math.abs(dimensions.z - BEAM) > .15 || Math.abs(low.y + DRAFT) > .22) {
     throw new Error('Luminance needs a 138.8 m × 21 m hull with a 5.3 m draft below Y=0');
   }
-  const setReflectionNight = fitSurfaceReflections(parts);
   const gameOrigin = new T3.Matrix4().makeTranslation(-centre.x, 0, -centre.z);
   const worldToGame = gameOrigin.clone().multiply(BOW_TO_GAME);
   const group = new T3.Group();
@@ -192,7 +120,7 @@ export function buildLuminanceModel(scene) {
   const lightX = 16, lightEdge = hullDeck.deckEdge(lightX);
   const lightHeight = deckHeight(lightX, lightEdge - .2) ?? 9;
   return {
-    group, waterline, flare, hawseSection, stowedAnchorTilt, glass:[...glass], triangles, setReflectionNight,
+    group, waterline, flare, hawseSection, stowedAnchorTilt, glass:[...glass], triangles,
     tunnelOutlets:{bow:pairedOutlets('bow'),stern:pairedOutlets('stern')},
     point:(x,y,z) => [x,y,z],
     mastheadLight:mount('Masthead_light_mount', highest),
