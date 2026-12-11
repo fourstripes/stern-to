@@ -47,10 +47,9 @@ test('the row guides to a drop zone, pays chain out while backing in and rewards
   assert.equal(h.read('medAnchors()'), 2);
   assert.equal(h.element('rScore').textContent, '100');
   assert.match(h.element('rText').textContent, /Med moor/);
-  /* the stern quarter lines cross: each leads to a bollard on the opposite side of her centreline */
-  const cross = h.read("lines.filter(l=>l.kind===-1&&l.state==='fast').map(l=>{const la=-(l.bol.x-S.x)*Math.sin(S.psi)+(l.bol.y-S.y)*Math.cos(S.psi);return [Math.sign(l.b),Math.sign(la),l.cross];})");
-  assert.equal(cross.length, 2);
-  for (const [side, bollardSide, crossed] of cross) { assert.equal(bollardSide, -side); assert.equal(crossed, true); }
+  const sternLines = h.read("lines.filter(l=>l.kind===-1&&l.state==='fast').map(l=>{const la=-(l.bol.x-S.x)*Math.sin(S.psi)+(l.bol.y-S.y)*Math.cos(S.psi);return [Math.sign(l.b),Math.sign(la),Boolean(l.aft)];})");
+  assert.equal(sternLines.length, 2);
+  for (const [side, bollardSide, transomLead] of sternLines) { assert.equal(bollardSide, side); assert.equal(transomLead, true); }
   h.run("setShip('super');pick(0);");assert.equal(h.read('medZone()'), null);
   assert.deepEqual(h.errors, []);
 });

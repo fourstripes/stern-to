@@ -50,7 +50,7 @@ function game() {
     releaseControls() {}, clearEngineOrders() {}, releaseMooringInputs() {}, setMooringSection() {}, updateMooringUI() {}, resetFrameClock() {}, condLabels() {},
     advanceMissionEnvironment() {}, advanceDeckWork() {}, setWaves() {}, updateNavigation() {},
     finish() {}, startNight() {}, shelter: () => 1, wetBeam: () => 3,
-    waterHull: {bow:24,stern:-25}
+    waterHull: {bow:24,stern:-25}, ownModel: null
   });
   vm.runInContext(`
     const KN=1.94384,D2R=Math.PI/180,TAU=Math.PI*2;

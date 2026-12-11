@@ -26,8 +26,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261210-lagoon-marks">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261210-wing-directions">
-<link rel="stylesheet" href="assets/helm.css?v=20261210-typography">
+<link rel="stylesheet" href="assets/game.css?v=20261211-3">
+<link rel="stylesheet" href="assets/helm.css?v=20261211-3">
 </head>
 <body>
 <section id="startup" class="startup" role="status" aria-live="polite" aria-atomic="true">
@@ -128,7 +128,7 @@
       <span class="val" aria-hidden="true" hidden>STOP</span>
     </div>
   </section>
-    <section class="g g-lines c-tr" id="gLines" aria-label="Mooring">
+    <section class="g g-lines c-tr" id="gLines" aria-label="Yacht equipment">
       <div class="mooring-toolbar" role="group" aria-label="Equipment controls">
         <button class="btn mooring-toggle" id="anchorsT" aria-controls="anchorBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="4.5" r="2"/><path d="M12 6.5V21M8 10h8M4.5 14.5C5 21 19 21 19.5 14.5M4.5 14.5 3 17M4.5 14.5 7 16M19.5 14.5 21 17M19.5 14.5 17 16"/></svg><span class="mooring-label">Anchors</span><span class="mooring-status" id="anchorsStatus"></span></button>
         <button class="btn mooring-toggle" id="linesT" aria-controls="lnBody" aria-expanded="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 21h10M9 21V11h6v10M6.5 11h11"/><path d="M2.5 5.5C7 9.5 17 9.5 21.5 5.5"/></svg><span class="mooring-label">Lines</span><span class="mooring-status" id="linesStatus"></span></button>
@@ -139,7 +139,14 @@
             <circle cx="6.6" cy="15" r="4.25"/><circle cx="17.4" cy="15" r="4.25"/>
           </svg>
         </button>
-        <button class="btn" id="cornerBtn" title="Move this panel to another corner" aria-label="Move this panel to another corner">⤡</button>
+        <button type="button" class="btn mooring-toggle" id="gearT" aria-label="Machinery" title="Machinery" aria-controls="gearBody" aria-describedby="gearStatus" aria-expanded="false">
+          <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="m10 3-.6 2.5-1.6.9-2.5-.7-2 3.5 1.9 1.8v2l-1.9 1.8 2 3.5 2.5-.7 1.6.9.6 2.5h4l.6-2.5 1.6-.9 2.5.7 2-3.5-1.9-1.8v-2l1.9-1.8-2-3.5-2.5.7-1.6-.9L14 3z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span class="mooring-status" id="gearStatus"></span>
+        </button>
+        <button class="btn" id="cornerBtn" title="Move the equipment panel" aria-label="Move the equipment panel">⤡</button>
       </div>
         <div class="mooring-panel" id="viewBody" role="group" aria-label="Camera views" hidden>
           <div class="wing-views">
@@ -159,6 +166,10 @@
             <button type="button" class="btn" data-view="1" aria-label="Yacht view" title="Yacht view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 14h20l-4 5H6zm4 0 2-4h10l3 4M10 10l2-4h4l2 4"/></svg></button>
             <button type="button" class="btn" data-view="4" aria-label="Bridge view" title="Bridge view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14l2 7H3zm7-3V3m-3 3 3-3 3 3M9 15v4m6-4v4"/></svg></button>
           </div>
+        </div>
+        <div class="mooring-panel" id="gearBody" role="group" aria-labelledby="gearT" hidden>
+          <button type="button" class="btn machine-toggle" id="enginesT" aria-pressed="true"><span>Engines</span><span class="machine-state" id="enginesState" aria-hidden="true">On</span></button>
+          <button type="button" class="btn machine-toggle" id="stabilisersT" aria-pressed="false"><span>Stabilisers</span><span class="machine-state" id="stabilisersState" aria-hidden="true">Retracted</span></button>
         </div>
         <div class="mooring-panel" id="anchorBody" role="group" aria-labelledby="anchorsT" hidden>
           <div class="anchor-map">
@@ -284,7 +295,7 @@
         <li>Double-click or double-tap a grip to centre it</li>
         <li>All stop · engines and thrusters</li>
         <li>Drag · orbit · pinch · zoom</li>
-        <li>Top-right icons · anchors, lines, fenders</li>
+        <li>Gear icon · main engines and stabilisers</li>
       </ul>
       <div class="help-opts"><button class="btn" id="minBtn" aria-pressed="false">Mirroring · off</button><button class="btn" id="gfxBtn" aria-label="Graphics quality">Graphics · Auto</button></div>
       <button class="btn hot go" id="helpClose">Back</button>
@@ -306,7 +317,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261211-fairleads"></script>
+<script type="module" src="src/main.js?v=20261211-3"></script>
 
 
 </body>

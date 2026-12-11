@@ -380,3 +380,64 @@ test('dragging the paused camera draws a new view without advancing the yacht', 
   assert.equal(after[0], before[0]);
   assert.notEqual(after[1], before[1]);
 });
+
+test('machinery shutdown neutralises the shafts and restart requires a fresh engine order', t => {
+  const h = play(t);
+  h.click('gearT');
+  const portBump = '#lvP .bmp[data-d="1"]';
+  h.key('keydown', 'w', { target:'gl' });
+  h.pointer(portBump, 'pointerdown', { pointerId:2 });
+  h.run('S.rpm=[.3,-.2];S.gear=[1,-1];S.u=.6;S.thrSet=.35;applyHeldInputs();');
+  h.click('enginesT');
+
+  assert.equal(h.element('enginesState').textContent, 'Off');
+  assert.equal(h.element(portBump).disabled, true);
+  assert.equal(h.element(portBump).hasPointerCapture(2), false);
+  assert.deepEqual(h.read('[...S.lever,...S.rpm,...S.gear,S.u,S.thr]'), [0,0,0,0,0,0,.6,.35]);
+  h.key('keydown', 'ArrowUp', { target:'gl' });
+  h.key('keydown', 'End', { target:'#lvP .track' });
+  h.pointer('#lvP .knob', 'pointerdown', { pointerId:3, clientY:200 });
+  advanceHelm(h, 8);
+  assert.deepEqual(h.read('[...S.lever,...S.rpm]'), [0,0,0,0]);
+  assert.ok(h.read('S.u') > 0, 'the yacht coasts with its main engines off');
+  assert.ok(h.read('S.thrAct') > 0, 'the bow thruster remains available');
+
+  h.click('enginesT');
+  h.key('keydown', 'w', { target:'gl', repeat:true });
+  h.key('keydown', 'ArrowUp', { target:'gl', repeat:true });
+  advanceHelm(h, 8);
+  assert.deepEqual(h.read('S.lever'), [0,0]);
+  h.key('keyup', 'w', { target:'gl' });
+  h.key('keydown', 'w', { target:'gl' });
+  advanceHelm(h, 120);
+  assert.ok(h.read('S.rpm[0]') > 0);
+  assert.equal(h.element('enginesState').textContent, 'On');
+  assert.deepEqual(h.errors, []);
+});
+
+test('stabilisers extend and retract on both sides of every yacht', t => {
+  const h = play(t);
+  for (const id of ['super','ls','standard102','gow','luminance']) {
+    h.run(`setShip(${JSON.stringify(id)});start();`);
+    h.click('gearT');
+    assert.equal(h.element('stabilisersState').textContent, 'Retracted', id);
+    h.click('stabilisersT');
+    assert.equal(h.element('stabilisersState').textContent, 'Deploying', id);
+    advanceHelm(h, 130);
+    h.run('sync3D(0);updateMooringUI()');
+    assert.equal(h.element('stabilisersState').textContent, 'Deployed', id);
+    assert.equal(h.run(`stabiliserFins.every((fin,i)=>{
+      fin.geometry.computeBoundingBox();
+      const outboardReach=fin.geometry.boundingBox.max.z*fin.scale.z;
+      const side=i===0?-1:1;
+      return fin.visible&&side*fin.position.z>0&&side*outboardReach>BEAM*.16;
+    })`), true, id);
+    h.click('stabilisersT');
+    assert.equal(h.element('stabilisersState').textContent, 'Retracting', id);
+    advanceHelm(h, 130);
+    h.run('sync3D(0);updateMooringUI()');
+    assert.equal(h.element('stabilisersState').textContent, 'Retracted', id);
+    assert.deepEqual(h.read('stabiliserFins.map(fin=>fin.visible)'), [false,false], id);
+  }
+  assert.deepEqual(h.errors, []);
+});

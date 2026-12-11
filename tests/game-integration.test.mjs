@@ -16,8 +16,8 @@ test('the yacht selector lists the named yachts and the three sizes that share a
     ['super', '50 m · 500 t'],
     ['ls', '74 m · 1,500 t'],
     ['standard102', '102 m · 3,350 t'],
-    ['gow', 'M/Y Gow-zilla'],
-    ['luminance', 'Luminance'],
+    ['gow', 'M/Y Gow-zilla · 86.01 m · 2,150 t'],
+    ['luminance', 'M/Y Big Bertha · 138.8 m · 8,100 t'],
   ]);
   const bodyMeshes = 'ownModel.children.filter(mesh=>mesh.isMesh&&!mesh.name.startsWith("Thruster tunnel ")).map(mesh=>mesh.geometry.uuid)';
   const baseMeshes = h.read(bodyMeshes);
@@ -137,7 +137,7 @@ test('rebuilding vessels and harbours disposes owned resources and keeps shared 
 test('the 102 m yacht fits the berths and can reverse clear of the shipyard', t => {
   const h = game(t);
   const result = h.read(`(() => {
-    setShip('gow');
+    setShip('standard102');
     const obstructed = (x,y,heading) => {
       const hull = poly(x,y,heading,LEN,BEAM);
       return obstacles.some(o=>sat(hull,o.p)) || hull.some(([hx,hy]) =>

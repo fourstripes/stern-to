@@ -101,9 +101,11 @@ test('quay contact follows Gow-zilla’s flare and grounding excludes rigged fen
     }
     S.fendN.fill(0);
     const hull=ownPoly(),waterline=ownPoly(false);
-    const falseBowContact=[[40,3],[41,3],[41,4],[40,4]];
-    const flareOverhang=(testGowModel.waterline.halfWidth(35.5)+testGowModel.flare.halfWidth(35.5))*.5;
-    const bowFlareContact=[[35,flareOverhang],[36,flareOverhang],[36,flareOverhang+.15],[35,flareOverhang+.15]];
+    const bowX=testGowModel.waterline.bow, testStation=bowX-2.6;
+    const falseBowContact=[[bowX+1.2,3],[bowX+2.2,3],[bowX+2.2,4],[bowX+1.2,4]];
+    const flareOverhang=(testGowModel.waterline.halfWidth(testStation)+testGowModel.flare.halfWidth(testStation))*.5;
+    const from=testStation-.4,to=testStation+.4;
+    const bowFlareContact=[[from,flareOverhang],[to,flareOverhang],[to,flareOverhang+.15],[from,flareOverhang+.15]];
     const aftContact=(section,from,to,nearSide,farSide)=>[
       [section.stern+from,nearSide],[section.stern+to,nearSide],
       [section.stern+to,farSide],[section.stern+from,farSide],

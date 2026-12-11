@@ -185,8 +185,8 @@ test('Gow-zilla emits simultaneous subsurface plumes at separate bow and stern t
   })()`);
   assert.deepEqual(result.first.map(q => q.source), [2, 3]);
   assert.deepEqual(result.first.map(q => q.tint), [1, 0]);
-  assert.ok(result.first[0].x > 35 && result.first[0].y < 0);
-  assert.ok(result.first[1].x < -35 && result.first[1].y > 0);
+  assert.ok(result.first[0].x > 30 && result.first[0].y < 0);
+  assert.ok(result.first[1].x === -32 && result.first[1].y > 0);
   assert.ok(result.first.every(q => q.depth > 0 && q.surfaceAge < 0));
   assert.ok(result.bothSurfaced);
 });
@@ -200,13 +200,24 @@ test('the imported Gow-zilla emits wash from its fitted propellers and thruster 
     Object.assign(S,{x:0,y:0,psi:0,u:0,thrAct:.8,sternThrAct:-.8,thrustWash:[]});
     updateThrustWash([.8,.8],FIXED_STEP,0,0);
     return {
-      arms:[physics.propAlong,physics.thrusterArm,physics.sternThrusterArm],
+      sternArm:physics.sternThrusterArm,
       plumes:S.thrustWash.map(({source,x,y,depth})=>({source,x,y,depth}))
     };
   })()`);
-  assert.deepEqual(result.arms.map(v => Math.round(v * 100)), [-4916,4080,-4284]);
   const fittings = [model.washFittings.propeller[0], model.washFittings.propeller[1],
     model.washFittings.bow[0], model.washFittings.stern[1]];
+  assert.equal(result.sternArm, -32);
+  const impellers = model.group.children.filter(mesh => mesh.material?.name === 'Dulled tunnel impeller metal');
+  for (const [x, y, z] of model.washFittings.stern) {
+    assert.equal(x, result.sternArm);
+    assert.ok(impellers.some(mesh => {
+      const vertices = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < vertices.count; i++) {
+        if (Math.hypot(vertices.getX(i)-x, vertices.getY(i)-y, vertices.getZ(i)-z) < .09) return true;
+      }
+      return false;
+    }), 'the wash fitting lies beside the modeled stern tunnel');
+  }
   assert.deepEqual(result.plumes.map(p => p.source), [0,1,2,3]);
   for (const {source, x, y, depth} of result.plumes) {
     const [along, height, lateral] = fittings[source];

@@ -163,17 +163,17 @@ test('every yacht leads its rendered ropes and hauling lines through the fitted 
         for(let j=0;j<R;j++)center.add(new T3.Vector3().fromBufferAttribute(vertices,j));
         return center.multiplyScalar(1/R);
       };
-      return [[0,-1],[1,1],[2,-1],[3,1],[4,-1],[4,1],[5,-1],[5,1],[2,-1,true],[3,1,true]].map(([index,side,cross=false])=>{
+      return [[0,-1],[1,1],[2,-1],[3,1],[4,-1],[4,1],[5,-1],[5,1],[2,-1,true],[3,1,true]].map(([index,side,aft=false])=>{
         const line=lines[index],station=LINE_DEF[index][1];
-        const matches=sockets.filter(f=>f.station===station&&f.side===side&&f.cross===cross);
-        if(matches.length!==1)return {index,side,cross,matches:matches.length};
+        const matches=sockets.filter(f=>f.station===station&&f.side===side&&f.aft===aft);
+        if(matches.length!==1)return {index,side,aft,matches:matches.length};
         const {exit}=matches[0];
         sync3D(0);
         const expected=exit.getWorldPosition(new T3.Vector3());
         let parent=exit.parent;
         while(parent&&parent!==ownModel)parent=parent.parent;
         const onSide=Math.sign(own.worldToLocal(expected.clone()).z)===side;
-        Object.assign(line,{side,cross,bol:{x:expected.x+9,y:expected.z+4,top:1.6},good:true,t:.6,prog:.5,L0:13});
+        Object.assign(line,{side,aft,bol:{x:expected.x+9,y:expected.z+4,top:1.6},good:true,t:.6,prog:.5,L0:13});
         const errors=[];
         for(const state of ['throw','haul','fast']){
           line.state=state;sync3D(0);
@@ -181,7 +181,7 @@ test('every yacht leads its rendered ropes and hauling lines through the fitted 
           for(const mesh of drawings)errors.push(ropeStart(mesh)?.distanceTo(expected)??null);
         }
         line.state='stowed';
-        return {index,side,cross,attached:parent===ownModel&&onSide,errors};
+        return {index,side,aft,attached:parent===ownModel&&onSide,errors};
       });
     })()`);
     for (const socket of result) {
@@ -221,19 +221,28 @@ test('every yacht leads its rendered ropes and hauling lines through the fitted 
   }
 });
 
-test('crossed stern lines clear both procedural transoms in the Med berth', t => {
+test('Med moor stern lines run straight astern from their own fairleads on every hull', async t => {
   const h = createGameHarness();
   t.after(() => h.close());
-  for (const ship of ['super', 'ls']) {
+  h.window.fittedGow = await localGowModel();
+  h.window.fittedLuminance = await withLocalModelEnvironment(loadLuminanceModel);
+  h.window.fittedZiggy = await withLocalModelEnvironment(loadZiggyModel);
+  h.run(`importedModels.set('gow', fittedGow);
+    importedModels.set('luminance', fittedLuminance);
+    importedModels.set('ziggy', fittedZiggy);`);
+
+  for (const ship of ['super', 'ls', 'standard102', 'gow', 'luminance', 'ziggy']) {
     placeYacht(h, { ship, level: 1, x: 0, y: 0, heading: 0 });
-    castLine(h, 2);
-    castLine(h, 3);
-    assert.equal(castLine(h, 5).state, 'stowed', 'an aft spring cannot run astern through the hull');
+    assert.equal(castLine(h, 2).state, 'throw', `${ship} port stern throw`);
+    assert.equal(castLine(h, 3).state, 'throw', `${ship} starboard stern throw`);
+    if (ship === 'super') assert.equal(castLine(h, 5).state, 'stowed', 'an aft spring cannot run astern through the hull');
     const result = h.read(`(() => {
       for(const line of lines.slice(2,4)) { line.state='fast';line.L0=line.dist+2; }
       RX=S.x;RY=S.y;RP=S.psi;
       sync3D(0);
       return lines.slice(2,4).map(line=>{
+        const [station,offset]=aftFairlead(line.side),cs=Math.cos(S.psi),sn=Math.sin(S.psi);
+        const dx=line.bol.x-S.x,dy=line.bol.y-S.y;
         const geometry=ropes[line.i].geometry, {N,R}=geometry.userData.rope;
         const positions=geometry.attributes.position.array;
         let previous=null, hits=0;
@@ -248,9 +257,41 @@ test('crossed stern lines clear both procedural transoms in the Med berth', t =>
           }
           previous=center;
         }
-        return [line.cross,hits];
+        const originGap=Math.hypot(line.fx-S.x-station*cs+offset*sn,line.fy-S.y-station*sn-offset*cs);
+        return {side:line.side,aft:Boolean(line.aft),hits,originGap,
+          leadAft:station-(dx*cs+dy*sn),lateral:-dx*sn+dy*cs-offset};
       });
     })()`);
-    assert.deepEqual(result, [[true, 0], [true, 0]]);
+    for (const [index, line] of result.entries()) {
+      const detail = `${ship} stern lead: ${JSON.stringify(line)}`;
+      assert.equal(line.side, index === 0 ? -1 : 1, detail);
+      assert.equal(line.aft, true, detail);
+      assert.equal(line.hits, 0, detail);
+      assert.ok(line.originGap < .001, detail);
+      assert.ok(line.leadAft > 0 && Math.abs(line.lateral) < .6, detail);
+    }
   }
+});
+
+test('a rethrown stern line uses a different safe bollard when available', t => {
+  const h = createGameHarness();
+  t.after(() => h.close());
+  placeYacht(h, { level: 1, x: 0, y: 0, heading: 0 });
+  assert.equal(castLine(h, 2).state, 'throw');
+  assert.equal(castLine(h, 3).state, 'throw');
+  const original = h.read('[lines[2].bol.x,lines[2].bol.y]');
+  h.run('lines[2].state="fast"; updateMooringUI();');
+  h.click('#lnBody .ln[data-i="2"]');
+  h.click('lgBtn');
+  assert.equal(h.run('lines[2].state'), 'stowed');
+  assert.equal(castLine(h, 2).state, 'throw');
+  assert.ok(h.run('lines[2].aft && lines[2].bol!==lines[3].bol'));
+  assert.notDeepEqual(h.read('[lines[2].bol.x,lines[2].bol.y]'), original);
+
+  h.run('lines[2].state="fast"; updateMooringUI();');
+  h.click('#lnBody .ln[data-i="2"]');
+  h.click('lgBtn');
+  h.run('bollards=[lines[2].bol];');
+  assert.equal(castLine(h, 2).state, 'throw');
+  assert.equal(h.run('lines[2].bol===bollards[0]'), true);
 });

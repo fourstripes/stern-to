@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Raycaster, Vector3 } from 'three';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
@@ -19,7 +20,7 @@ test('Luminance lazy-loads independently and keeps her twin shafts and both tunn
   t.after(() => game.close());
   const selector = game.element('shipSel');
   assert.equal(requests, 0);
-  assert.equal(selector.querySelector('option[value="luminance"]').textContent, 'Luminance');
+  assert.equal(selector.querySelector('option[value="luminance"]').textContent, 'M/Y Big Bertha · 138.8 m · 8,100 t');
   game.select('shipSel', 'ls');
   game.select('shipSel', 'luminance');
   assert.equal(game.element('go').disabled, true);
@@ -31,7 +32,7 @@ test('Luminance lazy-loads independently and keeps her twin shafts and both tunn
   game.select('shipSel', 'luminance');
   await settle();
   assert.equal(selector.value, 'luminance');
-  assert.equal(game.read('ownModel.name'), 'Luminance · 138.8 m exterior');
+  assert.equal(game.read('ownModel.name'), 'M/Y Big Bertha · 138.8 m exterior');
   assert.deepEqual(game.read('[LEN,BEAM,physics.propArm,physics.propAlong,physics.rudderArm,physics.thrusterArm,physics.sternThrusterArm]'),
     [138.8,21,4.45,-58.55,-62.7,52.65,-56.25]);
   assert.ok(luminance.waterline.stern < -67 && luminance.waterline.bow > 57);
@@ -130,7 +131,30 @@ test('Luminance fits the seven berth and anchor locations and crew can rig her g
   assert.deepEqual(result, {berths:Array(7).fill(true),deployed:[6,6],stowed:[0,0],offDeck:0,anchors:2});
 });
 
-test('Luminance keeps the matte teak and polished paint separate in the exported model', () => {
+test('Big Bertha has recessed glazing behind real teak passages on both sides', () => {
+  const model = luminance.group.clone();
+  model.updateMatrixWorld(true);
+  const hit = (origin, direction) =>
+    new Raycaster(new Vector3(...origin), new Vector3(...direction)).intersectObject(model)[0];
+  for (const side of [-1,1]) {
+    const sideView = (height) => hit([-15,height,side*16], [0,0,-side]);
+    const hull = sideView(4.5);
+    const lowerGlass = sideView(5.75);
+    const upperGlass = sideView(12);
+    const upperOverhang = sideView(12.5);
+    assert.equal(lowerGlass?.object.material.name, 'Bronze smoked hull glazing');
+    assert.ok(side*(hull.point.z-lowerGlass.point.z)>1.2, 'hull gallery has metre-scale depth');
+    assert.equal(upperGlass?.object.material.name, 'Smoked bridge and saloon glass');
+    assert.ok(side*(upperOverhang.point.z-upperGlass.point.z)>1, 'upper glass sits inside the capping');
+    for (const [across, height, expectedDeck] of [[9.8,6.25,5.11],[9.7,8.65,7.84]]) {
+      const floor = hit([-12,height,side*across], [0,-1,0]);
+      assert.equal(floor?.object.material.name, 'Weathered laid teak');
+      assert.ok(Math.abs(floor.point.y-expectedDeck)<.1, 'teak runs outside the glass');
+    }
+  }
+});
+
+test('Big Bertha keeps the matte teak and polished paint separate in the exported model', () => {
   const materials = new Map(luminance.group.children.filter(object => object.isMesh).map(({material}) => [material.name, material]));
   const teak = materials.get('Weathered laid teak');
   const pearl = materials.get('Pearl white painted aluminium');

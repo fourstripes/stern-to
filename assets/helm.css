@@ -415,6 +415,53 @@
 #app.mooring-split:has(#gLines.c-tl,#gLines.c-bl) #dock { left: auto; right: var(--panel-right) }
 #app.mooring-split #dockPos { display: none }
 
+#app #dock .track[aria-disabled=true] .knob { opacity: .55; cursor: default }
+
+@media (min-width: 900px) and (min-height: 521px) and (pointer: fine) {
+  #app {
+    --desktop-helm-width: 412px;
+    --control-gap: 8px;
+    --control-scale: 1;
+    --control-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    --control-width: calc((var(--desktop-helm-width) + var(--mooring-width)) * var(--control-scale) + var(--control-gap));
+    --control-left: calc((100% - var(--control-width)) / 2);
+    --helm-offset: 0px;
+    --equipment-offset: calc(var(--desktop-helm-width) * var(--control-scale) + var(--control-gap));
+  }
+  #app.mini { --control-scale: .75 }
+  #app:has(#dock.pos-l) { --control-left: var(--panel-left) }
+  #app:has(#dock.pos-r) { --control-left: calc(100% - var(--panel-right) - var(--control-width)) }
+  #app:has(#gLines:is(.c-tl, .c-bl)) {
+    --helm-offset: calc(var(--mooring-width) * var(--control-scale) + var(--control-gap));
+    --equipment-offset: 0px;
+  }
+  #app #dock, #app #gLines {
+    top: auto;
+    right: auto;
+    bottom: var(--control-bottom);
+    transform: none;
+  }
+  #app #dock, #app #gLines, #app.mini #gLines.g-lines {
+    scale: var(--control-scale);
+    transform-origin: bottom left;
+  }
+  #app #dock {
+    left: calc(var(--control-left) + var(--helm-offset));
+    width: var(--desktop-helm-width);
+  }
+  #app #gLines {
+    left: calc(var(--control-left) + var(--equipment-offset));
+  }
+}
+
+@media (max-width: 620px) {
+  #app.mini:not(.mooring-split) #dock {
+    translate: -50% 0;
+    transform: none;
+    transform-origin: bottom center;
+  }
+}
+
 @media (max-width: 320px) {
   #app #dock {
     --helm-column: 46px;

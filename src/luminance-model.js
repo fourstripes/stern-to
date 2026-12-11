@@ -1,5 +1,5 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
-import { deckSampler, hullSection } from './gow-preview.js?v=20261211-fairleads';
+import { deckSampler, hullSection } from './gow-preview.js?v=20261211-3';
 
 const LENGTH = 138.8;
 const BEAM = 21;
@@ -22,7 +22,7 @@ function isDeckFace([a, b, c], area) {
 }
 
 export async function loadLuminanceModel() {
-  const url = new URL('../assets/models/luminance.glb?v=20261210-fleet-refinement', import.meta.url);
+  const url = new URL('../assets/models/luminance.glb?v=20261211-big-bertha', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   return buildLuminanceModel(scene);
 }
@@ -48,12 +48,12 @@ export function buildLuminanceModel(scene) {
   const centre = new T3.Vector3().addVectors(low, high).multiplyScalar(.5);
   const dimensions = new T3.Vector3().subVectors(high, low);
   if (Math.abs(dimensions.x - LENGTH) > .22 || Math.abs(dimensions.z - BEAM) > .15 || Math.abs(low.y + DRAFT) > .22) {
-    throw new Error('Luminance needs a 138.8 m × 21 m hull with a 5.3 m draft below Y=0');
+    throw new Error('M/Y Big Bertha needs a 138.8 m × 21 m hull with a 5.3 m draft below Y=0');
   }
   const gameOrigin = new T3.Matrix4().makeTranslation(-centre.x, 0, -centre.z);
   const worldToGame = gameOrigin.clone().multiply(BOW_TO_GAME);
   const group = new T3.Group();
-  group.name = 'Luminance · 138.8 m exterior';
+  group.name = 'M/Y Big Bertha · 138.8 m exterior';
   group.userData.yachtFinish = 'satin';
   const hull = [], teak = [], glass = new Set();
   let triangles = 0, highest = [0,-Infinity,0];
@@ -95,7 +95,7 @@ export function buildLuminanceModel(scene) {
     return teakY !== null && Math.abs(teakY - hullY) < .095 ? Math.max(hullY, teakY) : hullY;
   }
   if (deckHeight(-55, 4.2) === null || deckHeight(50, 1.5) === null) {
-    throw new Error('Luminance is missing the working deck at the bow or stern');
+    throw new Error('M/Y Big Bertha is missing the working deck at the bow or stern');
   }
   const mount = (name, fallback) => {
     const marker = scene.getObjectByName(name);

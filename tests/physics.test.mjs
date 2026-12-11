@@ -149,7 +149,7 @@ function fixture(t, id = 'super') {
 const handlingBounds = {
   super: { cruise: [15, 17], stop: [40, 70], seconds: [11, 18], diameter: [85, 130], yaw: 9, drift: [3, 9] },
   ls: { cruise: [16, 18], stop: [65, 105], seconds: [17, 27], diameter: [140, 200], yaw: 6, drift: [2, 8] },
-  gow: { cruise: [17, 19], stop: [110, 145], seconds: [24, 36], diameter: [250, 330], yaw: 4, drift: [2, 8] }
+  gow: { cruise: [19, 21], stop: [130, 175], seconds: [25, 38], diameter: [200, 260], yaw: 5, drift: [2, 8] }
 };
 const within = (value, range, label) => assert.ok(value >= range[0] && value <= range[1], `${label}: ${value} outside ${range}`);
 
@@ -265,7 +265,7 @@ function setFinalAnchorage(h, shortBy = 0) {
   `);
 }
 
-for (const [id, target] of [['super', 18], ['ls', 27], ['gow', 37]]) {
+for (const [id, target] of [['super', 18], ['ls', 27], ['gow', 31]]) {
   test(`${id}: exact displayed chain target wins the final anchorage without stretching the chain`, t => {
     const h = fixture(t, id);
     setFinalAnchorage(h);

@@ -1,5 +1,5 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
-import { deckSampler, hullSection } from './gow-preview.js?v=20261211-fairleads';
+import { deckSampler, hullSection } from './gow-preview.js?v=20261211-3';
 
 const HALF_LENGTH = 51;
 const HAWSE_X = 40.0;

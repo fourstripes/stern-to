@@ -77,13 +77,15 @@ test('Gow-zilla can pay past the standard yacht capacity and locks at her own li
   assert.equal(h.element('anchDrop').disabled,false);
   h.click('chOut');assert.deepEqual(lengths(h),[140.8]);
 
-  h.run('S.anchors[0].L0=289.9;S.anchors[0].x+=298;updateMooringUI();');
+  const capacity=h.read('anchorGear.capacity');
+  assert.equal(capacity,240,'chain capacity scales with the 86 m yacht');
+  h.run('S.anchors[0].L0=anchorGear.capacity-.1;S.anchors[0].x+=anchorGear.capacity+8;updateMooringUI();');
   h.click('anchDrop');ticks(h,10);
-  assert.deepEqual(lengths(h),[290]);
+  assert.deepEqual(lengths(h),[capacity]);
   assert.equal(h.read('S.anchors[0].paying'),false);
   assert.equal(h.element('anchDrop').disabled,true);
-  h.click('chOut');assert.deepEqual(lengths(h),[290]);
-  h.click('chIn');assert.deepEqual(lengths(h),[289]);
+  h.click('chOut');assert.deepEqual(lengths(h),[capacity]);
+  h.click('chIn');assert.deepEqual(lengths(h),[capacity-1]);
   assert.equal(h.element('anchDrop').disabled,false);
 });
 

@@ -1,11 +1,10 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
+import { SHIPS } from './levels.js?v=20261211-3';
 
 const SOURCE_LENGTH = 86.01;
 const SOURCE_WIDTH = 13.9351;
-const LENGTH = 102;
-const BEAM = 15.4;
-const sx = LENGTH / SOURCE_LENGTH;
-const sz = BEAM / SOURCE_WIDTH;
+const sx = SHIPS.gow.L / SOURCE_LENGTH;
+const sz = SHIPS.gow.B / SOURCE_WIDTH;
 const scale = new T3.Matrix4().makeScale(sx, sx, sz);
 
 // The glTF has a flat design waterline. Sample the actual hull before batching
@@ -155,10 +154,48 @@ export function deckSampler(geometries, includeTriangle = null) {
 
 const deckSurface = /^(Closed_main_aft_deck|Closed_forebody_deck|Closed_swim_platform|Recessed_timber_foredeck)/i;
 
+function fitSternTunnel(geometries, hull, outlets) {
+  if (!outlets || !geometries.length) return;
+  const depth = SHIPS.gow.sternThrusterDepth;
+  const alongShift = SHIPS.gow.sternThrusterArm - outlets[0].x;
+  const heightShift = -depth - outlets[0].y;
+  if (Math.abs(alongShift) < 1e-6 && Math.abs(heightShift) < 1e-6) return;
+
+  // Retain the lip's depth relative to the shell as the aft run gets wider forward.
+  const mouthHeight = .1;
+  const stations = height => [
+    hullSection(hull, height - mouthHeight),
+    hullSection(hull, height + mouthHeight),
+  ];
+  const source = stations(outlets[0].y);
+  const target = Math.abs(heightShift) > 1e-6 ? stations(-depth) : source;
+  const lowerHeight = outlets[0].y - mouthHeight;
+  const position = new T3.Vector3();
+  const fit = point => {
+    const x = point.x, newX = x + alongShift;
+    const lower = target[0].halfWidth(newX) - source[0].halfWidth(x);
+    const upper = target[1].halfWidth(newX) - source[1].halfWidth(x);
+    const fraction = (point.y - lowerHeight) / (2 * mouthHeight);
+    const offset = lower + (upper - lower) * fraction;
+    point.set(newX, point.y + heightShift, point.z + Math.sign(point.z) * offset);
+  };
+  for (const geometry of geometries) {
+    const vertices = geometry.getAttribute('position');
+    for (let i = 0; i < vertices.count; i++) {
+      position.fromBufferAttribute(vertices, i);
+      fit(position);
+      vertices.setXYZ(i, position.x, position.y, position.z);
+    }
+    geometry.computeVertexNormals();
+    if (geometry.boundingBox) geometry.computeBoundingBox();
+  }
+  outlets.forEach(fit);
+}
+
 export async function loadGowPreview() {
   const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261210-fleet-refinement', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
-  const group = new T3.Group(), batches = new Map(), hull = [], decks = [];
+  const group = new T3.Group(), batches = new Map(), hull = [], decks = [], sternTunnel = [];
   group.name = 'Gow-zilla • Y706 exterior';
   group.userData.yachtFinish = 'satin';
   scene.updateMatrixWorld(true);
@@ -168,30 +205,39 @@ export async function loadGowPreview() {
     if (port && starboard && port.z * starboard.z < 0) return [port, starboard].sort((a, b) => a.z - b.z);
   };
   const seats = markerPair('hawse_seat');
+  const sternFittings = markerPair('stern_thruster_outlet');
   const hawse = seats ?? [];
+  const stabiliserPockets = [];
   scene.traverse(object => {
     if (!object.isMesh || /^Navigation_lamp/i.test(object.name)) return;
     const geometry = object.geometry.clone();
     geometry.applyMatrix4(new T3.Matrix4().multiplyMatrices(scale, object.matrixWorld));
     if (/^Lofted_hull/i.test(object.name)) hull.push(geometry);
+    if (/^(Port|Starboard)_stern_tunnel_/i.test(object.name)) sternTunnel.push(geometry);
     if (deckSurface.test(object.name) || deckSurface.test(object.parent.name)) decks.push(geometry);
     if (!seats && /^Dark_anchor_recess/i.test(object.name)) {
       geometry.computeBoundingBox();
       const center = geometry.boundingBox.getCenter(new T3.Vector3());
       hawse[center.z < 0 ? 0 : 1] = center;
     }
+    if (/^(Port|Starboard)_stabilizer_pocket_seam/i.test(object.name)) {
+      geometry.computeBoundingBox();
+      const center = geometry.boundingBox.getCenter(new T3.Vector3());
+      stabiliserPockets[center.z < 0 ? 0 : 1] = center.toArray();
+    }
     const material = object.material;
     const key = [material.uuid, !!geometry.index, ...Object.keys(geometry.attributes).sort()].join(':');
     if (!batches.has(key)) batches.set(key, {material, geometries: []});
     batches.get(key).geometries.push(geometry);
   });
+  fitSternTunnel(sternTunnel, hull, sternFittings);
   const waterline = hullSection(hull, 0);
   const submerged = hullSection(hull, -.75);
   const flare = hullSection(hull, 1.45);
   const deck = deckSampler(decks);
   if (!hawse[0] || !hawse[1] || !decks.length) throw new Error('The yacht is missing working deck or anchor surfaces');
   const hawseSection = hullSection(hull, (hawse[0].y+hawse[1].y)/2);
-  const outletHeight = .9, outletX = -38.75, outletHalfWidth = hullSection(hull, outletHeight).halfWidth(outletX);
+  const outletHeight = .76 * sx, outletX = -32.68 * sx, outletHalfWidth = hullSection(hull, outletHeight).halfWidth(outletX);
   const glass = [];
   let triangles = 0;
   for (const {material, geometries} of batches.values()) {
@@ -215,7 +261,7 @@ export async function loadGowPreview() {
   const washPair = suffix => markerPair(suffix)?.map(position => position.toArray());
   const washFittings = {
     bow: washPair('bow_thruster_outlet'),
-    stern: washPair('stern_thruster_outlet'),
+    stern: sternFittings?.map(position => position.toArray()),
     propeller: washPair('propeller_hub'),
   };
   const outletMaterial = new T3.MeshStandardMaterial({color:0x101b24,roughness:.52});
@@ -226,6 +272,7 @@ export async function loadGowPreview() {
   }
   return {
     group, waterline, submerged, flare, hawseSection, glass, point, triangles, washFittings, sternFairlead,
+    stabiliserPockets: stabiliserPockets[0] && stabiliserPockets[1] ? stabiliserPockets : undefined,
     mastheadLight: mountPoint('Masthead_light_mount', [-8.51, 25.04, 0]),
     anchorPoleMount: mountPoint('Anchor_pole_mount', [-8.8, 17, 0]),
     ...deck,
