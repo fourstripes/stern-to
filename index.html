@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261210-lagoon-marks">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261211-4">
+<link rel="stylesheet" href="assets/game.css?v=20261211-5">
 <link rel="stylesheet" href="assets/helm.css?v=20261211-3">
 </head>
 <body>
@@ -40,6 +40,10 @@
 </section>
 <div id="app" inert aria-busy="true">
   <canvas id="gl" tabindex="0" aria-label="Harbour view" aria-describedby="gameInstructions"></canvas>
+  <div id="wingSplitGuide" aria-hidden="true" hidden>
+    <span class="split-forward"><svg class="tool-icon" viewBox="0 0 24 24" focusable="false"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></span>
+    <span class="split-aft"><svg class="tool-icon" viewBox="0 0 24 24" focusable="false"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></span>
+  </div>
   <p class="sr-only" id="gameInstructions">Dock the vessel using the engine levers, thrusters, rudder and mooring controls. Open Controls in the menu for keyboard and touch instructions.</p>
   <div id="ptr" hidden></div>
 
@@ -153,13 +157,15 @@
           <div class="wing-views">
             <div class="wing-view" role="group" aria-labelledby="viewPortLabel">
               <span id="viewPortLabel" class="wing-label">Port</span>
-              <button type="button" class="btn" id="viewPortWing" data-view="2" aria-label="Port wing forward" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20V4m-6 6 6-6 6 6"/></svg><span>Forward</span></button>
-              <button type="button" class="btn" id="viewPortAft" data-view="5" aria-label="Port wing aft" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16m-6-6 6 6 6-6"/></svg><span>Aft</span></button>
+              <button type="button" class="btn" id="viewPortWing" data-view="2" aria-label="Port wing forward" title="Port wing forward" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></button>
+              <button type="button" class="btn" id="viewPortSplit" data-view="7" aria-label="Port wing split view" title="Port wing split view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M12 5v14m-5-4V9m-2 2 2-2 2 2m8-2v6m-2-2 2 2 2-2"/></svg></button>
+              <button type="button" class="btn" id="viewPortAft" data-view="5" aria-label="Port wing aft" title="Port wing aft" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></button>
             </div>
             <div class="wing-view" role="group" aria-labelledby="viewStarboardLabel">
               <span id="viewStarboardLabel" class="wing-label">Starboard</span>
-              <button type="button" class="btn" id="viewStarboardWing" data-view="3" aria-label="Starboard wing forward" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20V4m-6 6 6-6 6 6"/></svg><span>Forward</span></button>
-              <button type="button" class="btn" id="viewStarboardAft" data-view="6" aria-label="Starboard wing aft" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16m-6-6 6 6 6-6"/></svg><span>Aft</span></button>
+              <button type="button" class="btn" id="viewStarboardWing" data-view="3" aria-label="Starboard wing forward" title="Starboard wing forward" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></button>
+              <button type="button" class="btn" id="viewStarboardSplit" data-view="8" aria-label="Starboard wing split view" title="Starboard wing split view" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M12 5v14m-5-4V9m-2 2 2-2 2 2m8-2v6m-2-2 2 2 2-2"/></svg></button>
+              <button type="button" class="btn" id="viewStarboardAft" data-view="6" aria-label="Starboard wing aft" title="Starboard wing aft" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></button>
             </div>
           </div>
           <div class="secondary-views" role="group" aria-label="Other camera views">
@@ -318,7 +324,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261211-4"></script>
+<script type="module" src="src/main.js?v=20261211-5"></script>
 
 
 </body>

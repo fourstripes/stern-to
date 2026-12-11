@@ -119,6 +119,7 @@ export function createGameHarness(options = {}) {
       this.shaderIncludes = new Set();
       this.shadowMap = { enabled: false, autoUpdate: true, needsUpdate: false };
       this.renderCalls = 0; this.foamPasses = 0; this.clearCalls = 0; this.resizeCalls = 0;
+      this.viewport = []; this.scissor = []; this.scissorTest = false; this.splitPasses = [];
       this.info = { memory: { geometries: 0, textures: 0 }, render: { calls: 0 }, programs: [] };
       this.context = { isContextLost: () => this.contextLost };
     }
@@ -131,7 +132,13 @@ export function createGameHarness(options = {}) {
     clear() { this.clearCalls++; }
     setPixelRatio(ratio) { this.ratio = ratio; }
     getPixelRatio() { return this.ratio; }
-    setSize(w, h) { this.resizeCalls++; this.domElement.width = Math.floor(w * this.ratio); this.domElement.height = Math.floor(h * this.ratio); }
+    setSize(w, h) {
+      this.resizeCalls++; this.domElement.width = Math.floor(w * this.ratio); this.domElement.height = Math.floor(h * this.ratio);
+      this.setViewport(0, 0, w, h);
+    }
+    setViewport(...viewport) { this.viewport = viewport; }
+    setScissor(...scissor) { this.scissor = scissor; }
+    setScissorTest(enabled) { this.scissorTest = enabled; }
     getDrawingBufferSize(target) { return target.set(this.domElement.width, this.domElement.height); }
     track(kind, resource) {
       const set = this[kind];
@@ -145,6 +152,9 @@ export function createGameHarness(options = {}) {
     }
     render(scene, camera) {
       if (this.contextLost) throw new Error('Game rendered while graphics context was lost');
+      if (this.scissorTest && this.target === null) {
+        this.splitPasses.push({ viewport: this.viewport, scissor: this.scissor, camera });
+      }
       this.renderCalls++; if (this.target && !camera?.isPerspectiveCamera) this.foamPasses++; // the reflection pass renders to a target too, through a perspective camera
       scene.updateMatrixWorld(); camera.updateMatrixWorld();
       scene.traverse(object => {

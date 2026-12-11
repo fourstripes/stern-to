@@ -180,7 +180,9 @@ test('the View panel prioritises forward and aft wing presets and restores docki
   h.click('viewT');
   assert.equal(h.element('viewT').getAttribute('aria-expanded'),'true');
   assert.equal(h.element('viewBody').hidden,false);
-  assert.deepEqual([...h.element('viewBody').querySelectorAll('[data-view]')].map(b=>+b.dataset.view),[2,5,3,6,0,1,4]);
+  const buttons=[...h.element('viewBody').querySelectorAll('[data-view]')];
+  assert.deepEqual(buttons.map(b=>+b.dataset.view),[2,7,5,3,8,6,0,1,4]);
+  assert.ok(buttons.every(b=>!b.textContent.trim()&&b.title===b.getAttribute('aria-label')));
   const view=mode=>{h.click(`[data-view="${mode}"]`);h.frame();
     assert.equal(h.element('viewBody').hidden,false);
     assert.deepEqual([...h.element('viewBody').querySelectorAll('[data-view][aria-pressed="true"]')].map(b=>+b.dataset.view),[mode]);};
@@ -195,10 +197,13 @@ test('the View panel prioritises forward and aft wing presets and restores docki
       hud:-ray.x*Math.sin(yawE)-ray.z*Math.cos(yawE),
       across:yachtCamera.wing?.across??yachtCamera.bridge.across};
   })()`);
+  view(4);
+  const bridgeFov=h.read('camera.fov');
   for(const [forward,backward,side,label] of [[2,5,-1,'Port'],[3,6,1,'Starboard']]){
     view(forward);
     assert.equal(h.element('yachtViewStatus').textContent,label+' wing forward');
     assert.ok(direction().forward>.9,'the forward button looks ahead');
+    if(side===-1)assert.ok(h.read('camera.fov')>bridgeFov+12,'the wing opens up on phones');
     assert.equal(Math.sign(direction().across),side);
     const eye=h.read('camera.position.toArray()');
     h.run('zoomMul=1.25;pitch=.35;');
@@ -234,6 +239,41 @@ test('the View panel prioritises forward and aft wing presets and restores docki
   assert.equal(h.element('viewBody').hidden,true);
   assert.equal(h.element('anchorBody').hidden,false);
   assert.deepEqual(h.errors,[]);
+});
+
+test('a wing split shows opposite headings from the same eye, with separate viewports and drag',t=>{
+  for(const [width,height] of [[390,844],[1440,900]]){
+    const h=fixture(t,{width,height});play(h);h.click('pauseBtn');
+    const guide=h.element('wingSplitGuide');
+    h.click('viewT');h.click(width<600?'viewPortSplit':'viewStarboardSplit');h.frame();
+    const layout=h.read('wingSplitLayout()'),{stacked,at}=layout;
+    assert.equal(guide.hidden,false);
+    assert.equal(guide.dataset.layout,stacked?'stacked':'side-by-side');
+    assert.equal(guide.style.getPropertyValue('--wing-split'),at+'px');
+    const passes=h.renderer.splitPasses;
+    assert.equal(passes.length,2);
+    assert.deepEqual(passes.map(p=>Array.from(p.viewport)),[layout.forward,layout.aft]);
+    for(const pass of passes)assert.deepEqual(pass.viewport,pass.scissor);
+    const [front,aft]=passes.map(p=>p.camera);
+    assert.deepEqual(front.position.toArray(),aft.position.toArray());
+    const ray=name=>h.read(`${name}.getWorldDirection(new T3.Vector3()).toArray()`);
+    const ahead=h.read('[Math.cos(RP),0,Math.sin(RP)]');
+    const along=direction=>direction.reduce((sum,component,i)=>sum+component*ahead[i],0);
+    assert.ok(along(ray('camera'))>.9);
+    assert.ok(along(ray('wingAftCamera'))<-.9);
+    const [x,y]=stacked?[120,31+at+32]:[at+32,180];
+    const movedX=x+(width<600?-1:1)*120;
+    h.pointer('gl','pointerdown',{clientX:x,clientY:y});
+    h.pointer('gl','pointermove',{clientX:movedX,clientY:y});h.frame();
+    h.pointer('gl','pointerup',{clientX:movedX,clientY:y});
+    assert.ok(along(ray('camera'))>.9,'dragging the aft pane keeps the forward view in place');
+    assert.ok(Math.abs(along(ray('wingAftCamera')))<.65,'the aft pane can look abeam');
+    h.click('[data-view="0"]');h.frame();
+    assert.equal(guide.hidden,true);
+    assert.equal(h.renderer.scissorTest,false);
+    assert.deepEqual(h.renderer.viewport,[0,0,width,height-31]);
+    assert.deepEqual(h.errors,[]);
+  }
 });
 
 test('keyboard restart keeps the selected mission stop and resets the run',t=>{

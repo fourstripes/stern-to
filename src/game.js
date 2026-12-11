@@ -1404,7 +1404,8 @@ glc.addEventListener('webglcontextrestored',()=>{
 renderer.toneMapping=T3.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;renderer.outputColorSpace=T3.SRGBColorSpace;
 const overviewFov=38;
 const scene3=new T3.Scene(),camera=new T3.PerspectiveCamera(overviewFov,1,1,7000);
-// Advance the scene graph once before both the reflection and main render.
+const wingAftCamera=new T3.PerspectiveCamera(overviewFov,1,.30,camera.far);
+// Advance the shared scene graph once before rendering the camera views.
 scene3.matrixWorldAutoUpdate=false;
 const FOG=new T3.Color(.3,.345,.375),SUN=new T3.Vector3(-.68,.67,-.30).normalize(); // Keep the afternoon sun west-north-west and high enough to light the decks.
 scene3.fog=new T3.FogExp2(FOG,.0007);
@@ -1656,8 +1657,8 @@ function buildSea(segments){
   }
 }
 const seaViewProjection=new T3.Matrix4(),seaPlanes=new Float64Array(24);
-function cullSea(){
-  const m=seaViewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements;
+function cullSea(viewCamera=camera){
+  const m=seaViewProjection.multiplyMatrices(viewCamera.projectionMatrix,viewCamera.matrixWorldInverse).elements;
   // The vertex shader shifts the whole grid and displaces each point. Test
   // expanded world-space bounds against the six homogeneous clip planes.
   for(let axis=0;axis<3;axis++)for(let sign=-1;sign<=1;sign+=2){
@@ -3293,9 +3294,9 @@ function addBuoyGlows(){
 const glowIM=new T3.InstancedMesh(new T3.PlaneGeometry(1,1),new T3.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,blending:T3.AdditiveBlending,fog:false}),160);
 glowIM.instanceColor=new T3.InstancedBufferAttribute(new Float32Array(160*3).fill(1),3);glowIM.frustumCulled=false;glowIM.count=0;scene3.add(glowIM);
 const _gm2=new T3.Matrix4(),_gp2=new T3.Vector3(),_gs2=new T3.Vector3(),_gc2=new T3.Color(),_glowFacing=new T3.Vector3();
-function updateGlows(){
+function updateGlows(viewCamera=camera){
   const n=U.uNight.value;glowIM.visible=n>.05&&glowSpots.length>0;if(!glowIM.visible)return;glowIM.material.opacity=Math.min(.8,n*.85);
-  _glowFacing.set(0,0,1).applyQuaternion(camera.quaternion);
+  _glowFacing.set(0,0,1).applyQuaternion(viewCamera.quaternion);
   let k=0;
   for(const g of glowSpots){
     if(k>=160)break;
@@ -3304,7 +3305,7 @@ function updateGlows(){
       const buoy=g.q.m;
       _gp2.set(0,g.light.height,0).applyQuaternion(buoy.quaternion).add(buoy.position).addScaledVector(_glowFacing,.18);
     }else _gp2.set(g.x,g.y,g.z);
-    _gs2.setScalar(g.size);_gm2.compose(_gp2,camera.quaternion,_gs2);
+    _gs2.setScalar(g.size);_gm2.compose(_gp2,viewCamera.quaternion,_gs2);
     glowIM.setMatrixAt(k,_gm2);glowIM.setColorAt(k,_gc2.setHex(g.color));k++;
   }
   glowIM.count=k;glowIM.instanceMatrix.needsUpdate=true;glowIM.instanceColor.needsUpdate=true;
@@ -3755,17 +3756,20 @@ function clearFoamField(){
 const reflRT=new T3.WebGLRenderTarget(4,4,{minFilter:T3.LinearFilter,magFilter:T3.LinearFilter}),reflCam=new T3.PerspectiveCamera();
 const reflClip=[{normal:new T3.Vector3(0,1,0),constant:0}],reflBias=new T3.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
 const reflV=new T3.Vector3(),reflT=new T3.Vector3(),reflM=new T3.Matrix4(),reflSize=new T3.Vector2();
-camera.layers.enable(1);U.tRefl.value=reflRT.texture;
+camera.layers.enable(1);wingAftCamera.layers.enable(1);U.tRefl.value=reflRT.texture;
 const reflectionsOn=()=>gfx==='high'||(gfx==='auto'&&!waterCoarse&&!qualityController.low&&qual>=.95);
-function renderReflection(){
+function renderReflection(viewCamera=camera,split=null){
   const on=reflectionsOn();U.uRefl.value=on?1:0;if(!on)return;
-  renderer.getDrawingBufferSize(reflSize);const w=Math.max(4,Math.round(reflSize.x/2)),h=Math.max(4,Math.round(reflSize.y/2));
+  // Reuse the reflection target for both panes. Project into it just before the matching sea pass.
+  renderer.getDrawingBufferSize(reflSize);
+  const w=Math.max(4,Math.round(reflSize.x/(split&&!split.stacked?4:2)));
+  const h=Math.max(4,Math.round(reflSize.y/(split?.stacked?4:2)));
   if(reflRT.width!==w||reflRT.height!==h)reflRT.setSize(w,h);
-  reflM.extractRotation(camera.matrixWorld);
-  reflV.setFromMatrixPosition(camera.matrixWorld);reflCam.position.set(reflV.x,-reflV.y,reflV.z);
+  reflM.extractRotation(viewCamera.matrixWorld);
+  reflV.setFromMatrixPosition(viewCamera.matrixWorld);reflCam.position.set(reflV.x,-reflV.y,reflV.z);
   reflT.set(0,0,-1).applyMatrix4(reflM).add(reflV);reflT.y=-reflT.y;
   reflCam.up.set(0,1,0).applyMatrix4(reflM);reflCam.up.y=-reflCam.up.y;reflCam.lookAt(reflT);
-  reflCam.near=camera.near;reflCam.far=camera.far;reflCam.updateMatrixWorld();reflCam.projectionMatrix.copy(camera.projectionMatrix);
+  reflCam.near=viewCamera.near;reflCam.far=viewCamera.far;reflCam.updateMatrixWorld();reflCam.projectionMatrix.copy(viewCamera.projectionMatrix);
   // Reflection reverses the horizontal lens shift used beside the landscape helm.
   reflCam.projectionMatrix.elements[8]*=-1;
   reflCam.projectionMatrixInverse.copy(reflCam.projectionMatrix).invert();
@@ -4254,14 +4258,14 @@ function syncUnderwaterLights(){
     U.uUnderwaterFacing.value[i].set(ahead*SB/SL,-.14,side).normalize().applyQuaternion(own.quaternion);
   });
 }
-function sync3D(dt){
+function sync3D(dt,viewHeight=AH){
   if(pirate){pirate.arm.rotation.z=-.4+Math.sin(T*6)*.9;pirate.arm.rotation.x=Math.sin(T*3)*.3;pirate.g.position.y=1.9+Math.abs(Math.sin(T*3))*.25;}
   // The camera and lights follow the fixed-step mission state.
   {const q=S.cineT==null?0:clamp((S.cineT-1.2)/2.2,0,1);anchMast.scale.y=Math.max(.001,q);anchMast.visible=q>0;anchLamp.visible=q>=1;}
   {const nv=U.uNight.value;navGlow.forEach(g=>{g.material.opacity=nv*.55;g.visible=nv>.02;});}
   yachtLighting.setNight(U.uNight.value);
   U.uUW.value=Math.max(S.uw||0,ssm(.4,.75,U.uNight.value)); /* the yacht's underwater lights come on after dark */
-  ropePx=.75*2*Math.tan(camera.fov*D2R/2)/Math.max(200,AH||720);
+  ropePx=.75*2*Math.tan(camera.fov*D2R/2)/Math.max(200,viewHeight||720);
   U.uT.value=T;if(state!=='play'||hold)setWaves(); /* in play only the fixed sim step rebuilds the sea, so the swell is identical at any refresh rate */
   syncWavePhase();WV.forEach((w,i)=>{uPh[i]=w.ph;});updateWakeBounds();U.uCloud.value=EX.cloudShadow?1:0;U.uQuarter.value=EX.quarter?1:0;U.uKing.value.set(KW.d[0],KW.d[1],KW.pos,KW.on?KW.A:0);U.uSlip.value.set(shC.x,shC.y,GEO);
   // heel in the turn, trim with the throttle, and a lurch when she hits something
@@ -4773,7 +4777,7 @@ function advanceDeckWork(dt){
 }
 function yachtViewDistance(view,yaw,tilt){
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(tilt),sp=Math.sin(tilt);
-  const tangent=Math.tan(camera.fov*D2R/2);
+  const tangent=Math.tan(overviewFov*D2R/2);
   const width=Math.max(AW*.30,AW-2*Math.abs(viewOffsetX));
   const height=Math.max(AH*.24,AH-botH);
   const fitX=tangent*width/AH*.90,fitY=tangent*height/AH*.86;
@@ -4805,6 +4809,39 @@ function updateSurfaceFoam(dt){
     const damping=Math.exp(-(p.jet?.25+.45*Math.min(1,age/4):.35+1.1*Math.min(1,age/3.5))*dt);
     p.vx*=damping;p.vy*=damping;p.size+=p.g*dt;
   }
+}
+function wingSplitLayout(){
+  const stacked=AW<AH*.8;
+  if(stacked){
+    const at=Math.round(Math.max(AH*.23,(AH-botH)/2));
+    return {stacked,at,forward:[0,AH-at,AW,at],aft:[0,0,AW,AH-at]};
+  }
+  const at=Math.ceil(AW/2);
+  return {stacked,at,forward:[0,0,at,AH],aft:[at,0,AW-at,AH]};
+}
+function setCameraLens(viewCamera,width,height,fov,near,offsetX,offsetY){
+  const lens=viewCamera.view;
+  if(!projectionDirty&&lens?.fullWidth===width&&lens.fullHeight===height&&
+    lens.offsetX===offsetX&&lens.offsetY===offsetY&&Math.abs(viewCamera.fov-fov)<=.03&&
+    Math.abs(viewCamera.near-near)<=viewCamera.near*.04)return;
+  viewCamera.fov=fov;viewCamera.near=near;
+  viewCamera.setViewOffset(width,height,offsetX,offsetY,width,height);
+}
+function wingFov(width,height){
+  // Aim for a wide horizontal view, with a limit on vertical stretch on phones.
+  const natural=2*Math.atan(Math.tan(46*D2R)*height/width)/D2R;
+  return clamp(clamp(natural,40,74)/Math.sqrt(zoomMul),27,84);
+}
+function renderCamera(viewCamera,split=null,viewport=null){
+  cullSea(viewCamera);
+  renderReflection(viewCamera,split);
+  if(viewport){
+    renderer.setViewport(...viewport);
+    renderer.setScissor(...viewport);
+    renderer.setScissorTest(true);
+  }
+  dropMat.uniforms.uPx.value=(viewport?.[3]??AH)*.5;
+  renderer.render(scene3,viewCamera);
 }
 function drawFrame(now){
   const raw=Math.max(0,(now-last)/1000),rdt=Math.min(MAX_FRAME_TIME,raw),active=state==='play'&&!hold;
@@ -4838,12 +4875,12 @@ function drawFrame(now){
     if(S.cineDone)start.endFramed=true;
   }
   const view=S.cineT==null||reduceMotion?yachtCamera:null,eye=view?.wing??view?.bridge,snap=snapYachtCamera;
+  const split=view?.split?wingSplitLayout():null;
   snapYachtCamera=false;
   const cs=Math.cos(RP),sn=Math.sin(RP);
-  const portrait=AW<AH*.8,portraitWing=portrait&&Boolean(view?.wing);
-  const eyeFov=portrait?(portraitWing?60:52):46;
-  const fov=eye?clamp(eyeFov/Math.sqrt(zoomMul),27,68):overviewFov;
-  if(Math.abs(camera.fov-fov)>.03){camera.fov=fov;projectionDirty=true;}
+  const portrait=AW<AH*.8;
+  const [,paneY,paneWidth,paneHeight]=split?.forward??[0,0,AW,AH];
+  const fov=view?.wing?wingFov(paneWidth,paneHeight):eye?clamp((portrait?52:46)/Math.sqrt(zoomMul),27,68):overviewFov;
   camera.up.set(0,1,0);
   S.shake=Math.max(0,S.shake-dt*2.5);
   if(eye){
@@ -4858,6 +4895,11 @@ function drawFrame(now){
     camLookY=eye.height-Math.sin(pitchE)*camD;
     camera.position.set(cam.x,eye.height,cam.y);
     camera.lookAt(cam.x+Math.cos(heading)*reach,camLookY,cam.y+Math.sin(heading)*reach);
+    if(split){
+      const aftHeading=RP+Math.PI+view.aftAngle;
+      wingAftCamera.position.copy(camera.position);
+      wingAftCamera.lookAt(cam.x+Math.cos(aftHeading)*reach,camLookY,cam.y+Math.sin(aftHeading)*reach);
+    }
   }else{
     const ld=view?0:Math.min(1.2,camD/160);
     const lx=RX+(S.u*cs-S.v*sn)*ld+camOff.x+(view?view.x*cs-view.z*sn:0);
@@ -4877,26 +4919,45 @@ function drawFrame(now){
   }
   /* Fit the near plane to the view. The wing must retain the nearest deck edge. */
   const nr=eye ? .30 : clamp(camD*.08,1,12);
-  if(Math.abs(nr-camera.near)>camera.near*.04){camera.near=nr;projectionDirty=true;}
   // Keep both ends in view when the controls take up much of a phone screen.
   const compactWing=view?.wing&&(portrait||AH<450),offsetX=view?.wing?0:viewOffsetX;
-  const offsetY=Math.round(botH/2+AH*(compactWing?-.10:.035));
-  if(projectionDirty||camera.view?.offsetX!==offsetX||camera.view?.offsetY!==offsetY){
-    camera.aspect=AW/AH;camera.setViewOffset(AW,AH,offsetX,offsetY,AW,AH);projectionDirty=false;
+  const offsetY=split?.stacked?0:Math.round(botH/2+AH*(compactWing?-.10:.035));
+  setCameraLens(camera,paneWidth,paneHeight,fov,nr,offsetX,offsetY);
+  if(split){
+    const [,,width,height]=split.aft;
+    const helmOffset=split.stacked?Math.round(clamp(botH/2,0,height*.34)):offsetY;
+    setCameraLens(wingAftCamera,width,height,wingFov(width,Math.max(60,height-(split.stacked?botH:0))),nr,0,helmOffset);
+    wingAftCamera.updateMatrixWorld();
   }
+  projectionDirty=false;
   camera.updateMatrixWorld();
   const hullFocusX=RX-.14*LEN*cs,hullFocusZ=RY-.14*LEN*sn;
   const pan=ssm(82,170,Math.hypot(cam.x-hullFocusX,cam.y-hullFocusZ));
   skyM.position.copy(camera.position);
   U.uCtr.value.set(hullFocusX+(cam.x-hullFocusX)*pan,hullFocusZ+(cam.y-hullFocusZ)*pan);
-  sync3D(dt);updateSmoke(dt);
+  sync3D(dt,paneHeight);updateSmoke(dt);
   // pointer to the berth when it is off screen
   const tg=target();v3a.set(tg[0],0,tg[1]).project(camera);let px=v3a.x,py=v3a.y;if(v3a.z>1){px=-px*50;py=-py*50;}
-  const sx=(px*.5+.5)*AW,sy=topH+(-py*.5+.5)*AH,top=topH+14,bot=topH+AH-botH-14,acy=topH+(AH-botH)/2,acx=AW/2;
-  const off=!explore&&(sx<10||sx>AW-10||sy<top||sy>bot);ptr.hidden=!off;
-  if(off){ptr.style.left=clamp(sx,22,AW-22)+'px';ptr.style.top=clamp(sy,top+8,bot-8)+'px';ptr.style.transform='rotate('+Math.atan2(sy-acy,sx-acx)+'rad)';}
-  cullSea();updateYachtShadow();scene3.updateMatrixWorld();
-  renderReflection();renderer.render(scene3,camera);hud();
+  const sx=(px*.5+.5)*paneWidth,sy=topH+AH-paneY-(py*.5+.5)*paneHeight;
+  const top=topH+14,bot=Math.max(top+16,topH+AH-Math.max(paneY,botH)-14),acy=(top+bot)/2,acx=paneWidth/2;
+  const off=!explore&&(sx<10||sx>paneWidth-10||sy<top||sy>bot);ptr.hidden=!off;
+  if(off){ptr.style.left=clamp(sx,22,paneWidth-22)+'px';ptr.style.top=clamp(sy,top+8,bot-8)+'px';ptr.style.transform='rotate('+Math.atan2(sy-acy,sx-acx)+'rad)';}
+  updateYachtShadow();scene3.updateMatrixWorld();
+  if(split){
+    try{
+      renderCamera(camera,split,split.forward);
+      updateGlows(wingAftCamera);
+      renderCamera(wingAftCamera,split,split.aft);
+    }finally{
+      renderer.setScissorTest(false);
+      renderer.setViewport(0,0,AW,AH);
+    }
+    const layout=split.stacked?'stacked':'side-by-side',seam=split.at+'px';
+    if(wingSplitGuide.dataset.layout!==layout)wingSplitGuide.dataset.layout=layout;
+    if(wingSplitGuide.style.getPropertyValue('--wing-split')!==seam)wingSplitGuide.style.setProperty('--wing-split',seam);
+  }else renderCamera(camera);
+  if(wingSplitGuide.hidden===Boolean(split))wingSplitGuide.hidden=!split;
+  hud();
 }
 const hudEl=document.querySelector('.hud'),ptr=$('ptr');
 
@@ -5191,7 +5252,11 @@ function yachtViewBounds(){
   return {x,y,z,minZ:min.z,maxZ:max.z,corners:corners.map(([px,py,pz])=>[px-x,py-y,pz-z])};
 }
 const viewButtons=[...$('viewBody').querySelectorAll('[data-view]')];
-const wingViews={2:{side:-1,aft:false},5:{side:-1,aft:true},3:{side:1,aft:false},6:{side:1,aft:true}};
+const wingSplitGuide=$('wingSplitGuide');
+const wingViews={
+  2:{side:-1,direction:'forward'},7:{side:-1,direction:'split'},5:{side:-1,direction:'aft'},
+  3:{side:1,direction:'forward'},8:{side:1,direction:'split'},6:{side:1,direction:'aft'}
+};
 // Each imported yacht has a different bridge position and height. The
 // standard fleet shares one set of stations scaled to the current length.
 const bridgeWingStations={gow:[.151,11.55],ziggy:[.12,13.6],luminance:[.075,18.5]};
@@ -5241,10 +5306,13 @@ function setYachtView(mode){
   }else if(mode===4){
     yachtCamera.bridge=yachtBridge();rotv=0;pitch=.32;
   }else if(wing){
-    const {side,aft}=wing;
+    const {side,direction}=wing;
     if(Math.sign(yachtCamera.wing?.across)!==side)yachtCamera.wing=yachtWing(yachtCamera,side);
     // Stay slightly outboard so the hull and the quay are both in view.
-    rotv=-side*(aft ? .07 : Math.PI-.035);
+    const aft=-side*.07;
+    yachtCamera.split=direction==='split';
+    yachtCamera.aftAngle=aft;
+    rotv=direction==='aft'?aft:-side*(Math.PI-.035);
     if(!switchingWings)pitch=.30;
   }
   // Wing eye and heading already switch immediately, so keep easing the user's tilt.
@@ -5265,7 +5333,10 @@ function bridgeRotation(view,angle){
   }
   return view?.bridge?clamp(angle,-.6,.6):angle;
 }
-function turnCamera(angle){
+function turnCamera(angle,aft=false){
+  if(aft&&yachtCamera?.split){
+    yachtCamera.aftAngle=bridgeRotation(yachtCamera,yachtCamera.aftAngle+angle);return;
+  }
   rotv+=angle;
   if(S.cineT==null||reduceMotion)rotv=bridgeRotation(yachtCamera,rotv);
 }
@@ -5273,7 +5344,12 @@ const gest=()=>{const[a,b]=pts.values();return{a:Math.atan2(b.y-a.y,b.x-a.x),d:M
 cv.addEventListener('pointerdown',e=>{
   if(cv.inert||pts.size===2||(e.button!==0&&e.button!==2))return;
   capturePointer(cv,e.pointerId);cv.focus({preventScroll:true});
-  pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});
+  let aft=false;
+  if(yachtCamera?.split&&(S.cineT==null||reduceMotion)){
+    const {stacked,at}=wingSplitLayout(),bounds=cv.getBoundingClientRect();
+    aft=(stacked?e.clientY-bounds.top:e.clientX-bounds.left)>=at;
+  }
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey,aft});
   if(pts.size===2)g2=gest();
 });
 cv.addEventListener('pointermove',e=>{
@@ -5282,12 +5358,12 @@ cv.addEventListener('pointermove',e=>{
   invalidateFrame();
   if(pts.size===2){
     const n=gest();
-    if(g2.d>=8&&n.d>=8){const da=n.a-g2.a;turnCamera(-Math.atan2(Math.sin(da),Math.cos(da)));zoomBy(n.d/g2.d);}
+    if(g2.d>=8&&n.d>=8){const da=n.a-g2.a;turnCamera(-Math.atan2(Math.sin(da),Math.cos(da)),pts.values().next().value.aft);zoomBy(n.d/g2.d);}
     g2=n;return;
   }
   if((yachtCamera?.wing||yachtCamera?.bridge)&&(S.cineT==null||reduceMotion)){
     // Drag the viewing direction while the eye stays in place.
-    turnCamera(dx*.009*(p.pan?1:-1));pitch=clamp(pitch+dy*.005,.10,.70);return;
+    turnCamera(dx*.009*(p.pan?1:-1),p.aft);pitch=clamp(pitch+dy*.005,.10,.70);return;
   }
   if(p.pan){const s=camD*.7/AH,c0=Math.cos(yawE),s0=Math.sin(yawE),f=dy*s/Math.max(.35,Math.sin(pitchE)),r=-dx*s;
     const nx=clamp(camOff.x+c0*r-s0*f,-300,300),ny=clamp(camOff.y-s0*r-c0*f,-300,300);cam.x+=nx-camOff.x;cam.y+=ny-camOff.y;camOff.x=nx;camOff.y=ny;}

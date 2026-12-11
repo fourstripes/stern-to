@@ -19,6 +19,14 @@ body{margin:0;background:var(--sea);color:var(--ink);font-family:var(--body);fon
 #scene{position:absolute;left:-22%;right:-22%;top:-28%;bottom:-6%;transform:perspective(1300px) rotateX(17deg);will-change:transform}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #gl{cursor:grab}#gl:active{cursor:grabbing}
+#wingSplitGuide{position:absolute;inset:var(--top,0px) 0 0;z-index:1;pointer-events:none;--wing-split:50%}
+#wingSplitGuide::before{content:"";position:absolute;inset:var(--wing-split) 0 auto;height:1px;background:rgba(237,241,244,.45);box-shadow:0 0 3px rgba(10,15,20,.65)}
+#wingSplitGuide span{position:absolute;top:7px;left:50%;transform:translateX(-50%);display:grid;place-items:center;width:24px;height:24px;border:1px solid rgba(237,241,244,.32);border-radius:50%;background:rgba(19,27,34,.7);color:var(--ink)}
+#wingSplitGuide .tool-icon{width:14px;height:14px}
+#wingSplitGuide .split-aft{top:calc(var(--wing-split) + 7px)}
+#wingSplitGuide[data-layout="side-by-side"]::before{inset:0 auto 0 var(--wing-split);width:1px;height:auto}
+#wingSplitGuide[data-layout="side-by-side"] .split-forward{left:calc(var(--wing-split) / 2)}
+#wingSplitGuide[data-layout="side-by-side"] .split-aft{top:7px;left:calc((100% + var(--wing-split)) / 2)}
 #ptr{position:absolute;width:0;height:0;border-left:16px solid var(--accent);border-top:8px solid transparent;border-bottom:8px solid transparent;margin:-8px 0 0 -8px;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 button,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -570,13 +578,11 @@ html #app,html #app.mooring-wide{--mooring-width:191px;--c:30px}
 #app #gLines #enginesT[aria-pressed=false] .machine-state{color:var(--port)}
 @media (pointer:coarse){#app #gLines .machine-toggle{min-height:44px}}
 #app #gLines #viewBody{grid-template-columns:minmax(0,1fr)}
-#app #gLines .wing-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-#app #gLines .wing-view{display:grid;gap:4px}
-#app #gLines .wing-label{font:600 var(--caption-size)/1.2 var(--body);color:var(--dim);text-align:center}
+#app #gLines .wing-views{display:grid;gap:4px}
+#app #gLines .wing-view{display:grid;grid-template-columns:62px repeat(3,minmax(0,1fr));align-items:center;gap:4px}
+#app #gLines .wing-label{padding-inline-start:3px;font:600 var(--caption-size)/1.2 var(--body);color:var(--dim)}
 #app #gLines .secondary-views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border-top:1px solid var(--line);padding-top:5px}
-#app #gLines #viewBody .btn{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:34px;padding:0;border-radius:7px;touch-action:manipulation}
-#app #gLines .wing-view .btn{font-size:var(--caption-size)}
-#app #gLines .wing-view .tool-icon{width:14px;height:14px;flex:none}
+#app #gLines #viewBody .btn{display:grid;place-items:center;min-width:0;min-height:34px;padding:0;border-radius:7px;touch-action:manipulation}
 #app #gLines .secondary-views .btn{color:var(--dim)}
 #app #gLines #viewBody .btn[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-fill)}
 @media (pointer:coarse){#app #gLines #viewBody .btn{min-height:44px}}
