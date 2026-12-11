@@ -1,12 +1,6 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
 import { SHIPS } from './levels.js?v=20261211-3';
 
-const SOURCE_LENGTH = 86.01;
-const SOURCE_WIDTH = 13.9351;
-const sx = SHIPS.gow.L / SOURCE_LENGTH;
-const sz = SHIPS.gow.B / SOURCE_WIDTH;
-const scale = new T3.Matrix4().makeScale(sx, sx, sz);
-
 // The glTF has a flat design waterline. Sample the actual hull before batching
 // so running foam and fenders can follow the visual shell.
 export function hullSection(geometries, height, {fullLength = true} = {}) {
@@ -193,25 +187,40 @@ function fitSternTunnel(geometries, hull, outlets) {
 }
 
 export async function loadGowPreview() {
-  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261210-fleet-refinement', import.meta.url);
+  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261211-man-of-steel', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   const group = new T3.Group(), batches = new Map(), hull = [], decks = [], sternTunnel = [];
   group.name = 'Gow-zilla • Y706 exterior';
   group.userData.yachtFinish = 'satin';
   scene.updateMatrixWorld(true);
-  const markerPosition = name => scene.getObjectByName(name)?.getWorldPosition(new T3.Vector3()).applyMatrix4(scale);
+  // The revised model is in metres with separate shell, overhang and shaft dimensions.
+  const markerPosition = name => scene.getObjectByName(name)?.getWorldPosition(new T3.Vector3());
   const markerPair = suffix => {
     const port = markerPosition('Port_' + suffix), starboard = markerPosition('Starboard_' + suffix);
     if (port && starboard && port.z * starboard.z < 0) return [port, starboard].sort((a, b) => a.z - b.z);
   };
   const seats = markerPair('hawse_seat');
   const sternFittings = markerPair('stern_thruster_outlet');
+  const shaftHubs = markerPair('propeller_hub');
+  const shaftParts = shaftHubs?.map(hub => ({hub, geometries: [], material: null}));
   const hawse = seats ?? [];
   const stabiliserPockets = [];
   scene.traverse(object => {
     if (!object.isMesh || /^Navigation_lamp/i.test(object.name)) return;
-    const geometry = object.geometry.clone();
-    geometry.applyMatrix4(new T3.Matrix4().multiplyMatrices(scale, object.matrixWorld));
+    const geometry = object.geometry.clone().applyMatrix4(object.matrixWorld);
+    const screw = shaftParts && /^(Port|Starboard)_(?:screw_blade|propeller_boss)/i.exec(object.name);
+    if (screw) {
+      const shaft = shaftParts[screw[1].toLowerCase() === 'port' ? 0 : 1];
+      // The solid bronze uses only position and normals. Boss and blades have different UV layouts.
+      const part = geometry.index ? geometry.toNonIndexed() : geometry;
+      for (const attribute of Object.keys(part.attributes)) {
+        if (attribute !== 'position' && attribute !== 'normal') part.deleteAttribute(attribute);
+      }
+      if (part !== geometry) geometry.dispose();
+      shaft.geometries.push(part);
+      shaft.material = object.material;
+      return;
+    }
     if (/^Lofted_hull/i.test(object.name)) hull.push(geometry);
     if (/^(Port|Starboard)_stern_tunnel_/i.test(object.name)) sternTunnel.push(geometry);
     if (deckSurface.test(object.name) || deckSurface.test(object.parent.name)) decks.push(geometry);
@@ -237,7 +246,7 @@ export async function loadGowPreview() {
   const deck = deckSampler(decks);
   if (!hawse[0] || !hawse[1] || !decks.length) throw new Error('The yacht is missing working deck or anchor surfaces');
   const hawseSection = hullSection(hull, (hawse[0].y+hawse[1].y)/2);
-  const outletHeight = .76 * sx, outletX = -32.68 * sx, outletHalfWidth = hullSection(hull, outletHeight).halfWidth(outletX);
+  const outletHeight = .76, outletX = -32.68, outletHalfWidth = hullSection(hull, outletHeight).halfWidth(outletX);
   const glass = [];
   let triangles = 0;
   for (const {material, geometries} of batches.values()) {
@@ -254,7 +263,20 @@ export async function loadGowPreview() {
     group.add(new T3.Mesh(geometry, material));
     triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
   }
-  const point = (x, y, z) => [x * sx, y * sx, z * sz];
+  const propellers = shaftParts?.map(({hub, geometries, material}, index) => {
+    const geometry = geometries.length && T3.mergeGeometries(geometries);
+    if (!geometry) throw new Error('Could not assemble the yacht propeller');
+    geometry.translate(-hub.x, -hub.y, -hub.z);
+    geometry.computeBoundingSphere();
+    geometries.forEach(part => part.dispose());
+    const propeller = new T3.Mesh(geometry, material);
+    propeller.name = `${index === 0 ? 'Port' : 'Starboard'} main propeller`;
+    propeller.position.copy(hub);
+    group.add(propeller);
+    triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
+    return propeller;
+  });
+  const point = (x, y, z) => [x, y, z];
   // The aft openings of the stern chocks clear the centre rib.
   const sternFairlead = [-1, 1].map(side => point(-42.16, 1.46169, side * 4.69));
   const mountPoint = (name, fallback) => markerPosition(name)?.toArray() ?? point(...fallback);
@@ -262,7 +284,7 @@ export async function loadGowPreview() {
   const washFittings = {
     bow: washPair('bow_thruster_outlet'),
     stern: sternFittings?.map(position => position.toArray()),
-    propeller: washPair('propeller_hub'),
+    propeller: shaftHubs?.map(position => position.toArray()),
   };
   const outletMaterial = new T3.MeshStandardMaterial({color:0x101b24,roughness:.52});
   for (const side of [-1,1]) {
@@ -271,7 +293,7 @@ export async function loadGowPreview() {
     group.add(outlet);
   }
   return {
-    group, waterline, submerged, flare, hawseSection, glass, point, triangles, washFittings, sternFairlead,
+    group, waterline, submerged, flare, hawseSection, glass, point, triangles, washFittings, sternFairlead, propellers,
     stabiliserPockets: stabiliserPockets[0] && stabiliserPockets[1] ? stabiliserPockets : undefined,
     mastheadLight: mountPoint('Masthead_light_mount', [-8.51, 25.04, 0]),
     anchorPoleMount: mountPoint('Anchor_pole_mount', [-8.8, 17, 0]),

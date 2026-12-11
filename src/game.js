@@ -7,7 +7,7 @@ import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-12';
 import { HARBOUR_CANAL, harbourCanalRun, harbourCanalCourse } from './harbour-canal-run.js?v=20261211-11';
 import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261211-11';
 import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
-import { hullSection } from './gow-preview.js?v=20261211-3';
+import { hullSection } from './gow-preview.js?v=20261211-man-of-steel';
 import { standardYachtProportions, standardUpperHeight } from './standard-yacht-proportions.js?v=20261211-15';
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261211-7';
 import { createPier66Scene } from './pier66-scene.js?v=20261211-12';
@@ -4230,7 +4230,6 @@ function updateBowSlam(dt,contact){
 /* The aft waterline probes keep little local splashes around the flat plating
    and transom corners. Their response is independent of a bow contact. */
 const HP=[6,-20,-24.4].flatMap(x=>[-1,1].map(sd=>({x,sd,eta:0,hy:0,ok:false,imp:0})));
-const hpOut=(x,sd)=>{const w0=HULL_WL(clamp(x+.5,-25,25)),w1=HULL_WL(clamp(x-.5,-25,25)),dw=(w0-w1)*SB/SL;const l=Math.hypot(dw,1);return[-dw/l,sd/l];};
 function updateHullImpacts(dt){
   const on=(state==='play'||state==='menu')&&!S.passing&&dt>0;
   if(!on){
@@ -4242,9 +4241,11 @@ function updateHullImpacts(dt){
   updateBowSlam(dt,sampleBowContact());
   const c0=Math.cos(S.psi),s0=Math.sin(S.psi),k=Math.sqrt(SL),spd=Math.hypot(S.u,S.v),sw=windTo(),ws=windSpd()*.35;
   const slow=clamp((spd-.5)/4,0,1),lo=.3+.7*slow,big=k*1.25;
+  const fitted=shipId==='gow'&&previewHull();
   for(const p of HP){
-    const zm=p.sd*(p.x<-24?HULL_SIDE(-24)*.8:HULL_WL(p.x))*SB;
-    v3a.set(p.x*SL,0,zm).applyMatrix4(own.matrixWorld);const eta=waveH(v3a.x,v3a.z),hy=v3a.y;
+    const x=fitted?clamp(p.x*SL,waterHull.stern+.55,waterHull.bow-.55):p.x*SL;
+    const width=fitted?wetBeam(x):(p.x<-24?HULL_SIDE(-24)*.8:HULL_WL(p.x))*SB;
+    v3a.set(x,0,p.sd*width).applyMatrix4(own.matrixWorld);const eta=waveH(v3a.x,v3a.z),hy=v3a.y;
     let imp=0;
     if(p.ok&&dt<.1&&Math.hypot(v3a.x-p.wx,v3a.z-p.wz)<spd*dt*3+2){
       const relV=(eta-p.eta-hy+p.hy)/dt,wet=ssm(-.55*k,.2*k,eta-hy);
@@ -4252,7 +4253,10 @@ function updateHullImpacts(dt){
     }
     p.imp+=(imp-p.imp)*(1-Math.exp(-dt/.08));p.eta=eta;p.hy=hy;p.wx=v3a.x;p.wz=v3a.z;p.ok=true;
     if(p.imp<.06||state!=='play'||hold)continue;
-    const hit=Math.min(1.6,p.imp),boost=.6+.35*p.imp,[nx,nz]=hpOut(p.x,p.sd);
+    const slope=fitted?wetBeam(x+.5)-wetBeam(x-.5)
+      :(HULL_WL(clamp(p.x+.5,-25,25))-HULL_WL(clamp(p.x-.5,-25,25)))*SB/SL;
+    const normal=Math.hypot(slope,1),nx=-slope/normal,nz=p.sd/normal;
+    const hit=Math.min(1.6,p.imp),boost=.6+.35*p.imp;
     const ox=nx*c0-nz*s0,oz=nx*s0+nz*c0,grow=(.18+.1*hit)*(.45+.55*slow);
     for(let j=cnt2(p.imp*5*lo*dt*(puffLive<190?1:.3));j--;){
       const q=puff(v3a.x,Math.max(hy,eta)+.15,v3a.z,false);if(!q)break;
@@ -4456,6 +4460,12 @@ function sync3D(dt,viewHeight=AH){
   syncUnderwaterLights();
   updateTrail(dt);updateHullImpacts(dt);updateBowWave(dt);
   if(ownModel&&ownModel.userData.radar)ownModel.userData.radar.rotation.y+=dt*2.6;
+  if(state==='play'&&!hold&&dt>0){
+    // Viewed from aft, the tops of both screws turn toward the centreline in ahead gear.
+    previewHull()?.propellers?.forEach((propeller,i)=>{
+      propeller.rotation.x=(propeller.rotation.x+(i===0?-1:1)*physics.propHandedness*S.rpm[i]*16*dt)%TAU;
+    });
+  }
   updateGulls(dt);
   for(const o of obstacles)if(o.kind==='boat'&&o.mesh.userData.radar)o.mesh.userData.radar.rotation.y+=dt*2.2;
   for(const q of buoys)if(q.m){const water=waveSampleAt(q.x,q.y);q.m.position.y=water.height-.2;q.m.rotation.x=clamp(-Math.atan(water.slopeZ),-.25,.25);q.m.rotation.z=clamp(Math.atan(water.slopeX),-.25,.25);}
