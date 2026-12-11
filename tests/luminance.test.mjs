@@ -8,6 +8,24 @@ import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-mo
 const luminance = await withLocalModelEnvironment(loadLuminanceModel);
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+test('Big Bertha fits the default Pier 66 departure overview on a phone', t => {
+  const game = createGameHarness({width:390,height:844});
+  t.after(() => game.close());
+  game.window.testLuminance = luminance;
+  game.run("importedModels.set('luminance',testLuminance);setShip('luminance');pick(5);start()");
+  game.frame();
+  const projected = game.read(`(() => {
+    snapYachtCamera=true;drawFrame(last+16);
+    camera.updateMatrixWorld();
+    const {x,y,z,corners}=overviewBounds;
+    return corners.map(([dx,dy,dz])=>new T3.Vector3(x+dx,y+dy,z+dz).applyMatrix4(own.matrixWorld).project(camera).toArray());
+  })()`);
+  for(const [x,y] of projected){
+    assert.ok(Math.abs(x)<.95, `hull exceeds the sides of the frame at ${x}`);
+    assert.ok(Math.abs(y)<.98, `hull exceeds the top or bottom of the frame at ${y}`);
+  }
+});
+
 test('Luminance lazy-loads independently and keeps her twin shafts and both tunnels', async t => {
   let requests = 0;
   const game = createGameHarness({

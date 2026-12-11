@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameHarness } from './helpers/game-harness.mjs';
+import { localGowModel } from './helpers/local-gow-model.mjs';
 
 // Graphics setting: Auto by default, cycles through fixed High, Medium and Low levels, and is remembered.
 test('graphics setting cycles and holds a fixed water level', t => {
@@ -66,15 +67,18 @@ test('Explore and timed challenges share remote yacht presence without affecting
   assert.equal(ship,'super');
   assert.deepEqual([x,y,heading],h.read('[S.x,S.y,S.psi]'));
   const obstacles=h.read('obstacles.length');
-  onPeers([{id:'captain',ship:'gow',x,y,heading}]);
+  onPeers([{id:'captain',ship:'ls',x,y,heading}]);
   h.frame();
-  assert.equal(h.read("nearbyYachts.get('captain').mesh.scale.x"),86.01/50);
+  assert.equal(h.read("nearbyYachts.get('captain').mesh.visible"),false);
   assert.equal(h.read('obstacles.length'),obstacles);
   assert.equal(h.read('S.hits'),0,'a coincident remote hull creates no contact');
-  onPeers([{id:'captain',ship:'gow',x:x+30,y,heading}]);
+  onPeers([{id:'captain',ship:'ls',x:x+45,y,heading}]);
   h.advance(150);
-  const eased=h.read("nearbyYachts.get('captain').mesh.position.x");
-  assert.ok(eased>x&&eased<x+30,'remote snapshots ease between positions');
+  const eased=h.read("nearbyYachts.get('captain').x");
+  assert.ok(eased>x&&eased<x+45,'remote snapshots ease between positions even behind an overlapping hull');
+  h.advance(1000);
+  assert.equal(h.read("nearbyYachts.get('captain').mesh.visible"),true);
+  assert.equal(h.read("nearbyYachts.get('captain').hull.scale.x"),74/50);
   h.click('menuBtn');
   assert.equal(mode,false);
   assert.equal(h.read('nearbyYachts.size'),0);
@@ -88,4 +92,52 @@ test('Explore and timed challenges share remote yacht presence without affecting
   assert.deepEqual([timed.x,timed.y,timed.heading],h.read('[S.x,S.y,S.psi]'));
   assert.deepEqual(h.errors,[]);
 
+});
+
+test('coincident players at Pier 66 cannot draw through the local yacht or stack other peers', async t=>{
+  const model=await localGowModel();
+  const h=createGameHarness({width:393,height:760});t.after(()=>h.close());
+  h.window.testGow=model;
+  h.run(`importedModels.set('gow',testGow);setShip('gow');pick(5);start()`);
+  const peer=id=>({id,ship:'gow',...h.read('({x:S.x,y:S.y,heading:S.psi})')});
+  h.window.testPeers=[peer('one'),peer('two')];
+  h.run('showNearbyYachts(testPeers)');h.frame();
+  assert.equal(h.read('ownModel===testGow.group'),true);
+  assert.deepEqual(h.read('Array.from(nearbyYachts.values(), yacht=>yacht.mesh.visible)'),[false,false]);
+
+  h.run(`for(const peer of testPeers){
+    peer.x+=28*Math.sin(peer.heading);peer.y-=28*Math.cos(peer.heading);
+  } showNearbyYachts(testPeers);drawNearbyYachts(1)`);
+  assert.deepEqual(h.read('Array.from(nearbyYachts.values(), yacht=>yacht.mesh.visible)'),[true,false]);
+  assert.deepEqual(h.read(`(() => {
+    const peer=nearbyYachts.get('one');
+    return [peer.hull.name,peer.hull.scale.toArray(),peer.hull.children[0].geometry===ownModel.children[0].geometry,
+      peer.hull.children[0].material===ownModel.children[0].material];
+  })()`),[model.group.name,[1,1,1],true,true]);
+
+  let geometryDisposed=false;
+  const geometry=model.group.children[0].geometry;
+  geometry.addEventListener('dispose',()=>{geometryDisposed=true;});
+  h.run('showNearbyYachts([])');
+  assert.equal(geometryDisposed,false);
+  assert.equal(h.read('ownModel.parent===own'),true);
+  assert.deepEqual(h.errors,[]);
+});
+
+test('named remote yachts use the shared asset load and keep the local selector available', async t=>{
+  const model=await localGowModel();
+  let pending,requests=0;
+  const h=createGameHarness({loadGowModel(){requests++;return new Promise(resolve=>{pending=resolve;});}});
+  t.after(()=>h.close());h.click('go');h.frame();
+  h.run(`showNearbyYachts([{id:'one',ship:'gow',x:S.x+180,y:S.y,heading:S.psi}]);drawNearbyYachts(1)`);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests,1);
+  assert.equal(h.element('go').disabled,false);
+  assert.equal(h.read("nearbyYachts.get('one').hull"),null,'no generic exterior is shown while loading');
+  pending(model);await new Promise(resolve=>setImmediate(resolve));
+  h.run('drawNearbyYachts(1)');
+  assert.equal(h.read("nearbyYachts.get('one').hull.name"),model.group.name);
+  h.click('menuBtn');h.select('shipSel','gow');
+  assert.equal(requests,1);
+  assert.equal(h.read('ownModel===importedModels.get("gow").group'),true);
 });

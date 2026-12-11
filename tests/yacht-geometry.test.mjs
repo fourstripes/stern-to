@@ -75,30 +75,29 @@ test('each standard deckhouse curves in as it rises', t => {
   }
 });
 
-test('the 50, 74 and 102 metre yachts share their hull and carry distinct deckhouses', t => {
+test('the 50, 74 and 102 metre yachts share the curved deckhouse design and gain wider, lower upperworks', t => {
   const h = createGameHarness(); t.after(() => h.close());
   const descriptions = ['super','ls','standard102'].map(id => h.read(`(() => {
     setShip(${JSON.stringify(id)});
-    const proportions=standardYachtProportions(shipId), parts=standardYachtGeometry(proportions,LEN,BEAM);
+    const proportions=standardYachtProportions(shipId), parts=standardYachtGeometry(proportions);
     const [shell]=parts.find(([,key])=>key==='hull');
-    const bounds=key=>{const geometry=parts.find(([,part])=>part===key)[0];geometry.computeBoundingBox();return geometry.boundingBox;};
-    const broad=bounds('s1'),top=bounds('s2'),bridge=bounds('s3'),mast=bounds('mast'),rail=bounds('rail'),deck=bounds('deck');
-    const roof=standardUpperPoint(proportions.mast.foot,standardDeckLevels[2].roof,0,proportions)[1];
+    const part=key=>parts.find(([,name])=>name===key)[0];
+    const bounds=key=>{const geometry=part(key);geometry.computeBoundingBox();return geometry.boundingBox;};
+    const broad=bounds('s1'),top=bounds('s2'),bridge=bounds('s3');
+    const trim=part('trim').attributes.position;
+    let mastBase=Infinity,mastTop=-Infinity;
+    for(let i=0;i<trim.count;i++){const y=trim.getY(i);if(y>4){mastBase=Math.min(mastBase,y);mastTop=Math.max(mastTop,y);}}
+    const [roofX,roofY]=formPoint(-.7,10.60,0),roof=standardUpperHeight(roofY,SHEER(roofX),proportions);
     const y=ownModel.scale.y, z=ownModel.scale.z, profile=yachtViewBounds();
     return {
       length:LEN, beam:BEAM, scale:ownModel.scale.toArray(), deckY,
       commonHull:shell===YG[0][0]&&ownModel.children.some(part=>part.geometry===shell),
-      actualUpper:ownModel.children.some(part=>part.geometry===parts.find(([,key])=>key==='s2')[0]),
+      actualUpper:ownModel.children.some(mesh=>mesh.geometry===part('s2')),
       upperRise:(top.max.y-3.38)*y,
       upperBeam:(broad.max.z-broad.min.z)*z,
       bridgeStart:bridge.min.x, bridgeEnd:bridge.max.x,
-      mastSeated:mast.min.y<roof&&mast.max.y>roof+.55,
-      radarSeated:ownModel.userData.radar.position.y>mast.min.y&&ownModel.userData.radar.position.y<mast.max.y,
-      railHeight:(rail.max.y-deck.max.y)*y,
-      railBatches:ownModel.children.filter(part=>part.name==='Main deck guardrails').length,
-      glazingBatches:ownModel.children.filter(part=>part.name==='Window mullions').length,
-      teakDeck:ownModel.children.some(part=>part.name==='Upper terrace decking'&&part.material.map===teakTex
-        &&part.geometry.attributes.uv.count===part.geometry.attributes.position.count),
+      mastSeated:mastBase<roof&&mastTop>roof+.65,
+      radarSeated:ownModel.userData.radar.position.y>roof&&ownModel.userData.radar.position.y<mastTop,
       finite:parts.every(([g])=>['position','normal'].every(name=>g.attributes[name].array.every(Number.isFinite))),
       portholes:portholeGeo(LEN).attributes.position.count,
       mastLight:lampM.position.y, bridge:yachtBridge().height, wing:yachtWing(profile,1).height
@@ -113,18 +112,14 @@ test('the 50, 74 and 102 metre yachts share their hull and carry distinct deckho
     assert.equal(d.finite,true);
     assert.equal(d.mastSeated,true);
     assert.equal(d.radarSeated,true);
-    assert.equal(d.railBatches,1);
-    assert.equal(d.glazingBatches,1);
-    assert.equal(d.teakDeck,true);
-    assert.ok(d.railHeight>.9&&d.railHeight<1.1, 'railing stays human-scale on every hull');
+    assert.equal(d.bridgeStart,small.bridgeStart);
+    assert.equal(d.bridgeEnd,small.bridgeEnd);
   }
   for (const [one,two] of [[small,middle],[middle,large]]) {
     assert.ok(two.upperRise>one.upperRise);
     assert.ok(two.upperRise/two.length<one.upperRise/one.length);
     assert.ok(two.upperBeam/two.beam>one.upperBeam/one.beam);
     assert.ok(two.portholes>one.portholes);
-    assert.ok(two.bridgeStart<one.bridgeStart-1.8&&two.bridgeEnd<one.bridgeEnd-.4,
-      'each bridge volume extends farther aft in proportion to the hull');
     for (const key of ['bridge','wing','mastLight']) {
       assert.ok(two[key]>one[key]);
       assert.ok(two[key]/two.length<one[key]/one.length, key+' follows the lower upperworks envelope');
@@ -170,9 +165,9 @@ test('the standard yacht stem rounds through the boot stripe and opens into the 
   assert.deepEqual(h.errors, []);
 });
 
-test('the standard bow stands nearly upright and draws in through the fore shoulder', t => {
+test('the standard bow curves forward and the stern rakes inward above the waterline', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  const { bowShift, bowHead, sternShift, waterline, stemTip, shoulder, join } = h.read(`(() => {
+  const { bowShift, bowHead, stemRise, sternShift, waterline, stemTip, shoulder, join } = h.read(`(() => {
     const [geometry] = YG_DRAW.find(([, part]) => part === 'hull');
     const p = geometry.attributes.position;
     let bow = -Infinity, stern = Infinity, bowHead = 0, headHeight = -Infinity;
@@ -187,13 +182,15 @@ test('the standard bow stands nearly upright and draws in through the fore shoul
       }
     }
     return {bowShift: bow - BOW_TIP, bowHead, sternShift: stern + 25,
+      stemRise:[.75,1.5,2.5,3.5,4.5].map(y=>rakeX(BOW_TIP,y)-BOW_TIP),
       waterline: [rakeX(BOW_TIP, 0), rakeX(-25, 0)], stemTip: BOW_TIP,
       shoulder: hullHalfAt(19.6,3.3)/HULL_SIDE(19.6),
       join: [hullHalfAt(19.6,0)/HULL_WL(19.6),hullHalfAt(12.5,3.3)/HULL_SIDE(12.5)]};
   })()`);
-  assert.ok(bowShift > .19 && bowShift < .30);
-  assert.ok(bowHead > .15 && bowHead < bowShift, 'the head of the stem returns slightly aft');
-  assert.ok(sternShift > .73 && sternShift < .83);
+  assert.ok(bowShift > 1.05 && bowShift < 1.25);
+  assert.ok(Math.abs(bowHead - bowShift) < .01, 'the stem fairs all the way to the deck');
+  assert.ok(stemRise.every((along,index) => !index || along > stemRise[index - 1]));
+  assert.ok(sternShift > .90 && sternShift < 1.08);
   assert.deepEqual(waterline, [stemTip, -25]);
   assert.ok(shoulder > .92 && shoulder < .95);
   assert.deepEqual(join, [1, 1]);

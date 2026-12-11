@@ -197,7 +197,7 @@ test('Explore keeps the yacht in a close quarter view without zooming out toward
   for(const ship of ['super','ls','standard102','gow','luminance']){
     h.run(`setShip('${ship}')`);h.click('exploreMode');play(h);h.frame();
     assert.equal(h.read('chase'),true);
-    assert.equal(h.read('exploreViewBounds.corners.length'),8);
+    assert.equal(h.read('overviewBounds.corners.length'),8);
     const [near,far,heading]=h.read(`(() => {
       const measure=distance=>{
         slip.x=S.x+distance;slip.y=S.y;
