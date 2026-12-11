@@ -134,14 +134,27 @@ test('changing Explore destination in the menu preserves the run and gives the g
     assert.equal(game.read('navCache.blocked'), false);
   }
   game.click('resume');
-  const reefMargin=game.read(`(() => {
-    Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h});
-    return Math.max(...ownPoly(false).map(point => reefD(...point)));
-  })()`);
-  assert.ok(reefMargin < 0, 'selected destination is off the reef');
-  game.run("tideV=env.wk=env.sh=0;setWaves();mooredStart()");
+  game.run("Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h});tideV=env.wk=env.sh=0;setWaves();mooredStart()");
   assert.ok(game.read("lines.filter(line=>line.state==='fast').length") >= 2);
   assert.equal(game.read('Boolean(S.done||S.secureReady)'), false);
+});
+
+test('Inlet Marina leaves clear water at the guest face and through the turning area', t => {
+  const game = createGameHarness();
+  t.after(() => game.close());
+  game.click('exploreMode');
+  const worst = game.read(`(() => {
+    const {L,B} = SHIPS.standard102;
+    const berth = sharedGuestBerths('standard102').find(q => q.id === 'inlet');
+    const{heading,x,y}=berth;
+    const poses = [[x,y,heading],[x,y,heading+180]];
+    for(let track=110;track<=x;track+=2) poses.push([track,y,heading]);
+    for(let turn=0;turn<360;turn+=10) poses.push([110,y,turn]);
+    const yacht = poses.flatMap(([x,y,h]) => poly(x,y,h*D2R,L,B));
+    const neighbours=obstacles.filter(o=>o.kind==='boat'&&o.y>780).flatMap(o=>o.p);
+    return Math.max(...[...yacht,...neighbours].map(point => reefD(...point)));
+  })()`);
+  assert.ok(worst < -5, 'there is a clear bed under the largest guest, its turning room and nearby boats');
 });
 
 test('the largest yacht can clear the bridge and keep to the canal centre through the two bends', () => {

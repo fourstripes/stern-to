@@ -9,7 +9,7 @@ const homes = (eastings, northings, angle = 0) => northings.flatMap((z, row) =>
 
 export const FORT_LAUDERDALE_GUEST_DOCKS = [
   { id: 'seabreeze', name: 'Seabreeze Marina · Guest quay', dock: [223, -1936], heading: -90, length: 188, side: 1 },
-  { id: 'inlet', name: 'Inlet Marina · Guest quay', dock: [174, 863.5], heading: -90, length: 132, side: 1 },
+  { id: 'inlet', name: 'Inlet Marina · Guest quay', dock: [174, 826], heading: -90, length: 132, side: 1 },
   { id: 'harbour-canal', name: 'Harbour Isles · Town landing', dock: [-515, -1858], heading: 0, length: 88, side: 1 }
 ];
 
@@ -20,7 +20,7 @@ export const FORT_LAUDERDALE_RESIDENTIAL_CANALS = [
 
 export const FORT_LAUDERDALE_NAVIGATION = [
   [102, -1700], [112, -1815], [129, -1936], [106, -2070], [285, -2056],
-  [117, 762], [105, 839], [124, 917], [209, 947],
+  [117, 762], [108, 815], [105, 866],
   [66, -239], [162, -239], [351, -239], [503, -239],
   [-300, -1660], [-294, -1816], [-294, -1967], [-219, -2070], [0, -2070],
   ...FORT_LAUDERDALE_RESIDENTIAL_CANALS.flat()
@@ -241,14 +241,16 @@ function addSouthMarina(o) {
   o.land(245, 770, 680, 955);
   o.land(-560, 780, -235, 950);
   o.bank([[-235, 780], [-195, 780], [-224, 822], [-235, 822]]);
+  // Keep the outside guest face and its turning water north of the coral head.
+  o.pier(174, 754, 182, 775);
   o.pier(174, 775, 245, 791);
-  o.pier(174, 791, 182, 936);
+  o.pier(174, 791, 182, 894);
   o.pier(211, 842, 245, 847);
-  o.pier(211, 888, 245, 893);
+  o.pier(211, 876, 245, 881);
   o.boat(187, 826, -90, 24, 5.8);
   o.boat(228, 852, 180, 23, 5.8);
-  o.boat(228, 898, 0, 23, 5.8);
-  o.boat(187.5, 913, 90, 24, 6.3);
+  o.boat(228, 886, 0, 23, 5.8);
+  o.boat(187.5, 867, 90, 24, 6.3);
 }
 
 export function buildFortLauderdaleDistricts(o) {
