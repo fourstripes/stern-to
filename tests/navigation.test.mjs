@@ -1,28 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import * as levels from '../src/levels.js';
-import vm from 'node:vm';
+import { createGameHarness } from './helpers/game-harness.mjs';
 import { closestApproach, classifyEncounter, planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from '../src/navigation.js';
 
 const boat=(id,x,y,heading,speed=3)=>({id,x,y,heading,speed,length:30,beam:7,cruiseSpeed:3});
 const rectangle=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
-const source=readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
-const definitions=source.slice(source.indexOf('/* ---------- ship ---------- */'),source.indexOf('/* mooring:'));
-const context=vm.createContext({createVesselPhysics:()=>({thrusterArm:0}),...levels});
-vm.runInContext('const D2R=Math.PI/180,TAU=Math.PI*2;'+definitions,context);
-
-function harbour(ship,index){
-  return JSON.parse(vm.runInContext(`JSON.stringify((()=>{
-    setShipParams('${ship}');const level=LEVELS[${index}],g=GEO,polygons=[],traffic=[];
-    const land=(x0,y0,x1,y1)=>polygons.push([[x0*g,y0*g],[x1*g,y0*g],[x1*g,y1*g],[x0*g,y1*g]]);
-    level.build({land,pier:land,bank:p=>polygons.push(p.map(([x,y])=>[x*g,y*g])),boat:(x,y,h,l,b)=>polygons.push(poly(x*g,y*g,h*D2R,l*g,b*g)),
-      isle:(x,y,r)=>polygons.push(Array.from({length:12},(_,i)=>[(x+Math.cos(i*TAU/12)*r)*g,(y+Math.sin(i*TAU/12)*r)*g])),
-      buoy(){},mover:(x,y,h,l,b,tr)=>traffic.push({x:x*g,y:y*g,heading:h*D2R,length:l*g,beam:b*g,route:tr.wp.map(p=>p.map(v=>v*g))})},SHIPS['${ship}']);
-    return {polygons,traffic,length:LEN,beam:BEAM,scale:g,start:[level.start[0]*g,level.start[1]*g],goals:(level.stops||[{slip:level.slip}]).map(stop=>[stop.slip.x*g,stop.slip.y*g]),junctions:level.navigation.map(p=>p.map(v=>v*g))};
-  })())`,context));
-}
-
 // Independent polygon SAT checks the actual hull, not the planner's capsule.
 function hull(v){
   const outline=[[.5,0],[.38,.31],[.2,.48],[-.1,.5],[-.5,.46],[-.5,-.46],[-.1,-.5],[.2,-.48],[.38,-.31]],c=Math.cos(v.heading),s=Math.sin(v.heading);
@@ -135,14 +117,47 @@ test('the six-knot harbour advisory is limited to the simulation harbour zone',(
   assert.equal(navigationAdvice(vessel,[],{harbour:false}).text,'');
 });
 
-for(const ship of ['super','ls','gow'])test(`${ship} receives clear-water guidance for every harbour and every mission leg`,()=>{
-  for(let level=0;level<4;level++){
-    const data=harbour(ship,level),clearance=data.beam*.5+.6*data.scale;let from=data.start;
-    for(const goal of data.goals){
-      const route=planWaterRoute(from,goal,data.junctions,data.polygons,clearance);
-      assert.ok(route.length,`${ship}, harbour ${level}, goal ${goal}: reachable`);assert.deepEqual(route.at(-1),goal);
-      for(const point of route){assert.equal(segmentClear(from,point,data.polygons,clearance),true);from=point;}
+test('every yacht gets clear-water routes to the timed berths and the inshore mission stops', t => {
+  const game = createGameHarness();
+  t.after(() => game.close());
+  for (const ship of ['super', 'ls', 'gow', 'standard102', 'luminance']) {
+    game.run(`setShip('${ship}');`);
+    for (const level of [0, 1, 2, 3]) {
+      const data = game.read(`(() => {
+        pick(${level});
+        const goals=stops?stops.filter(stop=>!stop.anchor).map(stop=>stop.slip):[slip];
+        // The live reef guide leads the mission into the shared harbour first.
+        return {polygons:navigationPolygons, junctions:navigationJunctions,
+          beam:BEAM, start:stops?[0,700]:[S.x,S.y], goals:goals.map(goal=>[goal.x,goal.y])};
+      })()`);
+      const clearance = data.beam / 2 + .6;
+      let from = data.start;
+      for (const goal of data.goals) {
+        const label = `${ship}, challenge ${level}, goal ${goal.join(',')}`;
+        const route = planWaterRoute(from, goal, data.junctions, data.polygons, clearance);
+        assert.deepEqual(route.at(-1), goal, label + ' is reachable');
+        for (const point of route) {
+          assert.equal(segmentClear(from,point,data.polygons,clearance), true, label + ' has clear route segments');
+          from = point;
+        }
+      }
     }
-    for(const traffic of data.traffic)for(let i=1;i<traffic.route.length;i++)assert.equal(segmentClear(traffic.route[i-1],traffic.route[i],data.polygons,traffic.beam*.5+1.5),true,'authored traffic route stays in clear water');
+  }
+});
+
+test('the shared traffic routes have continuous clear water between waypoints', t => {
+  const game = createGameHarness();
+  t.after(() => game.close());
+  const { traffic, polygons, junctions } = game.read(`({
+    traffic:obstacles.filter(o=>o.tr).map(o=>({beam:o.b,route:o.tr.wp})),
+    polygons:navigationPolygons, junctions:navigationJunctions
+  })`);
+  assert.equal(traffic.length,2);
+  for (const { beam, route } of traffic) {
+    for (let i = 1; i < route.length; i++) {
+      const destination = route[i];
+      assert.deepEqual(planWaterRoute(route[i-1],destination,junctions,polygons,beam/2+1.5).at(-1),
+        destination, 'each traffic destination is connected to the previous waypoint');
+    }
   }
 });

@@ -1,14 +1,12 @@
-import { SHIPS } from './levels.js?v=20261211-8';
+import { SHIPS } from './levels.js?v=20261211-11';
+import { HARBOUR_CANAL_BANKS } from './harbour-canal-run.js?v=20261211-11';
+import { buildChallengeBerths, CHALLENGE_NAVIGATION } from './harbour-challenges.js?v=20261211-11';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261211-7';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
   from './fort-lauderdale-districts.js?v=20261211-10';
 
 // All positions are metres east and south of the 17th Street Bridge opening.
 // The original Pier North basin stays intact. The other districts are fictional.
-const northCanal = [
-  [-156, -866, 44], [-156, -1000, 44], [-156, -1090, 86],
-  [-300, -1234, 86], [-300, -1324, 44], [-300, -1535, 44]
-];
 const yardWaypoints = [[95, 658], [205, 657], [285, 653], [350, 634]];
 const fuelShoreEdge = [[-166, 430], [-195, 780]];
 const fuelHeading = Math.atan2(fuelShoreEdge[1][1] - fuelShoreEdge[0][1],
@@ -48,14 +46,14 @@ for (const [side, shoreline, first, count] of [[1,35,-895,11],[-1,215,-1128,11]]
 export const SHARED_HARBOUR = {
   harbourZones: [
     PIER_66.harbourZone, [-230, 425, 476, 780], [-622, -1543, -84, -861],
-    [25, -1776, 260, -780], ...FORT_LAUDERDALE_ZONES
+    [25, -2395, 440, -780], ...FORT_LAUDERDALE_ZONES
   ],
   navigation: [
     ...PIER_66.bridgeApproach, [38, 355], [12, 474], [-37, 609], [25, 675],
     [0, -306], [10, -535], [15, -780], [75, -891], [91, -984], [104, -1136],
     [107, -1370], [102, -1574], ...yardWaypoints,
-    ...northCanal.map(([x, y]) => [x, y]), [0, 796], [0, 1607], [50, 1731],
-    ...FORT_LAUDERDALE_NAVIGATION
+    ...HARBOUR_CANAL_BANKS.map(([x, y]) => [x, y]), [0, 796], [0, 1607], [50, 1731],
+    ...FORT_LAUDERDALE_NAVIGATION, ...CHALLENGE_NAVIGATION
   ],
   // Guide yachts through the bascule opening, clear of the approach spans.
   navigationBarriers: [-1, 1].map(side => {
@@ -64,7 +62,7 @@ export const SHARED_HARBOUR = {
     return [[inner, -2], [outer, -2], [outer, 2], [inner, 2]]
       .map(([along, across]) => pier66BridgePoint(along, across));
   }),
-  canalCentreline: northCanal.map(([x, y]) => [x, y]),
+  canalCentreline: HARBOUR_CANAL_BANKS.map(([x, y]) => [x, y]),
   palms: [...palmRows,[211,448],[211,477],[211,501],[235,447],[267,442],[298,443],
     [330,444],[370,444],[405,442],[245,748],[289,748],[345,748],[393,748]],
   // Low resort blocks, teal roof caps and working-yard sheds echo Pier North.
@@ -114,9 +112,9 @@ export function sharedHarbourStart(shipId) {
 
 function addCanalDistrict(o) {
   // Extra-long straight approaches and eased water widths at both 45-degree bends.
-  for (let i = 1; i < northCanal.length; i++) {
-    const [x0, y0, w0] = northCanal[i - 1];
-    const [x1, y1, w1] = northCanal[i];
+  for (let i = 1; i < HARBOUR_CANAL_BANKS.length; i++) {
+    const [x0, y0, w0] = HARBOUR_CANAL_BANKS[i - 1];
+    const [x1, y1, w1] = HARBOUR_CANAL_BANKS[i];
     o.bank([[-620, y1], [x1 - w1, y1], [x0 - w0, y0], [-620, y0]]);
     o.bank([[x1 + w1, y1], [35, y1], [35, y0], [x0 + w0, y0]]);
   }
@@ -171,6 +169,14 @@ export function buildSharedHarbour(o) {
   addNorthBasin(o);
   addYardAndMedQuay(o);
   buildFortLauderdaleDistricts(o);
+  buildChallengeBerths(o);
+  // Both launches use these lanes irrespective of the selected event.
+  o.mover?.(-86, 322, -80, 24, 5.5, {
+    spd:4,wp:[[-86,322],[-60,205],[24,141],[3,76],[0,0],[-6,-71],[-30,-249],[-32,-414]]
+  });
+  o.mover?.(58, -651, -88, 23, 5.4, {
+    spd:4,wp:[[58,-651],[60,-764],[99,-899],[101,-1180],[105,-1430],[109,-1730]]
+  });
   // The original offshore pass and reef stay open south of the entrance.
   o.isle(264, 1830, 42);
   o.buoy(254, 1762, 'north');

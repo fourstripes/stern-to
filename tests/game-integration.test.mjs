@@ -9,7 +9,7 @@ function game(t, options) {
   return harness;
 }
 
-test('the yacht selector lists the named yachts and the three sizes that share a hull and deckhouse', t => {
+test('the yacht selector lists the named yachts and all three standard sizes', t => {
   const h = game(t);
   const selector = h.element('shipSel');
   assert.deepEqual([...selector.options].map(option => [option.value, option.textContent]), [
@@ -19,8 +19,6 @@ test('the yacht selector lists the named yachts and the three sizes that share a
     ['gow', 'M/Y Gow-zilla · 86.01 m · 2,150 t'],
     ['luminance', 'M/Y Big Bertha · 138.8 m · 8,100 t'],
   ]);
-  const bodyMeshes = 'ownModel.children.filter(mesh=>mesh.isMesh&&!mesh.name.startsWith("Thruster tunnel ")).map(mesh=>mesh.geometry.uuid)';
-  const baseMeshes = h.read(bodyMeshes);
   for (const [id, length, beam, mass, hasSternThruster] of [
     ['super', 50, 9.4, 500e3, false],
     ['ls', 74, 12.6, 1.5e6, true],
@@ -30,7 +28,6 @@ test('the yacht selector lists the named yachts and the three sizes that share a
     h.frame();
     assert.deepEqual(h.read('[LEN,BEAM,SHIPS[shipId].m]'), [length, beam, mass]);
     assert.deepEqual(h.read('ownModel.scale.toArray()'), [length / 50, length / 50, beam / 9.4]);
-    assert.deepEqual(h.read(bodyMeshes), baseMeshes);
     assert.equal(selector.value, id);
     assert.equal(h.element('sternThrRow').hidden, !hasSternThruster);
   }
@@ -75,22 +72,23 @@ function finiteScene(h, label) {
   assert.deepEqual(h.warnings, [], `${label}: no recovery warnings`);
 }
 
-test('all yachts and four harbours build, simulate and reset with real Three.js objects', t => {
+test('the fleet can simulate and reset the original challenges on the shared harbour', t => {
   assert.equal(THREE.REVISION, '187');
   const h = game(t);
   assert.equal(h.readyCount, 1);
-  for (const ship of ['super', 'ls', 'gow']) {
+  for (const ship of ['super', 'ls', 'gow', 'standard102', 'luminance']) {
     h.run(`openMenu();setShip(${JSON.stringify(ship)});`);
     for (let level = 0; level < 4; level++) {
-      const label = `${ship}, harbour ${level}`;
+      const label = `${ship}, challenge ${level}`;
       h.run(`pick(${level});`);
+      const initialPose = h.read('[S.x,S.y,S.psi]');
       h.click('go');
       h.run('S.lever[0]=1;S.lever[1]=.7;S.rud=9;S.thr=.3;');
       h.advance(250, 1000 / 30);
       assert.ok(Math.abs(h.run('S.t') - .25) < 1e-9, `${label}: fixed simulation advances`);
       finiteScene(h, label);
       h.run('reset();');
-      assert.deepEqual(h.read('[S.x,S.y,S.psi]'), h.read('LV.mission?[MISSION_A[0],MISSION_A[1],MISSION_A[2]*D2R]:[LV.start[0]*GEO,LV.start[1]*GEO,LV.start[2]*D2R]'), `${label}: restart location`);
+      assert.deepEqual(h.read('[S.x,S.y,S.psi]'), initialPose, `${label}: restart location`);
       assert.deepEqual(h.read('[S.t,S.u,S.v,S.r,parts.length]'), [0, 0, 0, 0, 0], `${label}: reset state`);
       h.run('openMenu();');
     }
@@ -101,8 +99,15 @@ test('all yachts and four harbours build, simulate and reset with real Three.js 
   assert.equal(h.renderer.shaderIncludes.has('encodings_fragment'), false);
 });
 
-test('rebuilding vessels and harbours disposes owned resources and keeps shared assets alive', t => {
+test('switching challenges retains harbour geometry while owned yacht resources are released', t => {
   const h = game(t);
+  const harbour = h.run('lvG');
+  let harbourDisposals = 0;
+  const harbourMeshes = new Set();
+  harbour.traverse(object => {
+    if (object.geometry) harbourMeshes.add(object.geometry);
+  });
+  for (const geometry of harbourMeshes) geometry.addEventListener('dispose', () => harbourDisposals++);
   let sharedDisposals = 0;
   for (const resource of h.run('[...sharedGeometries,...sharedMaterials]')) {
     resource.addEventListener('dispose', () => sharedDisposals++);
@@ -120,6 +125,7 @@ test('rebuilding vessels and harbours disposes owned resources and keeps shared 
       for (let level = 0; level < 4; level++) {
         h.run(`pick(${level});invalidateFrame();`);
         h.frame();
+        assert.equal(h.run('lvG'), harbour, 'the harbour scene survives a challenge change');
       }
     }
     h.run("setShip('super');pick(0);invalidateFrame();");
@@ -128,10 +134,11 @@ test('rebuilding vessels and harbours disposes owned resources and keeps shared 
     else assert.deepEqual(counts(), warmed, 'tracked scene resource counts stay bounded after a full rebuild cycle');
   }
   assert.equal(sharedDisposals, 0, 'cached model geometry and materials remain available for later vessels');
-  for (const kind of ['geometries', 'materials', 'instances']) {
-    assert.ok(h.renderer.disposals[kind] > 0, `${kind}: outgoing resources emit disposal events`);
+  assert.equal(harbourDisposals, 0, 'the shared harbour remains available in the scene');
+  for (const kind of ['geometries', 'materials']) {
+    assert.ok(h.renderer.disposals[kind] > 0, `${kind}: outgoing yacht resources emit disposal events`);
   }
-  finiteScene(h, 'rebuilt harbour');
+  finiteScene(h, 'shared harbour after yacht changes');
 });
 
 test('the 102 m yacht fits the berths and can reverse clear of the shipyard', t => {
@@ -140,29 +147,31 @@ test('the 102 m yacht fits the berths and can reverse clear of the shipyard', t 
     setShip('standard102');
     const obstructed = (x,y,heading) => {
       const hull = poly(x,y,heading,LEN,BEAM);
-      return obstacles.some(o=>sat(hull,o.p)) || hull.some(([hx,hy]) =>
-        reefD(hx,hy) >= 0 || LAND.some(ridge=>ridge.on(Math.atan2(hy,hx),Math.hypot(hx,hy))));
+      return obstacles.some(o=>sat(hull,o.p)) || hull.some(([hx,hy]) => reefD(hx,hy) >= 0);
     };
     const blocked = [];
     for(let i=0;i<LEVELS.length;i++){
-      if(LEVELS[i].pier66)continue;
       pick(i);
       if(obstructed(S.x,S.y,S.psi))blocked.push(LV.name+' start');
       for(const stop of stops || [{name:LV.name,slip}]){
         const berth = stop.slip;
         if(obstructed(berth.x,berth.y,berth.h))blocked.push(stop.name+' berth');
         if(stop.yardExit){
-          const clearX = stop.yardExit.x*GEO+LEN/2;
-          for(let x=berth.x;x<=clearX;x+=2){
-            if(obstructed(x,berth.y,berth.h)){blocked.push('Shipyard exit');break;}
+          const {x,y,heading}=stop.yardExit;
+          const dx=Math.cos(heading),dy=Math.sin(heading);
+          const clear=(x-berth.x)*dx+(y-berth.y)*dy+LEN/2;
+          for(let along=0;along<=clear;along+=2){
+            if(obstructed(berth.x+along*dx,berth.y+along*dy,berth.h)){
+              blocked.push('Shipyard exit');
+              break;
+            }
           }
         }
       }
     }
     const island = obstacles.find(o=>o.kind==='isle');
     const islandPoints = [[island.cx,island.cy],...island.p];
-    return {blocked,islandInWater:islandPoints.every(([x,y])=>reefD(x,y)<0
-      &&LAND.every(ridge=>!ridge.on(Math.atan2(y,x),Math.hypot(x,y))))};
+    return {blocked,islandInWater:islandPoints.every(([x,y])=>reefD(x,y)<0)};
   })()`);
   assert.deepEqual(result.blocked, []);
   assert.equal(result.islandInWater, true);
@@ -363,40 +372,50 @@ test('spray droplets never pass through or out of the hull below the deck', t =>
   assert.deepEqual(h.errors.map(String), []);
 });
 
-test('larger harbour routes receive a transit allowance without changing the elapsed clock', t => {
+test('shared-map trip lengths set transit allowances without changing the elapsed clock', t => {
   const h = game(t);
   const results = h.read(`(() => {
     const rows=[];
-    for(const id of ['super','ls','gow']){
+    for(const id of ['super','ls','gow','standard102','luminance']){
       setShip(id);pick(0);start();
       const time=scoredLegTime(false), departure=scoredLegTime(true);
+      const origin=[S.x,S.y], target=[slip.x,slip.y], clearance=BEAM/2+.6;
+      const length=(from,to)=>{
+        const route=planWaterRoute(from,to,navigationJunctions,navigationPolygons,clearance);
+        if(!route.length)return null;
+        const points=[from,...route];
+        return route.reduce((distance,[x,y],i)=>
+          distance+Math.hypot(x-points[i][0],y-points[i][1]),0);
+      };
+      const arrivalDistance=length(origin,target), departureDistance=length(target,departureGoal());
+      const expectedTime=LV.par+arrivalDistance*KN/6;
+      const expectedDeparture=120+Math.max(0,Math.min(departureDistance-70,300))*KN/6;
       S.t=200;finish(true);
       const score=+$('rScore').textContent, clock=$('rTime').textContent;
       pick(3);start();
-      rows.push({time,departure,score,clock,mission:scoredLegTime(false)});
+      rows.push({time,departure,score,clock,expectedTime,expectedDeparture,mission:scoredLegTime(false),missionBase:LV.par,arrivalDistance,departureDistance});
     }
     return rows;
   })()`);
-  assert.deepEqual(results.map(row => row.clock), ['3:20','3:20','3:20']);
-  assert.equal(results[0].time, 170);
-  assert.equal(results[0].departure, 120);
-  assert.equal(results[0].mission, 1600);
-  assert.equal(results[0].score, 96);
-  assert.equal(results[2].score, 100);
-  for(const field of ['time','departure','mission']){
-    assert.ok(results[0][field] < results[1][field] && results[1][field] < results[2][field], field);
+  assert.deepEqual(results.map(row => row.clock), Array(results.length).fill('3:20'));
+  for (const row of results) {
+    assert.ok(row.arrivalDistance > 0 && row.departureDistance > 0, 'the scored trip is navigable both ways');
+    assert.ok(Math.abs(row.time-row.expectedTime) < 1e-7, 'arrival includes the routed transit');
+    assert.ok(Math.abs(row.departure-row.expectedDeparture) < 1e-7, 'departure includes travel to the exit area');
+    assert.equal(row.score, Math.round(100-Math.max(0,200-row.time)*.15));
+    assert.ok(row.mission > row.missionBase, 'the mission clock allows its inshore transits');
   }
 });
 
-test('departure allowance stops growing once the exit is beyond the scoring boundary', t => {
+test('the departure score allowance is capped on long shared-map runs', t => {
   const h = game(t);
-  const allowances = h.read(`['super','ls','gow'].map(id=>{
-    setShip(id);pick(2);start();
-    // Use a distant exit to exercise the cap regardless of where the route starts in the harbour.
-    LV={...LV,start:[LV.slip.x+350,LV.slip.y,0]};
-    return scoredLegTime(true);
-  })`);
-  assert.equal(allowances[0],120);
-  assert.equal(allowances[1],allowances[2]);
-  assert.ok(allowances[2]>126&&allowances[2]<130, JSON.stringify(allowances));
+  const values = h.read(`(() => {
+    pick(0);
+    return [1000,1500].map(distance=>{
+      layout={...layout,start:[slip.x+distance,slip.y,0]};
+      return scoredLegTime(true);
+    });
+  })()`);
+  const bound = 120 + 300*1.94384/6;
+  assert.deepEqual(values, [bound,bound]);
 });

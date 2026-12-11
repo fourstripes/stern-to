@@ -54,8 +54,9 @@ test('the anchorage reveal follows simulation time and holds its final view', t 
   const views = [];
   for (const frameMs of [1000 / 30, 1000 / 120]) {
     const h = createGameHarness(); t.after(() => h.close());
+    h.click('missionMode');
     h.click('go');
-    h.run('S.done=true;S.cineT=0;rotv=.7;pitch=.8;zoomMul=1.4;');
+    h.run('S.stage=3;setStop(3);S.done=true;S.cineT=0;rotv=.7;pitch=.8;zoomMul=1.4;');
     h.advance(5000, frameMs);
     const view = h.read('({yaw:yawE,pitch,zoom:zoomMul,done:S.cineDone})');
     assert.equal(view.done, true);

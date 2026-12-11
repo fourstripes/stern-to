@@ -29,32 +29,36 @@ function castLine(h, index) {
     const line = lines[${index}];
     if (!line.bol) return { state: line.state };
     const from = [line.fx, line.fy], to = [line.bol.x, line.bol.y];
-    const dock = obstacles.find(o => o.kind === 'pier' && inside(to, o.p));
+    const dock = line.bol.dock;
     const obstructions = obstacles.filter(o => o !== dock && !segmentClear(from, to, [o.p]));
-    return { state: line.state, pierX: dock && (dock.cx-slip.x)/GEO, obstructions: obstructions.map(o => o.kind) };
+    const closestFinger = side => obstacles.filter(o => o.kind === 'pier' && (o.cx-slip.x)*side > 0 &&
+      o.p[0][1] < slip.y && o.p[2][1] >= slip.y)
+      .sort((a,b) => Math.abs(a.cx-slip.x)-Math.abs(b.cx-slip.x))[0];
+    const pierSide = [-1,1].find(side => dock && dock === closestFinger(side));
+    return { state: line.state, pierSide, obstructions: obstructions.map(o => o.kind) };
   })()`);
 }
 
 test('a stern line at the Inner Basin entrance uses the near finger without crossing a neighbour', t => {
   const h = createGameHarness();
   t.after(() => h.close());
-  placeYacht(h, { level: 2, x: -1, y: -36, heading: .35 });
-  assert.deepEqual(castLine(h, 3), { state: 'throw', pierX: -8, obstructions: [] });
+  placeYacht(h, { level: 2, x: -.3, y: -36, heading: -.15 });
+  assert.deepEqual(castLine(h, 3), { state: 'throw', pierSide: 1, obstructions: [] });
 });
 
 test('a spring across the Owner berth entrance lands on the first finger in its path', t => {
   const h = createGameHarness();
   t.after(() => h.close());
   placeYacht(h, { level: 3, x: 1, y: -16, heading: Math.PI / 2, stage: 2 });
-  assert.deepEqual(castLine(h, 4), { state: 'throw', pierX: 8, obstructions: [] });
+  assert.deepEqual(castLine(h, 4), { state: 'throw', pierSide: 1, obstructions: [] });
 });
 
 test('two bow lines stay in the Owner berth even if a farther finger is visible past the pier tips', t => {
   const h = createGameHarness();
   t.after(() => h.close());
   placeYacht(h, { level: 3, x: 0, y: 0, heading: Math.PI / 15, stage: 2 });
-  assert.deepEqual(castLine(h, 0), { state: 'throw', pierX: -8, obstructions: [] });
-  assert.deepEqual(castLine(h, 1), { state: 'throw', pierX: 8, obstructions: [] });
+  assert.deepEqual(castLine(h, 0), { state: 'throw', pierSide: -1, obstructions: [] });
+  assert.deepEqual(castLine(h, 1), { state: 'throw', pierSide: 1, obstructions: [] });
 });
 
 for (const berth of [
@@ -65,8 +69,8 @@ for (const berth of [
     const h = createGameHarness();
     t.after(() => h.close());
     placeYacht(h, { ship: 'gow', level: berth.level, stage: berth.stage, x: 0, y: 0, heading: 0 });
-    for (const [index, pierX] of [-8, 8].entries()) {
-      assert.deepEqual(castLine(h, index), { state: 'throw', pierX, obstructions: [] });
+    for (const [index, pierSide] of [-1, 1].entries()) {
+      assert.deepEqual(castLine(h, index), { state: 'throw', pierSide, obstructions: [] });
       const [ahead, reach] = h.read(`(() => {
         const line = lines[${index}];
         const dx = line.bol.x - line.fx, dy = line.bol.y - line.fy;
@@ -82,8 +86,8 @@ test('Gow-zilla bow lines use the adjoining Inner Basin fingers when berthed bow
   const h = createGameHarness();
   t.after(() => h.close());
   placeYacht(h, { ship: 'gow', level: 2, x: .9, y: 5.2, heading: Math.PI });
-  assert.deepEqual(castLine(h, 0), { state: 'throw', pierX: 8, obstructions: [] });
-  assert.deepEqual(castLine(h, 1), { state: 'throw', pierX: -8, obstructions: [] });
+  assert.deepEqual(castLine(h, 0), { state: 'throw', pierSide: 1, obstructions: [] });
+  assert.deepEqual(castLine(h, 1), { state: 'throw', pierSide: -1, obstructions: [] });
 });
 
 test('lines on neighbouring yachts leave their fairleads toward their own side of the pier', t => {

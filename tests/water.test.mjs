@@ -695,7 +695,9 @@ test('the Mission starts in long offshore swell, shelters its early stops and ke
     close(h.read('U.uOceanFarGain.value'), h.read('waterSettings.ocean.farGain'));
     close(h.read('oceanExposure(waterSettings,0,4050).value'), stage===0 ? 2.32 : 1.32);
     close(h.read('WV[6].amp*oceanExposure(waterSettings,0,1480).value'), .26, 1e-6);
-    assert.equal(h.read('oceanExposure(waterSettings,slip.x,slip.y).value'), 0, 'long swell never reaches the mission stops');
+    const exposure = h.read('oceanExposure(waterSettings,slip.x,slip.y).value');
+    if (stage === 3) assert.ok(exposure >= 1, 'the offshore anchorage is exposed to full swell');
+    else assert.equal(exposure, 0, 'the three inshore stops stay sheltered');
     if (stage === 0) {
       assert.ok(h.read('oceanExposure(waterSettings,S.x,S.y).value') >= 1, 'the opening pose is in the full offshore swell');
       close(h.read('2*Math.PI/WV[6].k'), 250);
@@ -737,7 +739,7 @@ test('the shipyard stays sheltered through service completion and the Owner shor
   h.run(`(() => {
     S.stage=1; setStop(1);
     Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h});
-    env.wk=0;
+    tideV=env.wk=0;
     advanceMissionEnvironment(60);
     mooredStart();
     S.svc=stops[1].dur-FIXED_STEP*.5;
@@ -770,11 +772,13 @@ test('the shipyard stays sheltered through service completion and the Owner shor
   assertShelteredInYard();
 
   const cleared = h.read(`(() => {
-    S.x+=150*GEO;
+    const {x,y,heading}=stops[1].yardExit,distance=LEN/2+12;
+    Object.assign(S,{x:x+Math.cos(heading)*distance,y:y+Math.sin(heading)*distance});
     for(let i=0;i<240;i++)advanceMissionEnvironment(FIXED_STEP);
-    return {centre:shC.x,yard:stops[1].slip.x,destination:slip.x};
+    const yard=stops[1].slip,dx=slip.x-yard.x,dy=slip.y-yard.y;
+    return ((shC.x-yard.x)*dx+(shC.y-yard.y)*dy)/(dx*dx+dy*dy);
   })()`);
-  assert.ok(cleared.centre < cleared.yard - 50 && cleared.centre > cleared.destination,
+  assert.ok(cleared > .5 && cleared < .75,
     'the shelter centre eases toward the next berth once the yacht is clear');
   assert.deepEqual(h.errors.map(String), []);
 });

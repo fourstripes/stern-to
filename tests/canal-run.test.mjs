@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CANAL, canalCourse, canalSection, SHIPS } from '../src/levels.js';
+import { HARBOUR_CANAL, harbourCanalCourse, harbourCanalRun, harbourCanalSection } from '../src/harbour-canal-run.js';
+import { SHIPS } from '../src/levels.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { loadZiggyModel } from '../src/ziggy-model.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
@@ -31,24 +32,25 @@ test('Canal run requires all six northbound gates and can restart in place', t =
   assert.equal(game.element('navL').textContent, 'Gate 1/6');
   assert.equal(game.read('canalGateVisual.group.visible'), true);
   assert.equal(game.read('runG.visible'), false);
+  const canal = harbourCanalRun(SHIPS.super.L);
   const crossing = ([x, y, , heading], across = 0, reverse = false, sideways = false) => {
     const fx = Math.cos(heading), fy = Math.sin(heading), step = reverse ? -1 : 1;
     const cx = x - fy * across, cy = y + fx * across;
     const dx = (sideways ? -1 : fx) * step, dy = (sideways ? 0 : fy) * step;
-    game.run(`S.x=${cx+dx}*GEO;S.y=${cy+dy}*GEO;canalRunCheck(${cx-dx}*GEO,${cy-dy}*GEO)`);
+    game.run(`S.x=${cx+dx};S.y=${cy+dy};canalRunCheck(${cx-dx},${cy-dy})`);
   };
-  crossing(CANAL.gates.at(-1));
-  crossing(CANAL.gates[0], 12);
-  crossing(CANAL.gates[0], 0, true);
+  crossing(canal.gates.at(-1));
+  crossing(canal.gates[0], 12);
+  crossing(canal.gates[0], 0, true);
   assert.equal(game.read('S.canalGate'), 0);
   assert.equal(game.read('Boolean(S.secureReady)'), false);
 
   // Cross the first gate using simulated movement and collision, not the gate helper.
-  const [x, y] = CANAL.gates[0];
+  const [x, y] = canal.gates[0];
   game.run(`env.wk=0;env.sh=0;S.x=${x};S.y=${y}+.02;S.u=2;step(1/60)`);
   assert.equal(game.read('S.canalGate'), 1);
-  crossing(CANAL.gates[1]);
-  const diagonal = CANAL.gates[2];
+  crossing(canal.gates[1]);
+  const diagonal = canal.gates[2];
   assert.equal(diagonal[3], -3 * Math.PI / 4);
   crossing(diagonal, diagonal[2] + .1, false, true);
   game.run('updateNavigation()');
@@ -62,8 +64,8 @@ test('Canal run requires all six northbound gates and can restart in place', t =
   assert.ok(Math.hypot(posts[1][0] - (gx + offset), posts[1][2] - (gy - offset)) < 1e-5);
   crossing(diagonal, 0, false, true);
   assert.equal(game.read('S.canalGate'), 3, 'crossing the plane can keep the same southing');
-  for (const gate of CANAL.gates.slice(3)) crossing(gate);
-  assert.equal(game.read('S.canalGate'), CANAL.gates.length);
+  for (const gate of canal.gates.slice(3)) crossing(gate);
+  assert.equal(game.read('S.canalGate'), canal.gates.length);
   assert.equal(game.read('S.secureReady'), true);
   game.frame();
   assert.equal(game.element('secureBtn').textContent, 'Safe passage');
@@ -74,21 +76,38 @@ test('Canal run requires all six northbound gates and can restart in place', t =
   game.click('rRetry');
   assert.equal(game.read('canalRun'), true);
   assert.equal(game.read('S.canalGate'), 0);
-  assert.deepEqual(game.read('[S.x/GEO,S.y/GEO]'), CANAL.start.slice(0, 2));
+  assert.deepEqual(game.read('[S.x,S.y]'), canal.start.slice(0, 2));
   assert.deepEqual(game.errors, []);
 });
 
 test('both 45-degree turns are rounded for steering and scored over their actual length', () => {
-  const course = [130, 20, -130].map(y => canalCourse(y).heading);
+  const course = [-990, -1162, -1390].map(y => harbourCanalCourse(y).heading);
   assert.deepEqual(course, [-Math.PI / 2, -3 * Math.PI / 4, -Math.PI / 2]);
-  assert.equal(canalSection(20).halfWidth * Math.cos(Math.PI / 4), 29 * Math.SQRT1_2);
-  let distance = 0, previousX = CANAL.start[0];
-  for (let y = CANAL.start[1] - .25; y >= CANAL.gates.at(-1)[1]; y -= .25) {
-    const x = canalCourse(y).x;
-    distance += Math.hypot(.25, x - previousX);
-    previousX = x;
+  assert.equal(harbourCanalSection(-1162).halfWidth * Math.cos(Math.PI / 4), 86 * Math.SQRT1_2);
+  for (const length of [50, 86.01, 138.8]) {
+    const run = harbourCanalRun(length);
+    let distance = 0, previousX = run.start[0];
+    for (let y = run.start[1] - .25; y >= run.gates.at(-1)[1]; y -= .25) {
+      const x = harbourCanalCourse(y, length).x;
+      distance += Math.hypot(.25, x - previousX);
+      previousX = x;
+    }
+    assert.ok(Math.abs(distance - run.distance) < .01);
   }
-  assert.ok(Math.abs(distance - CANAL.distance) < .01);
+});
+
+test('smaller yachts get tighter and staggered gates on the same permanent canal', () => {
+  const small = harbourCanalRun(50), middle = harbourCanalRun(86.01), large = HARBOUR_CANAL;
+  assert.deepEqual(small.start, large.start);
+  for (let i = 0; i < small.gates.length; i++) {
+    assert.equal(small.gates[i][1], large.gates[i][1]);
+    assert.ok(small.gates[i][2] < middle.gates[i][2]);
+    assert.ok(middle.gates[i][2] < large.gates[i][2]);
+  }
+  assert.ok(small.gates[1][0] > middle.gates[1][0] && middle.gates[1][0] > large.gates[1][0]);
+  assert.ok(small.gates[4][0] < middle.gates[4][0] && middle.gates[4][0] < large.gates[4][0]);
+  assert.equal(small.gates[0][0], large.gates[0][0]);
+  assert.equal(small.gates.at(-1)[0], large.gates.at(-1)[0]);
 });
 
 test('every hull including imported yachts sweeps both bends clear of quay, boats and buoys', async t => {
@@ -98,49 +117,52 @@ test('every hull including imported yachts sweeps both bends clear of quay, boat
   game.window.canalLuminance = await withLocalModelEnvironment(loadLuminanceModel);
   game.window.canalZiggy = await withLocalModelEnvironment(loadZiggyModel);
   game.run("importedModels.set('gow',canalGow);importedModels.set('luminance',canalLuminance);importedModels.set('ziggy',canalZiggy)");
-  for (const id of Object.keys(SHIPS)) {
+  for (const [id, { L }] of Object.entries(SHIPS)) {
+    game.run(`setShip(${JSON.stringify(id)});pick(MISSION_I,'canal')`);
+    const run = harbourCanalRun(L);
+    const points = [];
+    for (let y = run.start[1]; y >= run.gates.at(-1)[1]; y--) {
+      const { x, heading } = harbourCanalCourse(y, L);
+      points.push([x, y, heading]);
+    }
+    game.window.canalHullPositions = points;
+    game.window.canalGateSurvey = run.gates;
     const result = game.read(`(() => {
-      setShipParams(${JSON.stringify(id)});buildLevel(MISSION_I);
-      let contacts=0, angledBoatContacts=0, markContacts=0;
-      for(let y=CANAL.start[1];y>=CANAL.gates.at(-1)[1];y--){
-        const course=canalCourse(y);
-        Object.assign(S,{x:course.x*GEO,y:y*GEO,psi:course.heading});
+      const polygons=obstacles.map(o=>o.p), contacts=[], markContacts=[], gateContacts=[];
+      for(const [x,y,heading] of canalHullPositions){
+        Object.assign(S,{x,y,psi:heading});
         const hull=ownPoly();
-        contacts+=obstacles.filter(o=>sat(hull,o.p)).length;
-        markContacts+=buoys.filter(q=>!segmentClear([q.x,q.y],[q.x,q.y],[hull],q.t==='red'||q.t==='green'?.76:1.43)).length;
-        if(Math.abs(y-125)<16||Math.abs(y+105)<16){
-          S.psi+=.32;
-          const swungHull=ownPoly();
-          angledBoatContacts+=obstacles.filter(o=>o.kind==='boat'&&sat(swungHull,o.p)).length;
+        if(obstacles.some(o=>sat(hull,o.p)))contacts.push(y);
+        if(buoys.some(q=>!segmentClear([q.x,q.y],[q.x,q.y],[hull],q.t==='red'||q.t==='green'?.76:1.43)))markContacts.push(y);
+      }
+      for(const [x,y,width,heading] of canalGateSurvey){
+        for(const side of [-1,1]){
+          const post=[x+Math.sin(heading)*width*side,y-Math.cos(heading)*width*side];
+          if(!segmentClear(post,post,polygons,.76))gateContacts.push([x,y,side]);
         }
       }
-      return {contacts,angledBoatContacts,markContacts};
+      return {contacts,markContacts,gateContacts};
     })()`);
-    assert.equal(result.contacts, 0, id+' clears the bends');
-    assert.equal(result.markContacts, 0, id+' clears the navigation marks');
-    assert.ok(result.angledBoatContacts > 0, id+' must limit her swing between the boats');
+    assert.deepEqual(result.contacts, [], id+' clears the bends');
+    assert.deepEqual(result.markContacts, [], id+' clears the permanent navigation marks');
+    assert.deepEqual(result.gateContacts, [], id+' has both gate posts in open water');
   }
 });
 
-test('navigation marks stay off the quays and shore at every yacht scale', t => {
+test('the fixed canal has Region B navigation marks off the banks', t => {
   const game = createGameHarness();
   t.after(() => game.close());
-  for (const id of Object.keys(SHIPS)) {
-    const survey = game.read(`(() => {
-      setShipParams(${JSON.stringify(id)});buildLevel(MISSION_I);
-      const polygons=obstacles.filter(o=>!o.tr).map(o=>o.p);
-      const blocked=buoys.filter(mark=>{
-        const p=[mark.x,mark.y],radius=mark.t==='red'||mark.t==='green'?.76:1.43;
-        return !segmentClear(p,p,polygons,radius)||LAND.some(ridge=>ridge.on(Math.atan2(mark.y,mark.x),Math.hypot(...p)));
-      });
-      const sides=[214,20,-186].map(y=>{
-        const {x,heading}=canalSection(y);
-        const pair=buoys.slice(0,6).filter(q=>Math.abs(Math.hypot(q.x-x*GEO,q.y-y*GEO)-15.5*GEO)<1e-6);
-        return pair.map(q=>[q.t,Math.sign(-Math.sin(heading)*(q.x-x*GEO)+Math.cos(heading)*(q.y-y*GEO))]);
-      });
-      return {blocked,sides};
-    })()`);
-    assert.deepEqual(survey.blocked, [], id);
-    assert.deepEqual(survey.sides, Array.from({length:3}, () => [['red',-1],['green',1]]), id);
-  }
+  game.select('challengeSel', 'canal');
+  const survey = game.read(`(() => {
+    const polygons=obstacles.filter(o=>!o.tr).map(o=>o.p);
+    const blocked=buoys.filter(mark=>{
+      const p=[mark.x,mark.y],radius=mark.t==='red'||mark.t==='green'?.76:1.43;
+      return !segmentClear(p,p,polygons,radius);
+    });
+    const pairs=[[-156,-838],[-156,-987],[-300,-1372],[-300,-1578]].map(([x,y])=>
+      buoys.filter(q=>q.y===y&&Math.abs(q.x-x)===32).map(q=>[q.t,Math.sign(q.x-x)]));
+    return {blocked,pairs};
+  })()`);
+  assert.deepEqual(survey.blocked, []);
+  assert.deepEqual(survey.pairs, Array.from({length:4}, () => [['green',-1],['red',1]]));
 });

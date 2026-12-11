@@ -95,7 +95,7 @@ test('Luminance keeps independent thruster orders and emits paired wash at the f
   assert.deepEqual(game.read('[S.thr,S.sternThr]'), [0,0]);
 });
 
-test('Luminance fits the seven berth and anchor locations and crew can rig her gear', t => {
+test('Luminance fits the shared harbour’s berth and anchor locations and crew can rig her gear', t => {
   const game = createGameHarness();
   t.after(() => game.close());
   game.window.testLuminance = luminance;
@@ -103,11 +103,11 @@ test('Luminance fits the seven berth and anchor locations and crew can rig her g
     importedModels.set('luminance',testLuminance);setShip('luminance');
     const fits = berth => {
       Object.assign(S,{x:berth.x,y:berth.y,psi:berth.h});
-      return berth.len >= LEN && !obstacles.some(o=>sat(ownPoly(),o.p)) &&
-        ownPoly(false).every(([x,y])=>reefD(x,y)<0 && !LAND.some(L=>L.on(Math.atan2(y,x),Math.hypot(x,y))));
+      return (berth.circle || berth.len >= LEN) && !obstacles.some(o=>sat(ownPoly(),o.p)) &&
+        ownPoly(false).every(([x,y])=>reefD(x,y)<0);
     };
     const berths=[];
-    for(let i=0;i<4;i++){
+    for(let i=0;i<LEVELS.length;i++){
       pick(i);start();
       for(const berth of stops?stops.map(st=>st.slip):[slip])berths.push(fits(berth));
     }
@@ -128,7 +128,7 @@ test('Luminance fits the seven berth and anchor locations and crew can rig her g
     setAnchorSelection(2);dropAnchors();advance(8);
     return {berths,deployed,stowed,offDeck,anchors:S.anchors.length};
   })()`);
-  assert.deepEqual(result, {berths:Array(7).fill(true),deployed:[6,6],stowed:[0,0],offDeck:0,anchors:2});
+  assert.deepEqual(result, {berths:Array(10).fill(true),deployed:[6,6],stowed:[0,0],offDeck:0,anchors:2});
 });
 
 test('Big Bertha has recessed glazing behind real teak passages on both sides', () => {

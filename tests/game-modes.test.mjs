@@ -53,7 +53,7 @@ test('Explore opens Fort Lauderdale with a berth and no mission or clock to beat
   assert.deepEqual(h.errors.map(String), []);
 });
 
-test('shared harbour renders remote yachts with no effect on contact or local control', t => {
+test('Explore and timed challenges share remote yacht presence without affecting local control', t => {
   let mode, getPose, onPeers;
   const h=createGameHarness({onSharedHarbourMode(active,pose,peers){
     mode=active;getPose=pose;onPeers=peers;
@@ -78,5 +78,14 @@ test('shared harbour renders remote yachts with no effect on contact or local co
   h.click('menuBtn');
   assert.equal(mode,false);
   assert.equal(h.read('nearbyYachts.size'),0);
+
+  h.select('challengeSel', 0);
+  h.click('go');
+  assert.equal(h.read('explore'), false);
+  assert.equal(mode, true, 'timed challenges join the same harbour while under way');
+  const timed = getPose();
+  assert.equal(timed.ship, 'super');
+  assert.deepEqual([timed.x,timed.y,timed.heading],h.read('[S.x,S.y,S.psi]'));
   assert.deepEqual(h.errors,[]);
+
 });

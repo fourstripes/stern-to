@@ -25,7 +25,7 @@ test('only a loaded chain running under a fast hull can add damage above the scr
 // and two anchors holding ahead score best; the other harbours have no zone.
 test('the row guides to a drop zone, pays chain out while backing in and rewards two anchors', t => {
   const h = createGameHarness(); t.after(() => h.close());
-  h.run("openMenu();setShip('super');pick(1);state='play';obstacles=[];env.wk=env.sh=0;updateNavigation(0);");
+  h.run("openMenu();setShip('super');pick(1);state='play';obstacles=[];tideV=env.wk=env.sh=0;updateNavigation(0);");
   const zone = h.read('medZone()');
   assert.ok(zone && zone.r > 10, 'a drop zone exists');
   assert.deepEqual(h.read('navCache.finalTarget'), [zone.x, zone.y], 'the arrow leads to the zone first');

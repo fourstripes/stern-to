@@ -75,6 +75,46 @@ test('each standard deckhouse curves in as it rises', t => {
   }
 });
 
+test('the 50, 74 and 102 metre yachts share their hull shape and gain wider, lower upperworks', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const descriptions = ['super','ls','standard102'].map(id => h.read(`(() => {
+    setShip(${JSON.stringify(id)});
+    const proportions=standardYachtProportions(shipId), parts=standardYachtGeometry(proportions);
+    const [shell]=parts.find(([,key])=>key==='hull');
+    const broad=parts.find(([,key])=>key==='s1')[0], top=parts.find(([,key])=>key==='s2')[0];
+    broad.computeBoundingBox();top.computeBoundingBox();
+    const y=ownModel.scale.y, z=ownModel.scale.z, profile=yachtViewBounds();
+    return {
+      length:LEN, beam:BEAM, scale:ownModel.scale.toArray(), deckY,
+      commonHull:shell===YG[0][0]&&ownModel.children.some(part=>part.geometry===shell),
+      actualUpper:ownModel.children.some(part=>part.geometry===top),
+      upperRise:(top.boundingBox.max.y-3.38)*y,
+      upperBeam:(broad.boundingBox.max.z-broad.boundingBox.min.z)*z,
+      portholes:portholeGeo(LEN).attributes.position.count,
+      mastLight:lampM.position.y, bridge:yachtBridge().height, wing:yachtWing(profile,1).height
+    };
+  })()`));
+  const [small,middle,large]=descriptions;
+  for (const d of descriptions) {
+    assert.deepEqual(d.scale,[d.length/50,d.length/50,d.beam/9.4]);
+    assert.equal(d.deckY,3.38*d.scale[1]);
+    assert.equal(d.commonHull,true);
+    assert.equal(d.actualUpper,true);
+  }
+  for (const [one,two] of [[small,middle],[middle,large]]) {
+    assert.ok(two.upperRise>one.upperRise);
+    assert.ok(two.upperRise/two.length<one.upperRise/one.length);
+    assert.ok(two.upperBeam/two.beam>one.upperBeam/one.beam);
+    assert.ok(two.portholes>one.portholes);
+    for (const key of ['bridge','wing','mastLight']) {
+      assert.ok(two[key]>one[key]);
+      assert.ok(two[key]/two.length<one[key]/one.length, key+' follows the lower upperworks envelope');
+    }
+  }
+  assert.ok(large.upperRise<small.upperRise*1.38);
+  assert.deepEqual(h.errors,[]);
+});
+
 test('the standard yacht stem rounds through the boot stripe and opens into the deck', t => {
   const h = createGameHarness(); t.after(() => h.close());
   const { radii, waterline, deck, shoulder, aft, stem } = h.read(`(() => {

@@ -9,8 +9,9 @@ test('a dockhand walks via the quay when sent from one finger to the other', t =
   h.run('pick(2); start();');
   const result = h.read(`(() => {
     const pierPost = side => bollards.filter(post => post.dock.kind==='pier' &&
-      Math.abs(post.dock.cx-(slip.x+side*8*GEO))<.01)
-      .sort((a,b) => a.y-b.y)[0];
+      (post.dock.cx-slip.x)*side>0 && post.dock.p[0][1]<=slip.y && post.dock.p[2][1]>=slip.y)
+      .sort((a,b) => Math.abs(a.dock.cx-slip.x)-Math.abs(b.dock.cx-slip.x) ||
+        Math.abs(a.y-slip.y)-Math.abs(b.y-slip.y))[0];
     const from = pierPost(-1), to = pierPost(1);
     hands = [{x:from.x,y:from.y,post:from,route:[]}];
     sendHand(to);
@@ -33,21 +34,25 @@ test('a dockhand walks via the quay when sent from one finger to the other', t =
   assert.deepEqual(result, {onQuay:true, offShore:0, arrived:true, figureOnPier:true, height:1.2});
 });
 
-test('the yard crew and owner remain on the land surface during their walks', t => {
+test('the yard crew and owner stay on the quay and pier surfaces during their walks', t => {
   const h = createGameHarness();
   t.after(() => h.close());
   const result = h.read(`(() => {
     pick(3);start();
-    const onLand = figure => figure.visible && figure.position.y===1.6 && obstacles.some(o =>
-      o.kind==='land' && inside([figure.position.x,figure.position.z],o.p));
+    const onShore = figure => {
+      const {x,y,z}=figure.position, area=shoreCrewArea(x,z);
+      return figure.visible && !!area && Math.abs(y-area.height)<.001;
+    };
     S.stage=1;setStop(1);S.svc=2;
     let yardSafe=true;
     for (let i=0;i<60;i++) {
       T=i/6;fxUpdate(0);
-      yardSafe &&= yardCrew.every(onLand);
+      yardSafe &&= yardCrew.every(onShore);
     }
     S.stage=2;setStop(2);S.svc=13.2;fxUpdate(0);
-    return {yardSafe,ownerSafe:onLand(ownerF),ownerNearEdge:ownerF.position.z < -198};
+    const stern=[slip.x-Math.cos(slip.h)*LEN/2,slip.y-Math.sin(slip.h)*LEN/2];
+    return {yardSafe,ownerSafe:onShore(ownerF),
+      ownerNearEdge:Math.hypot(ownerF.position.x-stern[0],ownerF.position.z-stern[1])<10};
   })()`);
   assert.deepEqual(result, {yardSafe:true, ownerSafe:true, ownerNearEdge:true});
 });

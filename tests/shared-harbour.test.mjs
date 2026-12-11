@@ -179,12 +179,13 @@ test('the largest yacht can clear the bridge and keep to the canal centre throug
   }
 });
 
-test('Explore and both Pier 66 challenges share one scene and the fleet gets five working berths', async t => {
+test('every harbour choice shares one map and the fleet gets five working Explore berths', async t => {
   const gow = await localGowModel();
   const luminance = await withLocalModelEnvironment(loadLuminanceModel);
   const game = createGameHarness({ loadGowModel: async () => gow, loadLuminanceModel: async () => luminance });
   t.after(() => game.close());
-  const layout = '({ obstacles:obstacles.map(o=>[o.kind,o.p,o.l,o.b]), buoys:buoys.map(b=>[b.x,b.y,b.t]) })';
+  const layout = `({scene:lvG.uuid, obstacles:obstacles.map(o=>[o.kind,o.p,o.l,o.b]),
+    buoys:buoys.map(b=>[b.x,b.y,b.t]), bollards:bollards.map(b=>[b.x,b.y,b.h])})`;
   const survey = `[GEO, Boolean(navCache.path.length), navCache.blocked,
     obstacles.filter(o=>sat(ownPoly(false),o.p)).length]`;
   const names = new Set();
@@ -211,12 +212,35 @@ test('Explore and both Pier 66 challenges share one scene and the fleet gets fiv
     assert.equal(game.read('Boolean(S.done||S.secureReady)'), false, 'Explore remains unscored');
     game.click('menuBtn');
 
-    for (const scenario of ['pier66-arrival', 'pier66-departure']) {
-      game.select('challengeSel', scenario);
-      assert.deepEqual(game.read(layout), common, id + ' enters the shared district in ' + scenario);
-      assert.deepEqual(game.read(survey), [1, true, false, 0]);
+    for (const option of [...game.element('challengeSel').options].filter(option=>!option.disabled)) {
+      game.select('challengeSel', option.value);
+      assert.deepEqual(game.read(layout), common, id + ' stays on the fixed map in ' + option.text);
+      assert.deepEqual(game.read(survey), [1, true, false, 0], option.text + ' has a clear launch');
     }
+    game.click('missionMode');
+    assert.deepEqual(game.read(layout), common, id + ' takes the whole Mission through the same world');
+    assert.deepEqual(game.read(survey), [1, true, false, 0]);
   }
   assert.equal(names.size, ids.length);
   assert.deepEqual(game.errors, []);
+});
+
+test('Shipyard assigns four fixed repair slips, while Pier 66 and Reef Run stay common', t => {
+  const game=createGameHarness();
+  t.after(()=>game.close());
+  const yard=new Map(),face=new Set(),reef=new Set();
+  for(const id of ['super','ls','gow','standard102','luminance']){
+    game.run('setShip('+JSON.stringify(id)+')');
+    game.select('challengeSel','6');
+    yard.set(id,game.read('[slip.name,slip.len]'));
+    game.select('challengeSel','pier66-arrival');
+    face.add(JSON.stringify(game.read('[PIER_66.outerDock,slip.len,slip.h]')));
+    game.select('challengeSel','reef');
+    reef.add(JSON.stringify(game.read('[RUN_START,runFin(),S.x,S.y,S.psi]')));
+  }
+  assert.equal(new Set([...yard.values()].map(([name])=>name)).size,4);
+  assert.deepEqual(yard.get('ls'),yard.get('gow'));
+  assert.ok(yard.get('luminance')[1]>150);
+  assert.equal(face.size,1);
+  assert.equal(reef.size,1);
 });

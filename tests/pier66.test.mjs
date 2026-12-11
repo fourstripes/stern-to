@@ -25,8 +25,6 @@ test('Pier 66 has one metre-scale harbour, a 125 ft bridge entrance and a clear 
   assert.equal(game.element('challengeSel').selectedOptions[0].textContent, 'Pier 66 Arrival');
   assert.deepEqual(game.read('[LEN,BEAM,GEO]'), [86.01,14.2,1]);
   assert.deepEqual(game.read('[S.x,S.y]'), departureFinish);
-  assert.equal(game.read('worldEdge'), false);
-  assert.equal(game.read('lagoonScenery.visible'), false);
   assert.equal(game.read('lvG.getObjectByName("SE 17th Street Causeway Bridge") != null'), true);
 
   const layout = game.read('obstacles.map(o=>[o.kind,o.p])');
@@ -97,9 +95,11 @@ test('an arrival needs the bridge and two fast lines, and every restart draws a 
   game.frame();
   game.click('secureBtn');
   assert.equal(game.read('banner'),'won');
+  const layout = game.read('obstacles.filter(o=>!o.tr).map(o=>[o.kind,o.p])');
   game.select('challengeSel','0');
-  assert.equal(game.read('worldEdge'),true);
+  assert.deepEqual(game.read('obstacles.filter(o=>!o.tr).map(o=>[o.kind,o.p])'),layout);
+  assert.equal(game.read('lvG.getObjectByName("SE 17th Street Causeway Bridge") != null'), true);
   game.frame();
-  assert.equal(game.element('pierCurrent').hidden,true);
+  assert.equal(game.element('pierCurrent').hidden,false);
   assert.deepEqual(game.errors,[]);
 });

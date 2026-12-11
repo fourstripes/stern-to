@@ -63,7 +63,7 @@ test('a hard quay strike cuts both engines, releases their inputs and allows del
   h.frame();
   const port = '#lvP .track';
   const starboardBump = '#lvS .bmp[data-d="1"]';
-  h.run("S.x=0;S.y=0;S.psi=0;S.u=S.r=0;S.v=.8;S.thrSet=.35;S.sternThr=-.24;setRud(12);");
+  h.run("tideV=0;S.x=0;S.y=0;S.psi=0;S.u=S.r=0;S.v=.8;S.thrSet=.35;S.sternThr=-.24;setRud(12);");
   h.key('keydown', 'w', { target:'gl' });
   h.key('keydown', 'ArrowUp', { target:port });
   h.pointer('#lvP .knob', 'pointerdown', { pointerId:1, clientY:200 });
@@ -93,7 +93,7 @@ test('a hard quay strike cuts both engines, releases their inputs and allows del
 
 test('resting overlap and a gentle fender touch leave the engine orders live', t => {
   const h = play(t);
-  h.run(`Object.assign(S,{x:0,y:0,psi:0,u:0,v:0,r:0,fend:2,fendN:[0,4],lever:[.2,-.2],rpm:[.4,-.2],gear:[1,-1]});
+  h.run(`tideV=0;Object.assign(S,{x:0,y:0,psi:0,u:0,v:0,r:0,fend:2,fendN:[0,4],lever:[.2,-.2],rpm:[.4,-.2],gear:[1,-1]});
     obstacles=[{kind:'quay',p:[[-60,4],[60,4],[60,12],[-60,12]],cx:0,cy:8,r:61}];collide();`);
   assert.deepEqual(h.read('[...S.lever,...S.rpm,...S.gear]'), [.2,-.2,.4,-.2,1,-1]);
   h.run('S.y=0;S.v=.28;collide()');
@@ -124,7 +124,7 @@ test('after yard repairs a single Let go releases all lines unless one is newly 
   const h = createGameHarness(); t.after(() => h.close());
   h.run(`
     setShip('ls');pick(3);missionStart=1;start();
-    letGo();S.x=slip.x;S.y=slip.y;S.psi=slip.h;mooredStart();
+    letGo();S.x=slip.x;S.y=slip.y;S.psi=stops[1].yardExit.heading+Math.PI;mooredStart();
   `);
   h.click('linesT');
   const releaseButton = h.element('lgBtn');
@@ -155,9 +155,11 @@ test('after yard repairs a single Let go releases all lines unless one is newly 
   assert.equal(releaseButton.textContent.trim(), '');
   h.click('lgBtn');
   assert.equal(h.read("lines.some(line=>line.state!=='stowed')"), false);
-  h.run('S.psi=0');
+  h.run('S.psi=stops[1].yardExit.heading;');
   assert.match(h.read('missionDepartureHint()'), /go straight out ahead/);
-  h.run('S.x=260*GEO');
+  h.run(`const exit=stops[1].yardExit;
+    S.x=exit.x+Math.cos(exit.heading)*(LEN+30);
+    S.y=exit.y+Math.sin(exit.heading)*(LEN+30);`);
   assert.equal(h.read('yardDeparture()'), null);
 });
 

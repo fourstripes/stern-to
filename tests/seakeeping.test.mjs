@@ -10,9 +10,9 @@ function replay(h, scenario) {
     pick(level, offshore);
     Object.assign(env, weather);
     setWaves();
-    const heading = offshore ? -Math.PI/2 : approach ? LV.start[2]*D2R : slip.h;
-    const startX = offshore ? 195 : approach ? LV.start[0]*GEO : slip.x;
-    const startZ = offshore ? 1645 : approach ? LV.start[1]*GEO : slip.y;
+    const heading = offshore ? -Math.PI/2 : approach ? S.psi : slip.h;
+    const startX = offshore ? 195 : approach ? S.x : slip.x;
+    const startZ = offshore ? 1645 : approach ? S.y : slip.y;
     const motion = newDyn(), point = new T3.Vector3();
     const peaks = {
       heave: [Infinity, -Infinity],
@@ -46,7 +46,8 @@ test('the yachts pitch in Inner Basin while their midships stay steady', t => {
     assert.ok(berth.bowMinusStern > .07, `${ship} bow and stern lift independently`);
 
     const approach = replay(h, {ship, approach: true});
-    assert.ok(approach.heave < .13, `${ship} at 2 m/s in the inlet: ${approach.heave} m`);
+    assert.ok(approach.heave > berth.heave && approach.heave < .3,
+      `${ship} stays sheltered at 2 m/s in the wider approach: ${approach.heave} m`);
   }
 });
 
