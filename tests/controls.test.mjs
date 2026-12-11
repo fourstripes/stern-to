@@ -25,6 +25,29 @@ test('native rudder input updates simulation steering and its accessible value',
   assert.equal(h.read('S.rud'),12);assert.equal(h.element('rud').getAttribute('aria-valuetext'),'12 degrees starboard');
 });
 
+test('Gow-zilla’s helm grants 45 degrees of travel by range input and drag', t => {
+  const h = fixture(t);
+  h.run("setShip('gow')");
+  play(h);
+  const rudder = h.element('rud');
+  assert.equal(rudder.min, '-45');
+  assert.equal(rudder.max, '45');
+  rudder.value = 45;
+  rudder.dispatchEvent(new h.window.Event('input', {bubbles: true}));
+  h.frame();
+  assert.equal(h.read('S.rud'), 45);
+  assert.equal(rudder.getAttribute('aria-valuetext'), '45 degrees starboard');
+
+  h.pointer('#rudRow .helm-grip', 'pointerdown', {clientX: 640});
+  h.pointer('rudRow', 'pointermove', {clientX: 0});
+  h.pointer('rudRow', 'pointerup', {clientX: 0});
+  assert.equal(h.read('S.rud'), -45);
+
+  h.run("setShip('super')");
+  assert.equal(rudder.min, '-35');
+  assert.equal(rudder.max, '35');
+});
+
 test('bow thruster latches after drag and temporary keyboard orders restore it',t=>{
   const h=fixture(t);play(h);
   const bow=h.element('bowThr'),grip='#bowThrRow .helm-grip',x=bow.getBoundingClientRect().left+134;

@@ -154,6 +154,31 @@ test('Big Bertha has recessed glazing behind real teak passages on both sides', 
   }
 });
 
+test('Big Bertha’s submerged bow widens fairly from the bulb nose into the hull', () => {
+  const model = luminance.group.clone();
+  const hull = model.children.filter(mesh =>
+    mesh.name.startsWith('Hull') && mesh.material.name === 'Graphite antifouling');
+  assert.ok(hull.length, 'the exported hull has a submerged shell');
+  model.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  const widthAt = (x, y, side) => {
+    ray.set(new Vector3(x, y, side * 14), new Vector3(0, 0, -side));
+    const [hit] = ray.intersectObjects(hull, false);
+    return hit ? Math.abs(hit.point.z) : 0;
+  };
+  for (const depth of [2,2.4,3,3.6,4,4.2]) {
+    for (const side of [-1, 1]) {
+      let widest = 0;
+      for (let x = 63; x >= 55.5; x -= .25) {
+        const width = widthAt(x, -depth, side);
+        assert.ok(width + .035 >= widest, `the shell pinches aft at ${x} m, ${depth} m deep, side ${side}`);
+        widest = Math.max(widest, width);
+      }
+      assert.ok(widest > 1, `the ${depth} m section joins the main hull`);
+    }
+  }
+});
+
 test('Big Bertha keeps the matte teak and polished paint separate in the exported model', () => {
   const materials = new Map(luminance.group.children.filter(object => object.isMesh).map(({material}) => [material.name, material]));
   const teak = materials.get('Weathered laid teak');

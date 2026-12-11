@@ -22,7 +22,7 @@ function isDeckFace([a, b, c], area) {
 }
 
 export async function loadLuminanceModel() {
-  const url = new URL('../assets/models/luminance.glb?v=20261211-big-bertha', import.meta.url);
+  const url = new URL('../assets/models/luminance.glb?v=20261211-8', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   return buildLuminanceModel(scene);
 }

@@ -1,14 +1,14 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261211-6';
+import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261211-8';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261210-traffic-optimisation';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261208-mission-rollers';
-import { CANAL, canalCourse, canalSection, HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-7';
+import { CANAL, canalCourse, canalSection, HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-8';
 import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
 import { hullSection } from './gow-preview.js?v=20261211-3';
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261211-7';
 import { createPier66Scene } from './pier66-scene.js?v=20261211-7';
-import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedHarbourStart } from './shared-harbour.js?v=20261211-7';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedHarbourStart } from './shared-harbour.js?v=20261211-8';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261211-4';
 
 export function startGame(lifecycle = {}) {
@@ -25,6 +25,7 @@ const EX={lamps:1,buoyFlash:1,boatWindows:1,roofs:1,trees:1,cloudShadow:1,shallo
 let shipId='super',LEN,BEAM,SL,SB,MR,GEO,LK,physics,anchorGear,lineGear,stockTunnelOutlets;
 const importedModels=new Map();
 const previewHull=()=>importedModels.get(shipId);
+const helmRudderLimit=()=>Number.isFinite(physics.rudderLimitDeg)?physics.rudderLimitDeg:35;
 const importedDeckLayout=()=>previewHull()&&DECK_LAYOUTS[shipId];
 function setShipParams(id){
   const q=SHIPS[id];shipId=id;LEN=q.L;BEAM=q.B;SL=LEN/50;SB=BEAM/9.4;MR=q.m/5e5;GEO=q.geo??1;LK=Math.pow(MR,.67);
@@ -951,7 +952,7 @@ function updateThrustWash(jets,dt,currentX,currentY){
       const speed=(tunnel?1.95+3.60*power:2.+5.05*power)*rnd(.85,1.14);
       const densityScale=streamScale*(tunnel?.84:1);
       const sway=(S.v+S.r*along)*.23,carry=S.u*.27;
-      const spin=(tunnel?-order:-side*order)*rnd(2.15,3.14);
+      const spin=(tunnel?-order:-side*order*physics.propHandedness)*rnd(2.15,3.14);
       const ventSide=Math.random()<.5?-1:1;
       wash.push({x,y,cx:x,cy:y,ax,ay,vx:ax*speed,vy:ay*speed,heading,bend,spin,
         phase:rnd(0,TAU),power,speed,driftX:carry*cx-sway*sx,driftY:carry*sx+sway*cx,
@@ -4618,7 +4619,7 @@ function hudFast(){
   $('rudG').style.transform='rotate('+S.rud+'deg)';
   $('syncBtn').classList.toggle('on',sync);setReadoutAttribute($('syncBtn'),'aria-pressed',sync);
   setReadoutAttribute(RUD,'aria-valuetext',S.rud===0?'Midships':Math.round(Math.abs(S.rud))+' degrees '+helmSide(S.rud));
-  paintHelmRail(RUD.parentElement,S.rud/35);
+  paintHelmRail(RUD.parentElement,S.rud/helmRudderLimit());
 }
 function updateAnchorageGoal(){
   const box=$('anchorGoal'),show=state==='play'&&stops&&stops[S.stage].anchor&&!S.done;
@@ -5222,10 +5223,10 @@ lv.forEach((el,i)=>{
   tr.addEventListener('keyup',e=>trackKeys.delete(e.key));
   tr.addEventListener('blur',()=>trackKeys.clear());
 });
-const setRud=v=>{S.rud=clamp(v,-35,35);RUD.value=S.rud;};
+const setRud=v=>{const limit=helmRudderLimit();S.rud=clamp(v,-limit,limit);RUD.value=S.rud;};
 function bindHelmRail(input,read,write){
   const row=input.parentElement,usable=()=>canDrive()&&!input.disabled&&!row.closest('[hidden],[inert]');
-  const grip=row.querySelector('.helm-grip'),min=+input.min,max=+input.max;
+  const grip=row.querySelector('.helm-grip');
   const set=value=>{write(value);input.value=read();};
   const neutral=sliderNeutralGesture(()=>set(0));
   let drag=null;
@@ -5244,6 +5245,7 @@ function bindHelmRail(input,read,write){
   });
   row.addEventListener('pointermove',e=>{
     if(!usable()||drag?.id!==e.pointerId||!row.hasPointerCapture(e.pointerId))return;
+    const min=+input.min,max=+input.max;
     const value=Math.round(clamp(drag.v+(max-min)*(e.clientX-drag.x)/drag.travel,min,max));
     const changed=value!==drag.last;
     neutral.move(e,changed);
@@ -5665,7 +5667,10 @@ async function chooseShip(id){
 }
 function setShip(id){
   if(id!==shipId)exitYachtView();
-  setShipParams(id);buildOwn();$('spec').textContent='';
+  setShipParams(id);
+  const rudderLimit=helmRudderLimit();
+  RUD.min=-rudderLimit;RUD.max=rudderLimit;
+  buildOwn();$('spec').textContent='';
   vesselSelect.value=id;
   pick(lvI,canalRun?'canal':reefRun?'reef':explore);
 }

@@ -60,8 +60,9 @@ for (const [id, ship] of Object.entries(ships)) {
     const windmilling = vesselForces(model, { ...sailing, rpm: [.15, 0] });
     assert.ok(windmilling.X < coasting.X, 'Slow ahead propeller drags at cruising speed');
     assert.equal(windmilling.Y, coasting.Y, 'Ahead gear cannot produce reverse prop walk');
-    assert.ok(vesselForces(model, { ...rest, rpm: [-1, 0] }).Y > 0);
-    assert.ok(vesselForces(model, { ...rest, rpm: [0, -1] }).Y < 0);
+    const outward = id === 'gow' ? -1 : 1;
+    assert.ok(outward * vesselForces(model, { ...rest, rpm: [-1, 0] }).Y > 0);
+    assert.ok(outward * vesselForces(model, { ...rest, rpm: [0, -1] }).Y < 0);
   });
 
   test(`${id}: a reverse nudge walks the stern more at docking speed and returns to baseline underway`, () => {
@@ -70,15 +71,16 @@ for (const [id, ship] of Object.entries(ships)) {
     const port = vesselForces(model, { ...rest, rpm: [nudge, 0] });
     const starboard = vesselForces(model, { ...rest, rpm: [0, nudge] });
     const paired = vesselForces(model, { ...rest, rpm: [nudge, nudge] });
+    const walkFactor = id === 'gow' ? -.10 : 1;
     assert.equal(port.X, -ship.tS * nudge * nudge);
-    assert.ok(port.Y > -.1 * port.X && port.N < 0);
+    assert.ok(port.Y / walkFactor > -.1 * port.X && port.N < 0);
     assert.deepEqual(starboard, { X: port.X, Y: -port.Y, N: -port.N });
     assert.deepEqual(paired, { X: 2 * port.X, Y: 0, N: 0 });
 
     const walkRatio = u => {
       const coast = vesselForces(model, { ...rest, u });
       const backing = vesselForces(model, { ...rest, u, rpm: [nudge, 0] });
-      return backing.Y / (coast.X - backing.X);
+      return backing.Y / ((coast.X - backing.X) * walkFactor);
     };
     assert.ok(walkRatio(-1) > .045 && walkRatio(-1) < walkRatio(0));
     assert.ok(Math.abs(walkRatio(-1.5) - .045) < 1e-12);
@@ -122,14 +124,26 @@ for (const [id, ship] of Object.entries(ships)) {
   });
 }
 
-test("Gow-zilla's rudder saturates at the bridge poster's 35° turning-trial angle", () => {
+test("Gow-zilla's rudder reaches the pilot card's 45° hard-over angle", () => {
   const model = createVesselPhysics(ships.gow);
   const trial = { ...neutral, u: 7, v: 0, r: 0, rpm: [1, 1] };
   for (const side of [-1, 1]) {
-    const hardOver = vesselForces(model, { ...trial, rud: side * 35 });
+    const hardOver = vesselForces(model, { ...trial, rud: side * 45 });
+    assert.notDeepEqual(vesselForces(model, { ...trial, rud: side * 35 }), hardOver);
     assert.ok(side * hardOver.N > 0);
-    assert.deepEqual(vesselForces(model, { ...trial, rud: side * 42 }), hardOver);
+    assert.deepEqual(vesselForces(model, { ...trial, rud: side * 50 }), hardOver);
   }
+});
+
+test('Gow-zilla has narrow screw spacing and relies on ahead wash over its spade rudders', () => {
+  const model = createVesselPhysics(ships.gow);
+  const rest = { ...neutral, u: 0, v: 0, r: 0 };
+  const split = { ...rest, rpm: [1, -1] };
+  const withoutHelm = vesselForces(model, split);
+  const withHelm = vesselForces(model, { ...split, rud: 45 });
+  assert.equal(2 * model.propArm, 5.1);
+  assert.ok(Math.abs(withoutHelm.Y) <= .015 * model.thrustAstern);
+  assert.ok(withHelm.N - withoutHelm.N > withoutHelm.N);
 });
 
 test('Gow-zilla can translate sideways with equal tunnel moments or pivot with opposed tunnels', () => {
@@ -165,10 +179,11 @@ const within = (value, range, label) => assert.ok(value >= range[0] && value <= 
 
 test('Gow-zilla backs with authority and creeps ahead on matched split sticks', t => {
   const h = fixture(t, 'gow');
-  const run = (port, starboard) => h.read(`(() => {
+  const run = (port, starboard, rudder = 0) => h.read(`(() => {
     reset();
     state='play';obstacles=[];env.wk=env.sh=0;S.x=S.y=S.psi=0;
     S.lever=[${port},${starboard}];
+    setRud(${rudder});
     for(let i=0;i<20/FIXED_STEP;i++){T+=FIXED_STEP;step(FIXED_STEP);parts.length=0;}
     return {speed:S.u*KN,advance:S.x,heading:S.psi/D2R};
   })()`);
@@ -181,7 +196,10 @@ test('Gow-zilla backs with authority and creeps ahead on matched split sticks', 
       within(turn.speed, [.01, .65], 'Ahead creep through the water');
       within(turn.advance, [0, 3], 'Advance through the turn');
     }
-    assert.ok(portAhead.heading > 4 && starboardAhead.heading < -4, 'Both split orders still generate yaw');
+    assert.ok(portAhead.heading > 1.5 && starboardAhead.heading < -1.5, 'Both split orders still generate yaw');
+    const helmStarboard = run(throttle, -throttle, 45);
+    const helmPort = run(-throttle, throttle, -45);
+    assert.ok(helmStarboard.heading > 2 * portAhead.heading && helmPort.heading < 2 * starboardAhead.heading);
   }
   assert.deepEqual(h.errors, []);
 });

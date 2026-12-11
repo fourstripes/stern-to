@@ -12,10 +12,11 @@ export const SHIPS={
  ls:{spec:'2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,sternThr:40e3,kW:2000,kn:17,geo:1.45,
    tunnels:{bow:[[29.6,1.05]],stern:[[-31.08,1.12]]}},
  standard102:{...STANDARD_102,tunnels:{bow:[[34.8,1.24],[32.2,1.97]],stern:[[-44.24,1.15],[-41.44,2.03]]}},
- // Y706 delivery dimensions and power. Use the poster's 35° turning-trial order as the simulation limit.
- // Astern bollard thrust is tuned to the captain's handling notes.
+ // Y706 pilot card and trial profile. Shaft positions match the model's fittings.
+ // The captain's handling notes inform the astern thrust and small residual walk.
  gow:{name:'M/Y Gow-zilla',spec:'2,658 GT · 2 × 3,492 kW · about 20 kn',L:86.01,B:14.2,gt:2658,m:2.15e6,
-   tA:420e3,tS:360e3,rudderLimitDeg:35,thr:56e3,sternThr:40e3,sternThrusterArm:-32,sternThrusterDepth:.4,
+   tA:420e3,tS:360e3,propArm:2.55,propAlong:-36.84,propDepth:2.654,propHandedness:-1,propWalkScale:.10,rudderArm:-38.45,rudderLimitDeg:45,
+   thr:56e3,sternThr:40e3,sternThrusterArm:-32,sternThrusterDepth:.4,
    kW:3492,kn:20,geo:2,missionIsland:[420,307.5],berthFingerExtension:18},
  ziggy:{...STANDARD_102},
  luminance:{name:'M/Y Big Bertha',spec:'138.8 m · 21 m beam · Twin screw',L:138.8,B:21,m:8.1e6,tA:1.12e6,tS:.72e6,thr:135e3,

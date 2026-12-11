@@ -31,6 +31,8 @@ export function createVesselPhysics(ship) {
     thrustAhead: ship.tA, thrustAstern: ship.tS, idleAheadShaft,
     propArm: ship.propArm ?? 3.2 * beamScale,
     propAlong: ship.propAlong ?? -24.1 * lengthScale,
+    propHandedness: ship.propHandedness ?? 1, // +1 outward over top, -1 inward over top
+    propWalkScale: ship.propWalkScale ?? 1,
     thrusterForce: ship.thr, thrusterArm: tunnelArm(ship.tunnels?.bow, ship.bowThrusterArm ?? 20 * lengthScale),
     sternThrusterForce: ship.sternThr ?? 0,
     sternThrusterArm: tunnelArm(ship.tunnels?.stern, ship.sternThrusterArm ?? -21 * lengthScale),
@@ -70,14 +72,14 @@ export function vesselForces(model, state) {
     const rpm = state.rpm[i], localSurge = u - offset * r;
     const thrust = propellerThrust(model, rpm, localSurge);
 
-    // Reverse gear walks outward-turning screws in opposite directions.
-    // The extra transverse bite for docking fades as water moves past the stern.
+    // Reverse gear produces mirrored transverse thrust. Screw handedness sets
+    // its direction, and the extra bite at rest fades as flow builds.
     let walk = 0;
     if (rpm < 0) {
       const flow = Math.min(1, Math.hypot(localSurge, lateralFlow) / 1.5);
       const walkRatio = .045 + .075 * (1 - flow * flow * (3 - 2 * flow));
       const headwayFade = clamp(1 - Math.max(0, localSurge) / 3, .2, 1);
-      walk = -side * walkRatio * Math.max(-thrust, 0) * headwayFade;
+      walk = -side * model.propHandedness * model.propWalkScale * walkRatio * Math.max(-thrust, 0) * headwayFade;
     }
 
     // Only the ahead jet reaches its rudder. Resolve the force normal to the

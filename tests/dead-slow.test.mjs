@@ -21,7 +21,7 @@ function replay(t, ship) {
   };
 }
 
-for (const [ship, minSternTravel, minTurn] of [['super', .11, .003], ['ls', .065, .003], ['gow', .045, .0015]]) {
+for (const [ship, minSternTravel, minTurn] of [['super', .11, .003], ['ls', .065, .003]]) {
   test(`${ship}: a held astern nudge walks the stern in opposite directions on each screw`, t => {
     const run = replay(t, ship);
     const port = run(['P', -1]), starboard = run(['S', -1]);
@@ -39,6 +39,18 @@ for (const [ship, minSternTravel, minTurn] of [['super', .11, .003], ['ls', .065
     assert.ok(split.turn > minTurn, `a paired nudge turned the yacht ${split.turn} rad`);
   });
 }
+
+test("Gow-zilla's clutch nudges produce small, mirrored stern movement", t => {
+  const run = replay(t, 'gow');
+  const port = run(['P', -1]), starboard = run(['S', -1]);
+  assert.ok(port.advance < -.1 && starboard.advance < -.1);
+  assert.ok(Math.abs(port.stern) < .02 && Math.abs(starboard.stern) < .02);
+  assert.ok(Math.abs(port.stern + starboard.stern) < 1e-4);
+
+  const split = run(['P', 1], ['S', -1]);
+  assert.ok(Math.abs(split.advance) < .02 && Math.abs(split.stern) < .04);
+  assert.ok(split.turn > 0, 'The closely spaced screws still generate a turning couple');
+});
 
 test('larger yachts take longer to build docking thrust and stop from clutch speed', t => {
   const h = createGameHarness();
