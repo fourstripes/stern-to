@@ -141,6 +141,25 @@ function buildBridge(THREE, parent) {
   };
 }
 
+function addWaterfrontParking(boxes) {
+  const colours = ['#d2d1c7','#7d8d91','#82736b','#5f696d'];
+  // Small bays beside the shore path give the approaches a familiar metre-scale reference.
+  for (const [lot, [x,z]] of [[109,103],[129,196],[-172,171]].entries()) {
+    addPiece(boxes,'#777d76',x,1.69,z,16.1,.17,13.6);
+    for (let bay = -2; bay <= 2; bay++) {
+      const station = x + bay * 2.65;
+      addPiece(boxes,'#d5d1c3',station-1.325,1.79,z+3,.10,.02,5.1);
+      if ((bay + 2 + lot) % 3 === 1) continue;
+      const paint = colours[(bay + 2 + lot) % colours.length];
+      addPiece(boxes,'#3a4241',station,1.98,z+2.9,1.81,.38,4.25);
+      addPiece(boxes,paint,station,2.38,z+2.9,1.81,.50,4.35);
+      addPiece(boxes,'#5a727a',station,2.84,z+3.12,1.61,.42,2.34);
+      addPiece(boxes,paint,station,3.077,z+3.22,1.53,.084,1.65);
+    }
+    addPiece(boxes,'#d5d1c3',x+6.625,1.79,z+3,.10,.02,5.1);
+  }
+}
+
 function buildWaterfront(THREE, group, extraPalmSpots) {
   const boxes = [];
   const cylinders = [];
@@ -160,6 +179,7 @@ function buildWaterfront(THREE, group, extraPalmSpots) {
   for (const [x, z, width, depth, color] of lawns) {
     addPiece(boxes, color, x, 1.62, z, width, .15, depth);
   }
+  addWaterfrontParking(boxes);
   const buildings = [
     [143, -84, 33, 15, 6.1, roof, cream],
     [195, -110, 48, 21, 9.3, roof, cream],

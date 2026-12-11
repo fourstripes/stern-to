@@ -191,6 +191,31 @@ test('repeated camera and restart keys do not retrigger one-shot actions',t=>{
   h.run('S.t=37');h.key('keydown','r',{target:'gl',repeat:true});assert.equal(h.read('S.t'),37);
 });
 
+test('Explore keeps the yacht in a close quarter view without zooming out toward a distant berth', t=>{
+  const h=fixture(t,{width:390,height:844});
+  const standOffInLengths=[];
+  for(const ship of ['super','ls','standard102','gow','luminance']){
+    h.run(`setShip('${ship}')`);h.click('exploreMode');play(h);h.frame();
+    assert.equal(h.read('chase'),true);
+    assert.equal(h.read('exploreViewBounds.corners.length'),8);
+    const [near,far,heading]=h.read(`(() => {
+      const measure=distance=>{
+        slip.x=S.x+distance;slip.y=S.y;
+        snapYachtCamera=true;drawFrame(last+16);
+        return camD/LEN;
+      };
+      const near=measure(80),far=measure(640);
+      return [near,far,Math.atan2(-Math.cos(RP),-Math.sin(RP))-yawE];
+    })()`);
+    assert.ok(near>1.15&&near<3.6, `${ship} fits at ${near.toFixed(2)} boat lengths`);
+    assert.ok(Math.abs(near-far)<1e-8);
+    assert.ok(heading>.32&&heading<.46);
+    standOffInLengths.push(near);
+    h.click('menuBtn');
+  }
+  assert.ok(standOffInLengths[2]<standOffInLengths[0]*.90,'the 102 m fills visibly more of the frame');
+});
+
 test('the View panel prioritises forward and aft wing presets and restores docking while paused',t=>{
   const h=fixture(t,{width:390,height:844});
   h.run("setShip('gow')");

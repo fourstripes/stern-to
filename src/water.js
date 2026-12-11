@@ -242,6 +242,12 @@ export function stepDampedSpring(state, position, velocity, target, omega, dampi
   }
 }
 
+export function runningWashStrength(speed, length) {
+  // Froude similarity gives the larger hull less wave-making at the same speed.
+  const equivalentSpeed = speed * Math.sqrt(50 / length);
+  return clamp((equivalentSpeed - 1.4) / 6.4, 0, 1) ** 1.6;
+}
+
 export function foamParameters(dt) {
   const elapsed = Math.max(0, finite(dt, 0));
   const decay = Math.pow(.5, elapsed / .3);

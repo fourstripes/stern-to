@@ -75,21 +75,31 @@ test('each standard deckhouse curves in as it rises', t => {
   }
 });
 
-test('the 50, 74 and 102 metre yachts share their hull shape and gain wider, lower upperworks', t => {
+test('the 50, 74 and 102 metre yachts share their hull and carry distinct deckhouses', t => {
   const h = createGameHarness(); t.after(() => h.close());
   const descriptions = ['super','ls','standard102'].map(id => h.read(`(() => {
     setShip(${JSON.stringify(id)});
-    const proportions=standardYachtProportions(shipId), parts=standardYachtGeometry(proportions);
+    const proportions=standardYachtProportions(shipId), parts=standardYachtGeometry(proportions,LEN,BEAM);
     const [shell]=parts.find(([,key])=>key==='hull');
-    const broad=parts.find(([,key])=>key==='s1')[0], top=parts.find(([,key])=>key==='s2')[0];
-    broad.computeBoundingBox();top.computeBoundingBox();
+    const bounds=key=>{const geometry=parts.find(([,part])=>part===key)[0];geometry.computeBoundingBox();return geometry.boundingBox;};
+    const broad=bounds('s1'),top=bounds('s2'),bridge=bounds('s3'),mast=bounds('mast'),rail=bounds('rail'),deck=bounds('deck');
+    const roof=standardUpperPoint(proportions.mast.foot,standardDeckLevels[2].roof,0,proportions)[1];
     const y=ownModel.scale.y, z=ownModel.scale.z, profile=yachtViewBounds();
     return {
       length:LEN, beam:BEAM, scale:ownModel.scale.toArray(), deckY,
       commonHull:shell===YG[0][0]&&ownModel.children.some(part=>part.geometry===shell),
-      actualUpper:ownModel.children.some(part=>part.geometry===top),
-      upperRise:(top.boundingBox.max.y-3.38)*y,
-      upperBeam:(broad.boundingBox.max.z-broad.boundingBox.min.z)*z,
+      actualUpper:ownModel.children.some(part=>part.geometry===parts.find(([,key])=>key==='s2')[0]),
+      upperRise:(top.max.y-3.38)*y,
+      upperBeam:(broad.max.z-broad.min.z)*z,
+      bridgeStart:bridge.min.x, bridgeEnd:bridge.max.x,
+      mastSeated:mast.min.y<roof&&mast.max.y>roof+.55,
+      radarSeated:ownModel.userData.radar.position.y>mast.min.y&&ownModel.userData.radar.position.y<mast.max.y,
+      railHeight:(rail.max.y-deck.max.y)*y,
+      railBatches:ownModel.children.filter(part=>part.name==='Main deck guardrails').length,
+      glazingBatches:ownModel.children.filter(part=>part.name==='Window mullions').length,
+      teakDeck:ownModel.children.some(part=>part.name==='Upper terrace decking'&&part.material.map===teakTex
+        &&part.geometry.attributes.uv.count===part.geometry.attributes.position.count),
+      finite:parts.every(([g])=>['position','normal'].every(name=>g.attributes[name].array.every(Number.isFinite))),
       portholes:portholeGeo(LEN).attributes.position.count,
       mastLight:lampM.position.y, bridge:yachtBridge().height, wing:yachtWing(profile,1).height
     };
@@ -100,12 +110,21 @@ test('the 50, 74 and 102 metre yachts share their hull shape and gain wider, low
     assert.equal(d.deckY,3.38*d.scale[1]);
     assert.equal(d.commonHull,true);
     assert.equal(d.actualUpper,true);
+    assert.equal(d.finite,true);
+    assert.equal(d.mastSeated,true);
+    assert.equal(d.radarSeated,true);
+    assert.equal(d.railBatches,1);
+    assert.equal(d.glazingBatches,1);
+    assert.equal(d.teakDeck,true);
+    assert.ok(d.railHeight>.9&&d.railHeight<1.1, 'railing stays human-scale on every hull');
   }
   for (const [one,two] of [[small,middle],[middle,large]]) {
     assert.ok(two.upperRise>one.upperRise);
     assert.ok(two.upperRise/two.length<one.upperRise/one.length);
     assert.ok(two.upperBeam/two.beam>one.upperBeam/one.beam);
     assert.ok(two.portholes>one.portholes);
+    assert.ok(two.bridgeStart<one.bridgeStart-1.8&&two.bridgeEnd<one.bridgeEnd-.4,
+      'each bridge volume extends farther aft in proportion to the hull');
     for (const key of ['bridge','wing','mastLight']) {
       assert.ok(two[key]>one[key]);
       assert.ok(two[key]/two.length<one[key]/one.length, key+' follows the lower upperworks envelope');

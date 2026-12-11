@@ -17,6 +17,21 @@ test('SOG shows combined surge, sway and tide in knots, including when drifting 
   assert.equal(speed.lastChild.textContent, 'kn');
 });
 
+test('the current harbour advisory flags overspeed without changing the SOG reading', t => {
+  const h=createGameHarness({width:390,height:844});
+  t.after(()=>h.close());
+  h.click('exploreMode');h.click('go');
+  h.run(`Object.assign(S,{x:12,y:474,u:7.5,v:0});tideV=0;
+    navCache.check=0;updateNavigation();hudLast=-Infinity;hud();`);
+  const speed=h.element('iSpd');
+  assert.equal(speed.firstChild.nodeValue,'14.6');
+  assert.ok(speed.hasAttribute('data-over-limit'));
+  assert.match(speed.title,/6 kn harbour advisory/);
+  h.run('S.y=2000;hudLast=-Infinity;hud();');
+  assert.ok(!speed.hasAttribute('data-over-limit'));
+  assert.equal(speed.firstChild.nodeValue,'14.6');
+});
+
 test('steady helm and mooring readouts only announce changed values', t => {
   const h = createGameHarness();
   t.after(() => h.close());

@@ -45,6 +45,7 @@ button{cursor:pointer}
 .inst dt abbr{text-decoration:none}
 .inst dd{margin:0;font-family:var(--display);font-weight:600;font-size:20px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .inst dd small{font-size:11px;font-weight:500;color:var(--dim);margin-left:2px}
+#iSpd[data-over-limit],#iSpd[data-over-limit] small{color:#f4c986}
 #wArrow,#nMark,#rudN{display:inline-block;color:var(--accent)}#nMark{margin-left:3px}
 #rudN[data-side=port]{color:var(--port)}#rudN[data-side=stbd]{color:var(--stbd)}
 

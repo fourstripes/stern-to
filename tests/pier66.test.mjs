@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PIER_66, pier66BridgePoint } from '../src/pier66.js';
+import { PIER_66, PIER_66_BRIDGE_FENDERS, pier66BridgePoint } from '../src/pier66.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 import { localGowModel } from './helpers/local-gow-model.mjs';
 
@@ -20,12 +20,32 @@ test('Pier 66 has one metre-scale harbour, a 125 ft bridge entrance and a clear 
   assert.equal(bridge.clearWidth, 125 * .3048);
   assert.equal(bridge.closedClearance, 55 * .3048);
   assert.ok(Math.abs(Math.hypot(outerDock.x, outerDock.y)-145.65)<3);
+  const westInner = Math.max(...PIER_66_BRIDGE_FENDERS[0].map(([x]) => x));
+  const eastInner = Math.min(...PIER_66_BRIDGE_FENDERS[1].map(([x]) => x));
+  const west = pier66BridgePoint(westInner,0), east = pier66BridgePoint(eastInner,0);
+  assert.ok(Math.abs(Math.hypot(east[0]-west[0],east[1]-west[1])-bridge.clearWidth)<1e-9);
 
   game.select('challengeSel', 'pier66-arrival');
   assert.equal(game.element('challengeSel').selectedOptions[0].textContent, 'Pier 66 Arrival');
   assert.deepEqual(game.read('[LEN,BEAM,GEO]'), [86.01,14.2,1]);
   assert.deepEqual(game.read('[S.x,S.y]'), departureFinish);
   assert.equal(game.read('lvG.getObjectByName("SE 17th Street Causeway Bridge") != null'), true);
+  const parkedCars = game.read(`(() => {
+    const waterfront=lvG.getObjectByName('Marina and resort detail');
+    const matrix=new T3.Matrix4(), scale=new T3.Vector3(), point=new T3.Vector3();
+    let cars=0, onshore=0;
+    for(let i=0;i<waterfront.count;i++){
+      waterfront.getMatrixAt(i,matrix);
+      scale.setFromMatrixScale(matrix);
+      if(Math.abs(scale.x-1.81)>.01||Math.abs(scale.z-4.35)>.01)continue;
+      cars++;
+      point.setFromMatrixPosition(matrix);
+      if(obstacles.some(o=>o.kind==='land'&&inside([point.x,point.z],o.p)))onshore++;
+    }
+    return {cars,onshore};
+  })()`);
+  assert.ok(parkedCars.cars >= 8);
+  assert.equal(parkedCars.onshore,parkedCars.cars);
 
   const layout = game.read('obstacles.map(o=>[o.kind,o.p])');
   const arrivalBerth = game.read('slip');

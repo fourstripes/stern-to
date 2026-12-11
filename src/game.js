@@ -1,20 +1,20 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261211-8';
+import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261211-12';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261210-traffic-optimisation';
-import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261208-mission-rollers';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-11';
+import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, runningWashStrength, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261211-12';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-12';
 import { HARBOUR_CANAL, harbourCanalRun, harbourCanalCourse } from './harbour-canal-run.js?v=20261211-11';
 import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261211-11';
 import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
 import { hullSection } from './gow-preview.js?v=20261211-3';
-import { standardYachtProportions, standardUpperHeight } from './standard-yacht-proportions.js?v=20261211-11';
+import { standardYachtProportions, standardUpperHeight } from './standard-yacht-proportions.js?v=20261211-12';
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261211-7';
-import { createPier66Scene } from './pier66-scene.js?v=20261211-7';
-import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261211-11';
+import { createPier66Scene } from './pier66-scene.js?v=20261211-12';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261211-12';
 import { FORT_LAUDERDALE_DISTRICTS, FORT_LAUDERDALE_GUEST_DOCKS } from './fort-lauderdale-districts.js?v=20261211-10';
-import { createFortLauderdaleScenery } from './fort-lauderdale-scenery.js?v=20261211-9';
-import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261211-4';
+import { createFortLauderdaleScenery, createHarbourLaunch } from './fort-lauderdale-scenery.js?v=20261211-12';
+import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261211-12';
 
 export function startGame(lifecycle = {}) {
 const $=id=>document.getElementById(id);
@@ -1169,7 +1169,7 @@ function step(dt){
   checkPier66Bridge(previousX,previousY);
   updateNavigation(dt);
 
-  // wash, wake and spray (deliberately larger than life)
+  // Running foam follows hull speed, while the screw and tunnel wash follow thrust.
   const PS=Math.max(.5,Math.pow(SL,.8)),emit=(k,a,b,du,dv,size,life,g,w)=>spawn(k,S.x+a*SL*cs-b*SB*sn,S.y+a*SL*sn+b*SB*cs,waterVx*.3+du*cs-dv*sn+rnd(-.3,.3),waterVy*.3+du*sn+dv*cs+rnd(-.3,.3),size*PS,life,g,w);
   const bow=waterHull.bow/SL,stern=waterHull.stern/SL;
   const emitHull=(k,a,side,gap,du,dv,size,life,g)=>{
@@ -1179,28 +1179,27 @@ function step(dt){
   const cnt=q=>{const n=Math.floor(q);return n+(Math.random()<q-n?1:0);},jets=[propellerJet(0),propellerJet(1)];
   updateThrustWash(jets,dt,tx,ty);
   const sp=Math.hypot(u,v);
+  const washTarget=runningWashStrength(sp,waterHull.bow-waterHull.stern),wash=S.washK||0;
+  S.washK=wash+(washTarget-wash)*(1-Math.exp(-dt/(washTarget>wash?5:2.5)));
   if(sp>.3){
     for(let sd2=-1;sd2<=1;sd2+=2){
-      for(let j=cnt(sp*7*(.25+.75*(S.washK||0))*Math.max(.5,SL)*dt);j--;)emitHull(1,bow-rnd(.35,3.1),sd2,.14,-u*.15,sd2*(.2+sp*.12)*rnd(.7,1.15),.3+sp*.04,rnd(1.2,2.2),.18);
-      for(let j=cnt(sp*2*dt);j--;)emitHull(1,rnd(stern+1,16),sd2,.16,-u*.1,sd2*rnd(.05,.25),.32,rnd(.6,1.2),.12);
+      for(let j=cnt(sp*5*(.16+.84*S.washK)*Math.sqrt(SL)*dt);j--;)emitHull(1,bow-rnd(.35,3.1),sd2,.14,-u*.15,sd2*(.2+sp*.12)*rnd(.7,1.15),.27+sp*.036,rnd(1.2,2.2),.18);
+      for(let j=cnt(sp*1.5*dt);j--;)emitHull(1,rnd(stern+1,16),sd2,.16,-u*.1,sd2*rnd(.05,.25),.28,rnd(.6,1.2),.12);
       if(EX.quarter&&u>1.5)for(let j=cnt((u-1.5)*2.2*dt);j--;){
         emitHull(1,stern+rnd(1,8),sd2,rnd(.20,.66),-u*.13,sd2*rnd(.12,.43),rnd(.30,.56),rnd(1.2,2.3),.17);
       }
     }
     if(u>0){
-      const wake=ssm(.8,4,u);
-      for(let j=cnt((3+2.5*u)*wake*dt);j--;){
+      const wake=ssm(.8,4,u)*(.35+.65*S.washK);
+      for(let j=cnt((2+2*u)*wake*dt);j--;){
         const y=rnd(-1.05,1.05);
         emit(0,stern-rnd(.1,1.3),y,-u*rnd(.16,.28),y*rnd(.12,.34),rnd(.55,.95),rnd(2.7,4.4),.22);
       }
-    }else for(let j=cnt(-u*20*dt);j--;)emit(0,bow+.1,rnd(-3.8,3.8),-u*.25,0,2.4,rnd(8,14),.6);
+    }else for(let j=cnt(-u*(5+6*S.washK)*dt);j--;)emit(0,bow+.1,rnd(-2.8,2.8),-u*.25,0,1.4,rnd(3.5,6.5),.33);
   }
   /* under way: white water pushed off the sides and bow shoulders and a churn behind the transom, all growing with speed.
      The long wake and the Kelvin lines are ribbons laid along her track (updateTrail). */
-  /* the white water builds up gradually as she gathers way (a slow ease on a soft speed curve, about 3 to 13 kn), and
-     it is tight along the bow, widening towards the stern, where it blends into the wake */
-  {const tgt=Math.pow(clamp((sp-1.4)/5.2,0,1),1.6),w0=S.washK||0;S.washK=w0+(tgt-w0)*(1-Math.exp(-dt/(tgt>w0?5:2.5)));}
-  if(sp>1.1&&S.washK>.01){const k=S.washK*Math.max(.5,SL); /* the same look on every hull: more foam for a bigger one */
+  if(sp>1.1&&S.washK>.01){const k=S.washK*Math.sqrt(SL);
     for(let sd2=-1;sd2<=1;sd2+=2){
       for(let j=cnt(k*19*dt);j--;){
         const a=rnd(stern+3,bow-4),af=clamp((bow-4-a)/(bow-stern-7),0,1);
@@ -1422,7 +1421,7 @@ function toastNext(){const q=toast.q&&toast.q.shift();if(q)toastShow(q[0],q[1]);
 
 let AW=0,AH=0,qual=1,rotv=0,yawE=0,pitch=.27,pitchE=.27,zoomMul=1,chase=false,topDown=false,camD=220;
 const cam={x:0,y:0};
-let yachtCamera=null,camLookY=4,snapYachtCamera=false;
+let yachtCamera=null,exploreViewBounds=null,camLookY=4,snapYachtCamera=false;
 // Hex and CSS colours are converted to linear working space by modern Three.js.
 const col=h=>new T3.Color(h);
 const renderer=new T3.WebGLRenderer({canvas:glc,antialias:true});
@@ -1437,7 +1436,7 @@ glc.addEventListener('webglcontextrestored',()=>{
   }catch(error){lifecycle.onError?.(error);}
 });
 renderer.toneMapping=T3.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;renderer.outputColorSpace=T3.SRGBColorSpace;
-const overviewFov=38;
+const overviewFov=38,exploreFov=42;
 const scene3=new T3.Scene(),camera=new T3.PerspectiveCamera(overviewFov,1,1,7000);
 const wingAftCamera=new T3.PerspectiveCamera(overviewFov,1,.30,camera.far);
 // Advance the shared scene graph once before rendering the camera views.
@@ -1996,9 +1995,12 @@ const teakTex=new T3.CanvasTexture((()=>{const n=256,c=document.createElement('c
   for(let i=0;i<8;i++){const y=i*32,v=235+Math.floor(Math.random()*20);g.fillStyle=`rgb(${v},${v-6},${v-14})`;g.fillRect(0,y+2,n,30);g.fillStyle='rgba(70,48,26,.6)';g.fillRect(0,y,n,2);
     const off=(i*97)%n;g.fillRect(off,y,2,32);g.fillRect((off+128)%n,y,2,32);}return c;})());
 teakTex.wrapS=teakTex.wrapT=1000;teakTex.colorSpace=T3.SRGBColorSpace;teakTex.anisotropy=4;
-const YG_DRAW=(()=>{const byKey=new Map(),out=[];
-  for(const [g,key] of YG){if(anchorPocketGeometries.includes(g)||g.userData.keep){out.push([g,key]);continue;}if(!byKey.has(key))byKey.set(key,[]);byKey.get(key).push(g);}
-  for(const [key,list] of byKey)out.push([list.length>1?mergeGeometries(list):list[0],key]);return out;})();
+function batchYachtParts(parts){
+  const byKey=new Map(),out=[];
+  for(const [g,key] of parts){if(anchorPocketGeometries.includes(g)||g.userData.keep){out.push([g,key]);continue;}if(!byKey.has(key))byKey.set(key,[]);byKey.get(key).push(g);}
+  for(const [key,list] of byKey)out.push([list.length>1?mergeGeometries(list):list[0],key]);return out;
+}
+const YG_DRAW=batchYachtParts(YG);
 const sharedGeometries=new Set([...YG.map(([geometry])=>geometry),...YG_DRAW.map(([geometry])=>geometry),...hullFittingBatches.flat(),RADAR_G]);
 // The fleet reuses yacht geometry and cached materials; only dispose resources owned by this group.
 function disposeTransientGroup(group){
@@ -2083,33 +2085,95 @@ function antifoul(hex){if(antifoulC.has(hex))return antifoulC.get(hex);
 function portholeGeo(L){const key=Math.round(L);if(portholeCache.has(key))return portholeCache.get(key);
   const k=50/L,step=2.4*k,list=[];for(let x=-12;x<=12.01;x+=step)for(const sd of [-1,1])list.push(new T3.CylinderGeometry(.5,.5,.06,10).rotateX(Math.PI/2).scale(.38*k*1.3,.3*k*1.3,1).translate(x,1.75,sd*(HULL_SIDE(x)+.015)));
   const g=mergeGeometries(list);portholeCache.set(key,g);sharedGeometries.add(g);return g;}
-const upperMaterials=new Set(['s1','s2','s3','glass']);
+const standardDeckLevels=[
+  {base:3,lip:5.81,roof:6.06,sill:4.25,lintel:5.36,paint:'s1'},
+  {base:6.06,lip:8.38,roof:8.60,sill:6.87,lintel:7.82,paint:'s2'},
+  {base:8.60,lip:10.39,roof:10.62,sill:9.12,lintel:9.96,paint:'s3'}
+];
+const standardHullParts=YG_DRAW.filter(([,key])=>['hull','rim','deckEdge','deck','pocket'].includes(key));
 const standardUpperGeometry=new Map();
-function standardYachtGeometry(proportions){
-  if(!proportions||proportions.rise===1)return YG_DRAW;
-  if(standardUpperGeometry.has(proportions))return standardUpperGeometry.get(proportions);
-  const parts=YG_DRAW.map(([geometry,key])=>{
-    if(!upperMaterials.has(key))return [geometry,key];
-    const upper=geometry.clone(),{position,normal}=upper.attributes;
-    const {rise,breadth}=proportions;
-    for(let i=0;i<position.count;i++){
-      const x=position.getX(i),slope=(SHEER(x+.02)-SHEER(x-.02))/.04;
-      position.setY(i,standardUpperHeight(position.getY(i),SHEER(x),proportions));
-      position.setZ(i,position.getZ(i)*breadth);
-      // Transform the smooth normal with the inverse transpose of the deformation.
-      const ny=normal.getY(i)/rise,nx=normal.getX(i)-ny*(1-rise)*slope,nz=normal.getZ(i)/breadth;
-      const norm=Math.hypot(nx,ny,nz)||1;
-      normal.setXYZ(i,nx/norm,ny/norm,nz/norm);
-    }
-    upper.computeBoundingSphere();
-    if(upper.boundingBox)upper.computeBoundingBox();
-    sharedGeometries.add(upper);
-    return [upper,key];
-  });
-  standardUpperGeometry.set(proportions,parts);
-  return parts;
+const standardPartNames={rail:'Main deck guardrails',terrace:'Upper terrace decking',frame:'Window mullions',mast:'Raked signal mast'};
+function standardUpperPoint(x,y,z,proportions){
+  const [along,height,across]=formPoint(x,y,z);
+  return [along,standardUpperHeight(height,SHEER(along),proportions),across*proportions.breadth];
 }
-function makeYacht(k,L=50,band=false,player=false,proportions){
+function formStandardPart(geometry,point){
+  const position=geometry.attributes.position;
+  for(let i=0;i<position.count;i++)position.setXYZ(i,...point(position.getX(i),position.getY(i),position.getZ(i)));
+  geometry.computeVertexNormals();smoothNormals(geometry);
+  return geometry;
+}
+function yachtRod(from,to,radius,top=radius,sides=6){
+  const [ax,ay,az]=from,[bx,by,bz]=to,dx=bx-ax,dy=by-ay,dz=bz-az;
+  const length=Math.hypot(dx,dy,dz),tilt=Math.atan2(Math.hypot(dx,dz),dy),yaw=Math.atan2(dx,dz);
+  return new T3.CylinderGeometry(top,radius,length,sides,1,true)
+    .rotateX(tilt).rotateY(yaw).translate((ax+bx)*.5,(ay+by)*.5,(az+bz)*.5);
+}
+function standardGuardrails(length){
+  const scale=length/50,railHeight=1.04/scale,radius=.028/scale;
+  const rim=new T3.Shape(deckPts.map(({x,y})=>new T3.Vector2(x*.992,y*.98)));
+  rim.closePath();
+  const stations=rim.getSpacedPoints(Math.ceil(rim.getLength()*scale/2.3)).slice(0,-1);
+  const at=({x,y},height)=>{const base=3.38+SHEER(x);return [rakeX(x,base),base+height,y];};
+  const rods=[];
+  for(let i=0;i<stations.length;i++){
+    const a=stations[i],b=stations[(i+1)%stations.length];
+    if(a.x<-22.4&&b.x<-22.4&&Math.abs(a.y+b.y)<1.7)continue; // boarding gap at the stern
+    rods.push(yachtRod(at(a,0),at(a,railHeight),radius*1.16));
+    rods.push(yachtRod(at(a,railHeight),at(b,railHeight),radius));
+    rods.push(yachtRod(at(a,railHeight*.54),at(b,railHeight*.54),radius*.76));
+  }
+  return mergeGeometries(rods);
+}
+function standardYachtGeometry(proportions,length,beam){
+  if(!proportions)return YG_DRAW;
+  if(standardUpperGeometry.has(proportions))return standardUpperGeometry.get(proportions);
+  const point=(x,y,z)=>standardUpperPoint(x,y,z,proportions);
+  const scale=length/50,widthScale=beam/9.4;
+  const parts=[...standardHullParts,[YG[1][0],'trim'],[standardGuardrails(length),'rail']];
+  const terraces=[];
+  for(const [index,{aft,fore,half,radius}] of proportions.houses.entries()){
+    const {base,lip,roof,sill,lintel,paint}=standardDeckLevels[index],span=fore-aft;
+    parts.push([formStandardPart(slabG(rrD(aft,-half,span,2*half,radius),lip,base,2),point),paint]);
+    parts.push([formStandardPart(canopyG(rrD(aft-1.1,-half-.26,span+1.96,2*(half+.26),radius+.16),roof,lip),point),'s2']);
+    if(index<2){
+      const inset=rrD(aft-.69,-half+.08,span+1.11,2*(half-.08),radius+.08);
+      terraces.push(formStandardPart(slabG(inset,roof+.033,roof+.014),point));
+    }
+    const glazing=rrShape(aft-.042,-half-.042,span+.084,2*half+.084,radius+.042);
+    parts.push([formStandardPart(slabG(new T3.Shape(glazing.getSpacedPoints(128).slice(0,-1)),lintel,sill,2),point),'glass']);
+    const bayCount=Math.round(glazing.getLength()*scale/2.65);
+    for(const {x,y:z} of glazing.getSpacedPoints(bayCount).slice(0,-1)){
+      parts.push([yachtRod(point(x,sill+.01,z),point(x,lintel-.01,z),.033/scale),'frame']);
+    }
+  }
+  const terrace=mergeGeometries(terraces),terracePositions=terrace.attributes.position;
+  const plankUV=new Float32Array(terracePositions.count*2);
+  for(let i=0;i<terracePositions.count;i++){
+    plankUV[i*2]=terracePositions.getX(i)*scale/4.8;
+    plankUV[i*2+1]=terracePositions.getZ(i)*widthScale/1.2;
+  }
+  terrace.setAttribute('uv',new T3.Float32BufferAttribute(plankUV,2));
+  parts.push([terrace,'terrace']);
+  const mast=proportions.mast,roof=standardDeckLevels[2].roof;
+  parts.push([yachtRod(point(mast.foot,roof-.14,0),point(mast.top,mast.height,0),.29,.14,10),'mast']);
+  const yardPoint=(mast.foot+mast.top)/2,yardHeight=(roof+mast.height)/2+.12;
+  parts.push([yachtRod(point(yardPoint,yardHeight,-.91),point(yardPoint,yardHeight,.91),.048,.048),'s3']);
+  const domeX=mast.foot-1.14,domeSize=mast.dome;
+  for(const side of [-1,1]){
+    const [x,y,z]=point(domeX,roof+.10,side*1.14),size=domeSize/scale;
+    parts.push([new T3.SphereGeometry(1,16,12).scale(size,size,domeSize/widthScale).translate(x,y+size*.90,z),'s2']);
+  }
+  const {aft,half,length:poolLength}=proportions.pool;
+  const deckPoint=(x,y,z)=>[rakeX(x,y+SHEER(x)),y+SHEER(x),z];
+  parts.push([formStandardPart(slabG(rrD(aft,-half,poolLength,2*half,.48),3.50,3.34),deckPoint),'s2']);
+  parts.push([formStandardPart(slabG(rrD(aft+.12,-half+.12,poolLength-.24,2*half-.24,.37),3.505,3.49),deckPoint),'pool']);
+  const batches=batchYachtParts(parts);
+  for(const [geometry] of batches)sharedGeometries.add(geometry);
+  standardUpperGeometry.set(proportions,batches);
+  return batches;
+}
+function makeYacht(k,L=50,band=false,player=false,proportions,beam=9.4){
   const g=new T3.Group(),mats={hull:antifoul(k.hull),rim:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),trim:Object.assign(M(k.trim,.5),{side:T3.DoubleSide}),deck:Object.assign(M(k.deck,.85),{side:T3.DoubleSide,map:teakTex}),deckEdge:Object.assign(M(k.rim||k.hull,.45),{side:T3.DoubleSide}),s1:M(k.s1,.5),s2:M(k.s2,.45),s3:M(k.s3,.5),pocket:M('#141a20',.5),glass:Object.assign(M('#0c1821',.12,'#1c2633'),{side:T3.DoubleSide}),pool:M('#3fb6cf',.2,'#0b3a44')};
   if(player){
     const hull=mats.hull;
@@ -2123,14 +2187,27 @@ function makeYacht(k,L=50,band=false,player=false,proportions){
     }
     mats.glass=ownGlass;
   }
-  for(const [geo,key] of standardYachtGeometry(proportions))g.add(new T3.Mesh(geo,mats[key]));
+  if(proportions){
+    mats.rail=M('#a7b3ba',.35);mats.frame=M('#425660',.42);mats.mast=M(k.trim,.43);mats.terrace=mats.deck;
+  }
+  for(const [geo,key] of standardYachtGeometry(proportions,L,beam)){
+    const mesh=new T3.Mesh(geo,mats[key]);mesh.name=standardPartNames[key]??'';g.add(mesh);
+  }
   const [fittingFaces,fittingRims]=hullFittingBatches[band?1:0];
   g.add(new T3.Mesh(fittingFaces,mats.pocket),new T3.Mesh(fittingRims,M('#3c464e',.55)));
   g.add(new T3.Mesh(portholeGeo(L),mats.pocket));
   const rd=new T3.Mesh(RADAR_G,mats.s2);rd.position.set(...formPoint(2.6,11.27,0));
   if(proportions){
-    rd.position.y=standardUpperHeight(rd.position.y,SHEER(rd.position.x),proportions);
+    const {mast,houses}=proportions,bridge=houses[2];
+    const point=(x,y,z)=>standardUpperPoint(x,y,z,proportions);
+    rd.position.set(...point(mast.top+.18,mast.height-.25,0));
     rd.scale.x=rd.scale.y=Math.sqrt(50/L);
+    g.userData.runningLights={
+      side:point(bridge.fore-1.7,10.62,bridge.half+.26),
+      mast:point(mast.top,mast.height+.10,0),
+      stern:point(houses[0].aft-.77,6.12,0),
+      anchor:point(bridge.aft+.72,10.62,0)
+    };
   }
   rd.rotation.y=Math.random()*6;g.add(rd);g.userData.radar=rd;
   return g;
@@ -2149,7 +2226,7 @@ function showNearbyYachts(peers){
     if(yacht?.ship!==peer.ship){
       if(yacht)disposeTransientGroup(yacht.mesh);
       const paint=peer.ship==='luminance'?{...OWN,hull:'#253144'}:peer.ship==='gow'?{...OWN,hull:'#233c52'}:OWN;
-      const mesh=makeYacht(paint,spec.L,false,false,standardYachtProportions(peer.ship));
+      const mesh=makeYacht(paint,spec.L,false,false,standardYachtProportions(peer.ship),spec.B);
       mesh.scale.set(spec.L/50,spec.L/50,spec.B/9.4);mesh.rotation.order='YZX';
       const flag=new T3.Mesh(onlineFlagGeometry,onlineFlagMaterial);
       flag.position.set(2,13,0);mesh.add(flag);scene3.add(mesh);
@@ -2609,7 +2686,7 @@ function buildOwn(){
   ownModelImported=Boolean(model);
   if(model) ownModel=model.group;
   else{
-    ownModel=shipId==='gow'?makeGow():makeYacht(OWN,proportions?LEN:50,false,true,proportions);
+    ownModel=shipId==='gow'?makeGow():makeYacht(OWN,proportions?LEN:50,false,true,proportions,BEAM);
     ownModel.scale.set(SL,hs,SB);
     const tunnels=SHIPS[shipId].tunnels;
     if(tunnels)stockTunnelOutlets=addStockTunnels(ownModel,tunnels);
@@ -2659,15 +2736,15 @@ function buildOwn(){
     }
     anchMast.position.set(...model.anchorPoleMount);
   }else{
-    const upperY=([x,y])=>hs*(proportions?standardUpperHeight(y,SHEER(x),proportions):y);
-    const fp=formPoint(13,6.3,3.9),lightAcross=fp[2]*SB*(proportions?.breadth??1);
-    lampP.position.set(fp[0]*SL,upperY(fp),-lightAcross);lampS.position.set(fp[0]*SL,upperY(fp),lightAcross);
+    const mounts=ownModel.userData.runningLights;
+    const fp=mounts?.side??formPoint(13,6.3,3.9),lightAcross=fp[2]*SB;
+    lampP.position.set(fp[0]*SL,fp[1]*hs,-lightAcross);lampS.position.set(fp[0]*SL,fp[1]*hs,lightAcross);
     const hx=rakeX(hawseSocketX,hawseSocketY)*SL,hy=hawseSocketY*hs,hz=hawseSocketZ*SB;
     anchorHawse[0].position.set(hx,hy,-hz);anchorHawse[1].position.set(hx,hy,hz);
     anchorHawse[0].userData.yaw=-HAWSE.yaw;anchorHawse[1].userData.yaw=HAWSE.yaw;
-    const fm=formPoint(2.6,11.75,0),fa=formPoint(-17.15,5.95,0);
-    lampM.position.set(fm[0]*SL,upperY(fm),0);lampA.position.set(fa[0]*SL,upperY(fa),0);
-    anchMast.position.set(-8*SL,upperY([-8,10.65]),0);
+    const fm=mounts?.mast??formPoint(2.6,11.75,0),fa=mounts?.stern??formPoint(-17.15,5.95,0),ap=mounts?.anchor??[-8,10.65];
+    lampM.position.set(fm[0]*SL,fm[1]*hs,0);lampA.position.set(fa[0]*SL,fa[1]*hs,0);
+    anchMast.position.set(ap[0]*SL,ap[1]*hs,0);
   }
   anchorGear.sockets=anchorHawse.map(({position:{x,z}})=>[x,z]);
   anchMast.scale.x=anchMast.scale.z=1;
@@ -3136,7 +3213,7 @@ const trailFoamMat=new T3.ShaderMaterial({uniforms:{map:{value:trailTex},uC:{val
   vertexShader:TRAIL_FOAM_VERT,
   fragmentShader:TRAIL_FOAM_FRAG});
 const trailFoam=new T3.Mesh(trailMesh.geometry,trailFoamMat);trailFoam.frustumCulled=false;trailFoam.renderOrder=2;trailFoam.visible=false;fScene.add(trailFoam);
-const TRAIL_FOAM=.62;
+const TRAIL_FOAM=.56;
 // Rebuild the moving wave profile from the same world-space strips. Foam can linger, but the heights never accumulate.
 const wakeRidgeRT=new T3.WebGLRenderTarget(WAKE_RIDGE_RES,WAKE_RIDGE_RES,{
   minFilter:T3.LinearFilter,magFilter:T3.LinearFilter,depthBuffer:false,stencilBuffer:false,
@@ -3544,8 +3621,14 @@ function build3D(){
   lvG.add(createPier66Scene(T3,SHARED_HARBOUR.palms).group,
     createFortLauderdaleScenery(T3,FORT_LAUDERDALE_DISTRICTS));
   for(const o of obstacles){
-    if(o.kind==='boat'){const moored=!o.tr;o.mesh=makeYacht(o.look,o.l);o.mesh.scale.set(o.l/50,o.l/50,o.b/9.4);o.mesh.rotation.order='YZX';lvG.add(o.mesh);
-      if(moored)o.lines=sceneryMooring(o);
+    if(o.kind==='boat'){
+      if(o.tr)o.mesh=createHarbourLaunch(T3,o.l,o.b,o.tr.launch);
+      else{
+        o.mesh=makeYacht(o.look,o.l);
+        o.mesh.scale.set(o.l/50,o.l/50,o.b/9.4);
+        o.lines=sceneryMooring(o);
+      }
+      o.mesh.rotation.order='YZX';lvG.add(o.mesh);
       continue;}
     if(o.kind==='isle'){ // sand shelving into the water, a grassy top
       const sg=new T3.CylinderGeometry(o.ir*.86,o.ir*1.12,3.4,32),gg=new T3.CylinderGeometry(o.ir*.55,o.ir*.7,.5,32);
@@ -4663,7 +4746,11 @@ function hud(){
   hudFast();const now=performance.now();if(now-hudLast<1000/15)return;hudLast=now;
   setReadoutText($('bTime'),fmt(S.t));$('dmgBar').style.width=(100-S.damage)+'%';$('dmgBar').style.background=S.damage>60?'var(--port)':S.damage>25?'var(--accent)':'var(--stbd)';setReadoutAttribute(hullMeter,'aria-valuenow',Math.round(100-S.damage));
   const {vx,vy}=playerContact();
-  setReadoutText($('iSpd').firstChild,(Math.hypot(vx,vy)*KN).toFixed(1));
+  const speed=Math.hypot(vx,vy)*KN,speedReadout=$('iSpd');
+  const speedLimit=!reefRun&&inHarbour(S.x,S.y)?navCache.advice.speedLimit:null;
+  setReadoutText(speedReadout.firstChild,speed.toFixed(1));
+  speedReadout.toggleAttribute('data-over-limit',speedLimit!=null&&speed>speedLimit+.3);
+  setReadoutAttribute(speedReadout,'title',speedLimit==null?'Speed over ground':`Speed over ground · ${speedLimit} kn harbour advisory`);
   setReadoutText($('iBow'),lat((S.v+S.r*20*SL)*KN));setReadoutText($('iStern'),lat((S.v-S.r*22*SL)*KN));
   setReadoutText($('iRud'),Math.round(Math.abs(S.rud))+'°'+(S.rud<0?' P':S.rud>0?' S':''));$('rudN').style.transform='rotate('+S.rud+'deg)';setReadoutAttribute($('rudN'),'data-side',S.rud<0?'port':S.rud>0?'stbd':'');
   setReadoutText($('iHdg'),String(Math.round((((S.psi/D2R+90)%360)+360)%360)%360).padStart(3,'0')+'°');
@@ -4815,12 +4902,12 @@ function advanceDeckWork(dt){
     }
   }
 }
-function yachtViewDistance(view,yaw,tilt){
+function yachtViewDistance(view,yaw,tilt,fov=overviewFov,horizontal=.90,verticalFit=.86){
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(tilt),sp=Math.sin(tilt);
-  const tangent=Math.tan(overviewFov*D2R/2);
+  const tangent=Math.tan(fov*D2R/2);
   const width=Math.max(AW*.30,AW-2*Math.abs(viewOffsetX));
   const height=Math.max(AH*.24,AH-botH);
-  const fitX=tangent*width/AH*.90,fitY=tangent*height/AH*.86;
+  const fitX=tangent*width/AH*horizontal,fitY=tangent*height/AH*verticalFit;
   let distance=0;
   for(const [x,y,z] of view.corners){
     const along=x*sy+z*cy,across=x*cy-z*sy;
@@ -4898,7 +4985,6 @@ function drawFrame(now){
   {const ok=active&&S.px!==undefined&&Math.hypot(S.x-S.px,S.y-S.py)<5,al=ok?clamp(acc/FIXED_STEP,0,1):1;RX=ok?S.px+(S.x-S.px)*al:S.x;RY=ok?S.py+(S.y-S.py)*al:S.y;RP=ok?S.ppsi+(S.psi-S.ppsi)*al:S.psi;}
   if(!isFinite(cam.x+cam.y)){cam.x=S.x;cam.y=S.y;}
   updateSurfaceFoam(dt);
-  const VW=AW;
   // leave ripples where the hull has been
   if(active&&dt>0){const sp=Math.hypot(S.u,S.v),c0=Math.cos(S.psi),s0=Math.sin(S.psi);
     if(sp>.13&&(Math.hypot(S.x-wkX,S.y-wkY)>2.2||T-wkT>.9)){
@@ -4915,12 +5001,13 @@ function drawFrame(now){
     if(S.cineDone)start.endFramed=true;
   }
   const view=S.cineT==null||reduceMotion?yachtCamera:null,eye=view?.wing??view?.bridge,snap=snapYachtCamera;
+  const exploreFrame=explore&&!view&&S.cineT==null?exploreViewBounds:null;
   const split=view?.split?wingSplitLayout():null;
   snapYachtCamera=false;
   const cs=Math.cos(RP),sn=Math.sin(RP);
   const portrait=AW<AH*.8;
   const [,paneY,paneWidth,paneHeight]=split?.forward??[0,0,AW,AH];
-  const fov=view?.wing?wingFov(paneWidth,paneHeight):eye?clamp((portrait?52:46)/Math.sqrt(zoomMul),27,68):overviewFov;
+  const fov=view?.wing?wingFov(paneWidth,paneHeight):eye?clamp((portrait?52:46)/Math.sqrt(zoomMul),27,68):exploreFrame?exploreFov:overviewFov;
   camera.up.set(0,1,0);
   S.shake=Math.max(0,S.shake-dt*2.5);
   if(eye){
@@ -4941,17 +5028,25 @@ function drawFrame(now){
       wingAftCamera.lookAt(cam.x+Math.cos(aftHeading)*reach,camLookY,cam.y+Math.sin(aftHeading)*reach);
     }
   }else{
-    const ld=view?0:Math.min(1.2,camD/160);
-    const lx=RX+(S.u*cs-S.v*sn)*ld+camOff.x+(view?view.x*cs-view.z*sn:0);
-    const ly=RY+(S.u*sn+S.v*cs)*ld+camOff.y+(view?view.x*sn+view.z*cs:0);
+    const focus=view??exploreFrame,ld=view?0:exploreFrame?.48:Math.min(1.2,camD/160);
+    const lx=RX+(S.u*cs-S.v*sn)*ld+camOff.x+(focus?focus.x*cs-focus.z*sn:0);
+    const ly=RY+(S.u*sn+S.v*cs)*ld+camOff.y+(focus?focus.x*sn+focus.z*cs:0);
     const k=snap?1:1-Math.exp(-rdt*3);
     cam.x+=(lx-cam.x)*k;cam.y+=(ly-cam.y)*k;
     yawE=rotv+(chase?Math.atan2(-cs,-sn):0);
     pitchE+=((topDown?1.5:pitch)-pitchE)*(snap?1:1-Math.exp(-rdt*4));
-    camLookY+=((view?.y??4)-camLookY)*(snap?1:1-Math.exp(-rdt*4));
-    const dist=Math.hypot(slip.x-S.x,slip.y-S.y),near=clamp((dist-50)/140,0,1);
-    const dT=view?yachtViewDistance(view,yawE+RP,pitchE)/zoomMul:
-      (95+120*near)*clamp(Math.pow(SL,.7),.4,1.6)*(.7+.55*Math.sin(pitchE))/zoomMul*clamp(.62*AH/VW,1,1.8);
+    camLookY+=((focus?.y??4)-camLookY)*(snap?1:1-Math.exp(-rdt*4));
+    let distance;
+    if(view)distance=yachtViewDistance(view,yawE+RP,pitchE);
+    else if(exploreFrame){
+      // Fit the whole yacht without making a larger hull occupy the same area as a smaller one.
+      const size=clamp((LEN-50)/90,0,1);
+      distance=Math.max(1.18*LEN,yachtViewDistance(exploreFrame,yawE+RP,pitchE,exploreFov,.69+.20*size,.64+.16*size));
+    }else{
+      const near=clamp((Math.hypot(slip.x-S.x,slip.y-S.y)-50)/140,0,1);
+      distance=(95+120*near)*clamp(Math.pow(SL,.7),.4,1.6)*(.7+.55*Math.sin(pitchE))*clamp(.62*AH/AW,1,1.8);
+    }
+    const dT=distance/zoomMul;
     camD+=(dT-camD)*(snap?1:1-Math.exp(-rdt*2));
     const sh=reduceMotion?0:S.shake*1.2,cp=Math.cos(pitchE);
     camera.position.set(cam.x+Math.sin(yawE)*cp*camD+rnd(-sh,sh),camLookY+Math.sin(pitchE)*camD+rnd(-sh,sh),cam.y+Math.cos(yawE)*cp*camD);
@@ -5266,7 +5361,7 @@ cv.addEventListener('wheel',e=>{
 },{passive:false});
 // view: drag orbits, right-drag (or shift-drag) pans, two fingers twist and pinch, double-click resets
 const camOff={x:0,y:0},pts=new Map();let g2=null;
-function yachtViewBounds(){
+function yachtViewBounds(overview=false){
   const min=new T3.Vector3(Infinity,Infinity,Infinity),max=new T3.Vector3(-Infinity,-Infinity,-Infinity);
   const matrix=new T3.Matrix4(),corners=[];
   let part;
@@ -5284,12 +5379,12 @@ function yachtViewBounds(){
     part??=geometry.boundingBox.clone();
     part.copy(geometry.boundingBox).applyMatrix4(matrix.multiplyMatrices(local,object.matrixWorld));
     min.min(part.min);max.max(part.max);
-    includeVisibleBounds(part.min,part.max);
+    if(!overview)includeVisibleBounds(part.min,part.max);
   });
-  if(!corners.length){
+  if(!Number.isFinite(max.y)){
     min.set(-LEN/2,0,-BEAM/2);max.set(LEN/2,11.75*SL,BEAM/2);
-    includeVisibleBounds(min,max);
   }
+  if(!corners.length)includeVisibleBounds(min,max);
   const x=(min.x+max.x)/2,z=(min.z+max.z)/2,y=Math.max(4,max.y*.43);
   return {x,y,z,minZ:min.z,maxZ:max.z,corners:corners.map(([px,py,pz])=>[px-x,py-y,pz-z])};
 }
@@ -5307,13 +5402,15 @@ function stockBridgeHeight(fraction,height){
 const bridgeWingStations={gow:[.151,11.55],ziggy:[.12,13.6],luminance:[.075,18.5]};
 const bridgeStations={gow:[.179,12.61],ziggy:[.161,15.45],luminance:[.103,20.5]};
 function yachtWing(view,side){
-  const [fraction,height]=(previewHull()&&bridgeWingStations[shipId])||[.057,stockBridgeHeight(.057,10.4)];
+  const stockStation=standardYachtProportions(shipId)?.camera.wing??.057;
+  const [fraction,height]=(previewHull()&&bridgeWingStations[shipId])||[stockStation,stockBridgeHeight(stockStation,10.5)];
   const station=LEN*fraction;
   const edge=Math.max(BEAM/2,side<0?-view.minZ:view.maxZ,previewHull()?.deckEdge(station)||0);
   return {station,across:side*(edge+clamp(BEAM*.11,1.05,2.4)),height};
 }
 function yachtBridge(){
-  const [fraction,height]=(previewHull()&&bridgeStations[shipId])||[.103,stockBridgeHeight(.103,11.25)];
+  const stockStation=standardYachtProportions(shipId)?.camera.bridge??.103;
+  const [fraction,height]=(previewHull()&&bridgeStations[shipId])||[stockStation,stockBridgeHeight(stockStation,11.25)];
   return {station:LEN*fraction,across:0,height};
 }
 function updateViewButtons(announce=true){
@@ -5419,7 +5516,12 @@ cv.addEventListener('pointermove',e=>{
   forgetPointer(cv,e.pointerId);g2=null;
 }));
 cv.addEventListener('contextmenu',e=>e.preventDefault());
-cv.addEventListener('dblclick',()=>{if(cv.inert)return;if(S.cineT==null)exitYachtView(false);camOff.x=camOff.y=0;zoomMul=1;rotv=0;pitch=.27;topDown=false;chase=false;invalidateFrame();});
+function resetOverview(){
+  camOff.x=camOff.y=0;zoomMul=1;topDown=false;chase=explore;
+  rotv=explore?-.39:0;pitch=explore?.40:.27;
+  snapYachtCamera=true;
+}
+cv.addEventListener('dblclick',()=>{if(cv.inert)return;if(S.cineT==null)exitYachtView(false);resetOverview();invalidateFrame();});
 
 function setMooringSection(section){
   const panels={anchors:'anchorBody',lines:'lnBody',fenders:'fenderBody',view:'viewBody',gear:'gearBody'};
@@ -5642,7 +5744,7 @@ function setShip(id){
   setShipParams(id);
   const rudderLimit=helmRudderLimit();
   RUD.min=-rudderLimit;RUD.max=rudderLimit;
-  buildOwn();$('spec').textContent='';
+  buildOwn();exploreViewBounds=yachtViewBounds(true);$('spec').textContent='';
   vesselSelect.value=id;
   pick(lvI,canalRun?'canal':reefRun?'reef':explore);
 }
@@ -5732,7 +5834,7 @@ function start(){
   if(pendingShip)return;
   releaseControls();paused=false;
   exitYachtView();
-  camOff.x=camOff.y=0;$('menu').hidden=true;$('help').hidden=true;$('result').hidden=true;
+  resetOverview();$('menu').hidden=true;$('help').hidden=true;$('result').hidden=true;
   reset();state='play';acc=0;setPaused(false,false);refreshModalState(glc);
   toast(canalRun?HARBOUR_CANAL.sub:explore?'Fort Lauderdale · '+slip.name:reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
 }

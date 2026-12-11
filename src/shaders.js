@@ -399,8 +399,8 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     g+=sideN*(uW[0].w*.55+uSlop*.3)*nearH*incid*.45*sin(3.6*max(hd0,0.)-uT*3.4+swPh);
     // short wind ripples: lighting only, faded with distance
     vec3 V=normalize(cameraPosition-vP);
-    float foot=max(.001,max(length(alongDX),length(alongDY))),lam=foot<1.7?3.2:0.,amp=uDet*.05*(1.-.75*hollow);
-    if(lam>2.*foot){float stir=exp(-max(length(p-uShip.xy)-uHull.x,0.)/22.);vec2 pos=p+(4.+7.*stir)*vec2(noise(p*.06+uT*.04),noise(p*.06+5.3-uT*.04))+stir*3.*vec2(noise(p*.31-uT*.2),noise(p*.29+4.2+uT*.18));float am=.45+1.1*noise(p*.11-uT*.05);
+    float foot=max(.001,max(length(alongDX),length(alongDY))),lam=foot<1.4?2.65:0.,amp=uDet*.036*(1.-.75*hollow);
+    if(lam>2.*foot){float stir=exp(-max(length(p-uShip.xy)-uHull.x,0.)/22.);vec2 pos=p+(2.8+3.2*stir)*vec2(noise(p*.06+uT*.04),noise(p*.06+5.3-uT*.04))+stir*1.7*vec2(noise(p*.31-uT*.2),noise(p*.29+4.2+uT*.18));float am=.58+.84*noise(p*.11-uT*.05);
     for(int i=0;i<9;i++){if(lam<=2.*foot||float(i)>=uRippleCount)break;float fi=float(i);vec2 d=rot(uWind,sin(fi*2.4+.6)*(.5+.06*fi));
       float k=6.2832/lam,x=k*dot(d,pos)-k*1.25*sqrt(lam)*uT+fi*1.7,w=exp(sin(x)-1.),dx=w*cos(x);
       g+=amp*am*(.45+.55*sh)*k*dx*d*smoothstep(2.,6.,lam/foot);pos-=d*dx*lam*.08;lam*=.7;amp*=.74;}}
@@ -468,11 +468,11 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
           float knots=noise(vec2(flow.x*2.8,flow.y*4.1+2.0*fold));
           grain=mix(grain,smoothstep(.22,.83,.55*fold+.45*knots),detail);
         }
-        vec3 bubbles=mix(vec3(.043,.23,.34),vec3(.105,.39,.46),shallow);
-        bubbles+=vec3(.024,.047,.043)*bowShare;
+        vec3 bubbles=mix(vec3(.048,.19,.27),vec3(.11,.32,.38),shallow);
+        bubbles+=vec3(.021,.037,.035)*bowShare;
         bubbles*=.62+.62*grain;
-        bubbles+=vec3(.065,.16,.15)*smoothstep(.54,.93,grain)*shallow;
-        float opacity=(.67+.21*grain)*(1.-exp(-density*3.2))*smoothstep(.001,.022,density)
+        bubbles+=vec3(.062,.12,.12)*smoothstep(.54,.93,grain)*shallow;
+        float opacity=(.59+.22*grain)*(1.-exp(-density*3.0))*smoothstep(.001,.022,density)
           *(1.-.64*skyWeight)*(1.-smoothstep(1.4,2.8,foot));
         c=mix(c,bubbles*(.74+.26*max(dot(n,Ls),0.)),opacity);
       }
@@ -589,7 +589,7 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
         float crestFoam=mix(.70,.93,smoothstep(.025,.26,vSternShape.x));
         float foam=clamp(white+lace*.85+fine,0.,1.)*(1.-.35*hollow)*mix(1.,crestFoam,sternFoam);
         float churn=smoothstep(.05,.5,fm.g*2.2)*(.55+.45*noise(vQ*2.1)),lit=(1.-.68*uNight)*(.7+.3*max(dot(n,uSun),0.));
-        c=mix(c,vec3(.1,.3,.31)*lit,smoothstep(.05,.9,dens)*.55*(1.-foam)); /* bubbly water glows pale turquoise under the foam */
+        c=mix(c,vec3(.12,.24,.26)*lit,smoothstep(.05,.9,dens)*.45*(1.-foam));
         /* churned water: darker, deeper blue-green where the thrust has stirred it, never sand */
         vec3 chc=vec3(.07,.21,.23)*(1.-.7*uNight);
         c=mix(c,chc,clamp(churn*.5,0.,.7)*(1.-foam*.6));

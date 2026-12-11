@@ -64,6 +64,30 @@ test('the shared map keeps the measured Pier 66 core, with open water between ev
   }
 });
 
+test('moving harbour launches keep their planned metre dimensions and low working bridge', t => {
+  const game = createGameHarness({width:393,height:760,coarse:true});
+  t.after(() => game.close());
+  game.click('exploreMode');
+  game.click('go');
+  const launches = game.read(`obstacles.filter(boat=>boat.tr).map(boat=>{
+    const local = boat.mesh.clone();
+    local.position.set(0,0,0);
+    local.rotation.set(0,0,0);
+    const dimensions = new T3.Box3().setFromObject(local,true).getSize(new T3.Vector3());
+    return {name:local.name,dimensions:dimensions.toArray(),length:boat.l,beam:boat.b,
+      airDraft:new T3.Box3().setFromObject(local,true).max.y,
+      hull:local.children[0].name,drawables:local.children.length};
+  })`);
+  assert.deepEqual(launches.map(boat => boat.name), ['Harbour pilot launch','Harbour patrol launch']);
+  for (const boat of launches) {
+    assert.ok(Math.abs(boat.dimensions[0] - boat.length) < .001, 'rendered length matches the collision length');
+    assert.ok(Math.abs(boat.dimensions[2] - boat.beam) < .001, 'rendered beam matches the collision beam');
+    assert.ok(boat.airDraft < 4.5, 'working launches have a low single wheelhouse');
+    assert.equal(boat.hull, 'Deep-V workboat hull');
+    assert.ok(boat.drawables <= 4, 'traffic shares a small draw-call budget');
+  }
+});
+
 test('all five vessel choices have room at their own berth and on the route in', () => {
   const { obstacles } = site(buildSharedHarbour);
   const names = new Set();

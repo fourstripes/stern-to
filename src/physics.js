@@ -17,6 +17,13 @@ export function createVesselPhysics(ship) {
   const surgeLinear = 3000 * areaScale, vMax = ship.kn / KNOTS_PER_METRE_PER_SECOND, thrustAtTop = .6 * ship.kW * 1e3 / vMax;
   const thrustFade = Math.max(0, (ship.tA - thrustAtTop) / vMax);
   const surgeQuadratic = (2 * thrustAtTop - surgeLinear * vMax) / (vMax * vMax);
+  // Sustained sternway piles up water against the broad transom. Fit the
+  // extra drag at full astern and ease it in beyond harbour speeds so the
+  // screws retain their bite at low speed and when braking from headway.
+  const sternway = (ship.asternKnots ?? ship.kn * .55) / KNOTS_PER_METRE_PER_SECOND;
+  const sternWaveStart = sternway * .68;
+  const sternWaveDrag = Math.max(0, 2 * (ship.tS - thrustFade * sternway)
+    - (surgeLinear + surgeQuadratic * sternway) * sternway) / (sternway - sternWaveStart) ** 2;
   // Solve for the shaft speed where both idle-ahead propellers balance hull drag.
   const idleSpeed = IDLE_AHEAD_KNOTS / KNOTS_PER_METRE_PER_SECOND;
   const idleDrag = (surgeLinear + surgeQuadratic * idleSpeed) * idleSpeed;
@@ -40,7 +47,7 @@ export function createVesselPhysics(ship) {
     // Propeller thrust falls away as the boat gathers way (T = T0 n|n| - k |n| u). k and the quadratic hull drag are
     // fitted so that, at full power and the rated top speed, thrust times speed is a realistic 60% of the engines'
     // shaft power. Bollard (standing) thrust, which is what you feel alongside, is unchanged.
-    thrustFade, surgeQuadratic,
+    thrustFade, surgeQuadratic, sternWaveStart, sternWaveDrag,
     swayLinear: 20000 * areaScale, swayQuadratic: 72000 * areaScale,
     yawLinear: 4e6 * yawScale, yawQuadratic: 1.6e8 * yawScale * lengthScale,
     yawSurge: 1.5e6 * yawScale,
@@ -58,7 +65,9 @@ export function vesselForces(model, state) {
   const { u, v, r } = state;
   // Each screw sees a different axial flow during a turn. Thrust falls as
   // local flow builds in the direction of thrust, and rises when braking.
-  let X = -model.surgeLinear * u - model.surgeQuadratic * u * Math.abs(u);
+  const sternWaveSpeed = Math.max(0, -u - model.sternWaveStart);
+  let X = -model.surgeLinear * u - model.surgeQuadratic * u * Math.abs(u)
+    + model.sternWaveDrag * sternWaveSpeed ** 2;
   let Y = -model.swayLinear * v - model.swayQuadratic * v * Math.abs(v);
   let N = -model.yawLinear * r - model.yawQuadratic * r * Math.abs(r)
     - model.yawSurge * Math.abs(u) * r;

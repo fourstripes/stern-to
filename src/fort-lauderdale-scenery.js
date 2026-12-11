@@ -323,3 +323,111 @@ export function createFortLauderdaleScenery(THREE, districts) {
   }
   return group;
 }
+
+// Harbour traffic is a working launch. Its local coordinates are already metres,
+// so the scene can use the same length and beam as traffic planning and collision.
+export function createHarbourLaunch(THREE, length, beam, type = 'pilot') {
+  const group = new THREE.Group();
+  const patrol = type === 'patrol';
+  group.name = patrol ? 'Harbour patrol launch' : 'Harbour pilot launch';
+  const hullPaint = patrol ? '#b9c6c6' : '#253d4d';
+  const deckPaint = '#a8afab';
+  const cabinPaint = patrol ? '#e9e9e0' : '#db7b41';
+  const trim = '#273843';
+  const half = beam / 2;
+  const shape = [
+    [-.5,.78,1.13], [-.46,.93,1.18], [-.27,1,1.21], [.06,.98,1.28],
+    [.23,.91,1.38], [.36,.66,1.53], [.45,.37,1.66], [.49,.13,1.72], [.5,0,1.74]
+  ];
+  const positions = [], colors = [], indices = [];
+  const color = new THREE.Color();
+  const vertex = (x, y, z, paint) => {
+    positions.push(x, y, z);
+    color.set(paint);
+    colors.push(color.r, color.g, color.b);
+  };
+  const quad = (a,b,c,d) => indices.push(a,b,c,c,b,d);
+  for (const [station, width, sheer] of shape) {
+    const w = width * half, x = station * length;
+    vertex(x, sheer, -w, deckPaint);
+    vertex(x, sheer - .15, -w, '#272e33');
+    vertex(x, sheer - .29, -w * .983, hullPaint);
+    vertex(x, -.16, -w * .83, hullPaint);
+    vertex(x, -.99 + (1 - width) * .94, 0, '#212b31');
+    vertex(x, -.16, w * .83, hullPaint);
+    vertex(x, sheer - .29, w * .983, hullPaint);
+    vertex(x, sheer - .15, w, '#272e33');
+    vertex(x, sheer, w, deckPaint);
+  }
+  const ring = 9;
+  for (let start = ring; start < shape.length * ring; start += ring) {
+    for (let side = 0; side < ring; side++) {
+      const next = (side + 1) % ring;
+      quad(start - ring + side, start + side, start - ring + next, start + next);
+    }
+  }
+  for (let side = 1; side < ring - 1; side++) indices.push(0, side, side + 1);
+  const hull = new THREE.BufferGeometry();
+  hull.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  hull.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  hull.setIndex(indices);
+  hull.computeVertexNormals();
+  const hullMesh = new THREE.Mesh(hull,
+    new THREE.MeshStandardMaterial({vertexColors:true, roughness:.48}));
+  hullMesh.name = 'Deep-V workboat hull';
+  group.add(hullMesh);
+
+  const cabin = new THREE.Shape();
+  const afterEnd = -.31 * length, frontEnd = (patrol ? .13 : .2) * length;
+  const cabinWidth = beam * .65;
+  cabin.moveTo(afterEnd,1.12);
+  cabin.lineTo(frontEnd,1.19);
+  cabin.lineTo(frontEnd - .38,2.32);
+  cabin.lineTo(afterEnd + .24,2.32);
+  const bridge = new THREE.Shape();
+  bridge.moveTo(afterEnd + .24,2.32);
+  bridge.lineTo(frontEnd - .38,2.32);
+  bridge.lineTo(frontEnd - 1.08,3.15);
+  bridge.lineTo(afterEnd + .34,3.15);
+  const shell = (outline, paint, roughness, width, name) => {
+    const geometry = new THREE.ExtrudeGeometry(outline, {depth:width,bevelEnabled:false});
+    geometry.translate(0, 0, -width / 2);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({color:paint,roughness}));
+    mesh.name = name;
+    group.add(mesh);
+  };
+  shell(cabin,cabinPaint,.42,cabinWidth,'Wheelhouse structure');
+  shell(bridge,'#324b54',.23,cabinWidth - .08,'Raked wheelhouse glazing');
+
+  const roofLength = frontEnd - afterEnd - .59;
+  const roofX = (afterEnd + frontEnd) / 2 - .39;
+  const pieces = [
+    [roofX,3.24,0,roofLength,.19,cabinWidth + .18,cabinPaint],
+    [roofX,3.43,0,1.12,.18,.68,trim],
+    [roofX,3.89,0,.085,.77,.085,trim],
+    [roofX,4.28,0,.54,.11,.18,'#e6e4d7']
+  ];
+  for (const side of [-1,1]) {
+    const outer = side * cabinWidth / 2;
+    for (const at of [.19,.44,.70,.91]) {
+      pieces.push([afterEnd + at*(frontEnd-afterEnd-1.05),2.74,outer,.11,.83,.065,cabinPaint]);
+    }
+    pieces.push([(frontEnd + afterEnd) / 2,2.38,outer,.94,.12,.07,cabinPaint]);
+    // The end stanchions are kept inside the sheer, with a low open profile.
+    for (const station of [-.43,-.36,.265,.34]) {
+      const z = (station > .3 ? .58 : .79) * half * side;
+      pieces.push([station*length,station > 0 ? 1.88 : 1.53,z,.065,.72,.065,trim]);
+    }
+  }
+  const detail = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+    new THREE.MeshStandardMaterial({roughness:.48}),pieces.length);
+  const matrix = new THREE.Matrix4();
+  for (const [i, [x,y,z,w,h,d,paint]] of pieces.entries()) {
+    detail.setMatrixAt(i,matrix.makeScale(w,h,d).setPosition(x,y,z));
+    detail.setColorAt(i,color.set(paint));
+  }
+  detail.name = 'Wheelhouse framing and working deck fittings';
+  detail.computeBoundingSphere();
+  group.add(detail);
+  return group;
+}

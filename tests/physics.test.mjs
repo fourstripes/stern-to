@@ -17,6 +17,15 @@ for (const [id, ship] of Object.entries(ships)) {
     assert.ok(forceAt(5.9) > 0 && forceAt(6.1) < 0);
   });
 
+  test(`${id}: full astern reaches equilibrium well below cruise without limiting crash-stop thrust`, () => {
+    const forceAt = knots => vesselForces(model, { ...neutral, u: knots / 1.94384, v: 0, r: 0, rpm: [-1, -1] }).X;
+    assert.ok(ship.asternKnots <= .6 * ship.kn);
+    assert.ok(Math.abs(forceAt(-ship.asternKnots)) < 1e-8);
+    assert.ok(forceAt(-ship.asternKnots + .1) < 0 && forceAt(-ship.asternKnots - .1) > 0);
+    assert.equal(forceAt(0), -2 * ship.tS);
+    assert.ok(forceAt(5) < forceAt(0), 'Headway helps the screws arrest forward motion');
+  });
+
   test(`${id}: complete Coriolis coupling has zero kinetic power`, () => {
     for (const u of [-8, -.3, 0, 12]) for (const v of [-2, .4]) for (const r of [-.3, .17]) {
       const a = bodyAcceleration(model, { u, v, r }, { X: 0, Y: 0, N: 0 });
@@ -171,9 +180,11 @@ function fixture(t, id = 'super') {
 }
 
 const handlingBounds = {
-  super: { cruise: [15, 17], stop: [40, 70], seconds: [11, 18], diameter: [85, 130], yaw: 9, drift: [3, 9] },
-  ls: { cruise: [16, 18], stop: [65, 105], seconds: [17, 27], diameter: [140, 200], yaw: 6, drift: [2, 8] },
-  gow: { cruise: [19, 21], stop: [130, 175], seconds: [25, 38], diameter: [200, 260], yaw: 5, drift: [2, 8] }
+  super: { cruise: [15, 17], pullAway: [12, 13.5], stop: [40, 70], seconds: [11, 18], diameter: [85, 130], yaw: 9, drift: [3, 9] },
+  ls: { cruise: [16, 18], pullAway: [9.5, 10.5], stop: [65, 105], seconds: [17, 27], diameter: [140, 200], yaw: 6, drift: [2, 8] },
+  standard102: { cruise: [17, 19], pullAway: [7.9, 8.9], stop: [115, 150], seconds: [25, 36], diameter: [240, 320], yaw: 4, drift: [2, 7] },
+  gow: { cruise: [19, 21], pullAway: [8.7, 9.7], stop: [130, 175], seconds: [25, 38], diameter: [200, 260], yaw: 5, drift: [2, 8] },
+  luminance: { cruise: [18, 20], pullAway: [6, 7.1], stop: [170, 230], seconds: [36, 52], diameter: [340, 445], yaw: 3, drift: [1, 6] }
 };
 const within = (value, range, label) => assert.ok(value >= range[0] && value <= range[1], `${label}: ${value} outside ${range}`);
 
@@ -205,12 +216,14 @@ test('Gow-zilla backs with authority and creeps ahead on matched split sticks', 
 });
 
 for (const [id, limits] of Object.entries(handlingBounds)) {
-  test(`${id}: actual fixed-step game preserves cruise, stopping, turning and wind drift envelopes`, t => {
+  test(`${id}: actual fixed-step game preserves acceleration, cruise, stopping, turning and wind drift envelopes`, t => {
     const h = fixture(t, id);
     const result = h.run(`(() => {
       const tick=()=>{T+=1/60;step(1/60);parts.length=0;};
-      S.lever=[1,1];S.gear=[1,1];S.rpm=[1,1];
-      for(let i=0;i<10800;i++)tick();
+      S.lever=[1,1];
+      for(let i=0;i<1200;i++)tick();
+      const pullAway=S.u*KN;
+      for(let i=1200;i<10800;i++)tick();
       const cruise=S.u, speed=cruise*KN, start=S.x;
       S.lever=[-1,-1];let frames=0;
       while(S.u>0&&frames<10800){tick();frames++;}
@@ -220,9 +233,9 @@ for (const [id, limits] of Object.entries(handlingBounds)) {
       const diameter=2*Math.hypot(S.u,S.v)/Math.abs(S.r);
       reset();state='play';obstacles=[];env.wk=15;env.wFrom=0;env.sh=0;S.x=S.y=S.psi=0;
       for(let i=0;i<1800;i++)tick();
-      return {speed,stop,seconds,diameter,yaw:yaw/D2R,drift:Math.hypot(S.x,S.y)};
+      return {speed,pullAway,stop,seconds,diameter,yaw:yaw/D2R,drift:Math.hypot(S.x,S.y)};
     })()`);
-    for (const key of ['cruise', 'stop', 'seconds', 'diameter', 'drift']) within(result[key === 'cruise' ? 'speed' : key], limits[key], `${id} ${key}`);
+    for (const key of ['cruise', 'pullAway', 'stop', 'seconds', 'diameter', 'drift']) within(result[key === 'cruise' ? 'speed' : key], limits[key], `${id} ${key}`);
     assert.ok(result.yaw < limits.yaw, `${id} peak turn rate ${result.yaw} deg/s`);
     assert.deepEqual(h.errors, []);
   });

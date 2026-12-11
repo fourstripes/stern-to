@@ -2,12 +2,13 @@
    Pure data, shared by the game and its tests. */
 export const HULL=[[24,0],[23.9,.28],[23.7,.49],[23.3,.8],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3],
   [-25,-4.3],[-5,-4.7],[10,-4.5],[19,-2.9],[23.3,-.8],[23.7,-.49],[23.9,-.28]]; // Finer contact samples follow the round stem.
-const STANDARD_102={spec:'15.6 m beam · Twin screw · about 18 kn',L:102,B:15.6,m:3.35e6,tA:630e3,tS:420e3,thr:85e3,bowThrusterArm:33.5,sternThr:60e3,kW:3200,kn:18,berthFingerExtension:18};
+const STANDARD_102={spec:'15.6 m beam · Twin screw · about 18 kn',L:102,B:15.6,m:3.35e6,tA:630e3,tS:420e3,thr:85e3,bowThrusterArm:33.5,sternThr:60e3,kW:3200,kn:18,asternKnots:9,berthFingerExtension:18};
 export const SHIPS={
  // Tunnel layouts list the longitudinal station and depth in metres for each unit.
- super:{spec:'2 × 1,200 kW · about 16 kn',L:50,B:9.4,m:5e5,tA:180e3,tS:125e3,thr:30e3,kW:1200,kn:16,
+ // asternKnots is the simulated steady speed at full astern in quiet water.
+ super:{spec:'2 × 1,200 kW · about 16 kn',L:50,B:9.4,m:5e5,tA:180e3,tS:125e3,thr:30e3,kW:1200,kn:16,asternKnots:9.5,
    tunnels:{bow:[[20,.83]]}},
- ls:{spec:'2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,sternThr:40e3,kW:2000,kn:17,
+ ls:{spec:'2 × 2,000 kW · about 17 kn',L:74,B:12.6,m:1.5e6,tA:360e3,tS:245e3,thr:55e3,sternThr:40e3,kW:2000,kn:17,asternKnots:9.5,
    tunnels:{bow:[[29.6,1.05]],stern:[[-31.08,1.12]]}},
  standard102:{...STANDARD_102,tunnels:{bow:[[34.8,1.24],[32.2,1.97]],stern:[[-44.24,1.15],[-41.44,2.03]]}},
  // Y706 pilot card and trial profile. Shaft positions match the model's fittings.
@@ -15,10 +16,10 @@ export const SHIPS={
  gow:{name:'M/Y Gow-zilla',spec:'2,658 GT · 2 × 3,492 kW · about 20 kn',L:86.01,B:14.2,gt:2658,m:2.15e6,
    tA:420e3,tS:360e3,propArm:2.55,propAlong:-36.84,propDepth:2.654,propHandedness:-1,propWalkScale:.10,rudderArm:-38.45,rudderLimitDeg:45,
    thr:56e3,sternThr:40e3,sternThrusterArm:-32,sternThrusterDepth:.4,
-   kW:3492,kn:20,berthFingerExtension:18},
+   kW:3492,kn:20,asternKnots:10.5,berthFingerExtension:18},
  ziggy:{...STANDARD_102},
  luminance:{name:'M/Y Big Bertha',spec:'138.8 m · 21 m beam · Twin screw',L:138.8,B:21,m:8.1e6,tA:1.12e6,tS:.72e6,thr:135e3,
-   propArm:4.45,propAlong:-58.55,propDepth:3.55,rudderArm:-62.7,bowThrusterArm:52.65,bowThrusterDepth:2.15,kW:5600,kn:19,
+   propArm:4.45,propAlong:-58.55,propDepth:3.55,rudderArm:-62.7,bowThrusterArm:52.65,bowThrusterDepth:2.15,kW:5600,kn:19,asternKnots:9,
    sternThr:110e3,sternThrusterArm:-56.25,sternThrusterDepth:1.65,sternThrusterHalfWidth:7.77,
    berthFingerExtension:18},
 };

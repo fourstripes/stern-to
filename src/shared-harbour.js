@@ -1,4 +1,4 @@
-import { SHIPS } from './levels.js?v=20261211-11';
+import { SHIPS } from './levels.js?v=20261211-12';
 import { HARBOUR_CANAL_BANKS } from './harbour-canal-run.js?v=20261211-11';
 import { buildChallengeBerths, CHALLENGE_NAVIGATION } from './harbour-challenges.js?v=20261211-11';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261211-7';
@@ -172,10 +172,10 @@ export function buildSharedHarbour(o) {
   buildChallengeBerths(o);
   // Both launches use these lanes irrespective of the selected event.
   o.mover?.(-86, 322, -80, 24, 5.5, {
-    spd:4,wp:[[-86,322],[-60,205],[24,141],[3,76],[0,0],[-6,-71],[-30,-249],[-32,-414]]
+    launch:'pilot',spd:4,wp:[[-86,322],[-60,205],[24,141],[3,76],[0,0],[-6,-71],[-30,-249],[-32,-414]]
   });
   o.mover?.(58, -651, -88, 23, 5.4, {
-    spd:4,wp:[[58,-651],[60,-764],[99,-899],[101,-1180],[105,-1430],[109,-1730]]
+    launch:'patrol',spd:4,wp:[[58,-651],[60,-764],[99,-899],[101,-1180],[105,-1430],[109,-1730]]
   });
   // The original offshore pass and reef stay open south of the entrance.
   o.isle(264, 1830, 42);

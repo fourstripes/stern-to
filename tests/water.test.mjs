@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MISSION_FAR_OCEAN_GAIN, OCEAN_PACE, SWELL_PACE, buildWaves, evaluateWater, oceanExposure, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL } from '../src/water.js';
+import { MISSION_FAR_OCEAN_GAIN, OCEAN_PACE, SWELL_PACE, buildWaves, evaluateWater, oceanExposure, sampleWater, stepDampedSpring, runningWashStrength, foamParameters, waterQuality, WATER_GLSL } from '../src/water.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
 import { loadLuminanceModel } from '../src/luminance-model.js';
@@ -8,6 +8,13 @@ import { loadLuminanceModel } from '../src/luminance-model.js';
 const environment = { wk: 18, wFrom: 250, sFrom: 190, sh: 1.2, lam: 48 };
 const settings = { shelterX: -25, shelterZ: 18, scale: 1, king: { on: false, d: [.6, .8], pos: 110, A: 4, c: 11 } };
 const close = (actual, expected, tolerance = 1e-7) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} differs from ${expected}`);
+
+test('running foam follows hull-length-relative speed and stays quiet at docking speeds', () => {
+  assert.equal(runningWashStrength(1, 50), 0);
+  assert.ok(runningWashStrength(3, 50) < .12);
+  assert.ok(runningWashStrength(7.5, 50) > runningWashStrength(7.5, 102));
+  close(runningWashStrength(5.5, 50), runningWashStrength(5.5 * Math.sqrt(102 / 50), 102));
+});
 
 test('wave parameters obey dispersion and keep storm steepness below overturning', () => {
   for (const height of [0, .2, 1.5, 9, 30]) {
