@@ -199,6 +199,7 @@ export function createGameHarness(options = {}) {
       loadZiggyModel: options.loadZiggyModel,
       loadLuminanceModel: options.loadLuminanceModel,
       onPresenceMode: options.onPresenceMode,
+      claimSharedYacht: options.claimSharedYacht,
       onSharedHarbourMode: options.onSharedHarbourMode,
       onReady() {
         readyCount++; lifecycleEvents.push('ready');

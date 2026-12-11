@@ -94,6 +94,53 @@ test('Explore and timed challenges share remote yacht presence without affecting
 
 });
 
+test('Cast off waits for a yacht slot and a rejected player can choose another yacht', async t=>{
+  const attempts=[];
+  const h=createGameHarness({claimSharedYacht(ship){
+    const {promise,resolve}=Promise.withResolvers();attempts.push({ship,resolve});return promise;
+  }});
+  t.after(()=>h.close());
+  h.click('go');h.click('go');
+  assert.equal(h.read('state'),'menu');
+  assert.deepEqual(attempts.map(a=>a.ship),['super']);
+  assert.equal(h.element('shipSel').disabled,true);
+  attempts[0].resolve('taken');await h.flush();
+  assert.match(h.element('spec').textContent,/50 m yacht is in use/);
+  assert.equal(h.document.activeElement,h.element('shipSel'));
+  h.select('shipSel','ls');h.click('go');
+  assert.equal(attempts[1].ship,'ls');
+  attempts[1].resolve('ready');await h.flush();
+  assert.equal(h.read('state'),'play');
+  assert.equal(h.element('menu').hidden,true);
+});
+
+test('a voyage retains its slot through pause and results and reclaims it after returning to the tab', async t=>{
+  const attempts=[];let active;
+  const h=createGameHarness({
+    claimSharedYacht(ship,_pose,_peers,onLost){
+      const {promise,resolve}=Promise.withResolvers();attempts.push({ship,resolve,onLost});return promise;
+    },
+    onSharedHarbourMode(value){active=value;}
+  });
+  t.after(()=>h.close());
+  h.click('go');attempts[0].resolve('ready');await h.flush();
+  h.click('pauseBtn');assert.equal(active,true);
+  h.click('pauseBtn');
+  h.run("$('result').hidden=false;syncPlayerPresence()");assert.equal(active,true);
+  h.run("$('result').hidden=true;syncPlayerPresence()");
+  h.setVisibility('hidden');assert.equal(active,false);
+  h.setVisibility('visible');assert.equal(h.read('hold'),true);
+  attempts[1].resolve('ready');await h.flush();
+  assert.equal(h.read('hold'),false);
+  attempts[1].onLost();
+  assert.equal(h.read('state'),'menu');
+  assert.match(h.element('spec').textContent,/Harbour connection unavailable/);
+  h.click('resume');assert.equal(h.read('state'),'menu');
+  h.setVisibility('hidden');attempts[2].resolve('ready');await h.flush();
+  h.setVisibility('visible');
+  assert.equal(h.read('state'),'menu','admission received after leaving cannot launch the yacht');
+});
+
 test('coincident players at Pier 66 cannot draw through the local yacht or stack other peers', async t=>{
   const model=await localGowModel();
   const h=createGameHarness({width:393,height:760});t.after(()=>h.close());

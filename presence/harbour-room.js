@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { HARBOUR_ROOM, MAX_ROOM_PLAYERS, readHarbourPose } from '../src/shared-harbour-protocol.js';
+import { HARBOUR_ROOM, HARBOUR_YACHT_TAKEN, MAX_ROOM_PLAYERS, readHarbourClaim, readHarbourPose } from '../src/shared-harbour-protocol.js';
 
 const GAME_ORIGIN = 'https://fourstripes.github.io';
 const MIN_UPDATE_MS = 250;
@@ -9,6 +9,14 @@ const OPEN = 1;
 
 function reject(message, status) {
   return new Response(message, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+function liveAttachment(socket, now) {
+  if (socket.readyState !== OPEN) return null;
+  const data = socket.deserializeAttachment();
+  if (data && now - data.seen < SOCKET_MAX_AGE_MS) return data;
+  socket.close(1001, 'Inactive');
+  return null;
 }
 
 export function handleHarbourUpgrade(request, env) {
@@ -26,10 +34,7 @@ export class HarbourRoom extends DurableObject {
     const now = Date.now();
     let active = 0;
     for (const socket of this.ctx.getWebSockets()) {
-      if (socket.readyState !== OPEN) continue;
-      const data = socket.deserializeAttachment();
-      if (data && now - data.seen < SOCKET_MAX_AGE_MS) active++;
-      else socket.close(1001, 'Inactive');
+      if (liveAttachment(socket, now)) active++;
     }
     if (active >= MAX_ROOM_PLAYERS) return reject('Harbour full', 503);
 
@@ -40,25 +45,39 @@ export class HarbourRoom extends DurableObject {
   }
 
   async webSocketMessage(socket, message) {
-    const sender = socket.deserializeAttachment();
-    if (!sender || socket.readyState !== OPEN) return;
     const now = Date.now();
+    const sender = liveAttachment(socket, now);
+    if (!sender) return;
     if (sender.pose && now - sender.seen < MIN_UPDATE_MS) return;
+
+    // A cached client can still claim the yacht with its first pose update.
     const pose = readHarbourPose(message);
-    if (!pose) {
-      socket.close(1008, 'Invalid pose');
+    const ship = pose?.ship ?? readHarbourClaim(message);
+    const assigned = sender.ship ?? sender.pose?.ship;
+    if (!ship || (assigned && (!pose || assigned !== ship))) {
+      socket.close(1008, 'Invalid yacht or pose');
       return;
     }
-    socket.serializeAttachment({ id: sender.id, seen: now, pose });
 
-    // Each update asks for the latest live positions. No broadcast queue or pose history.
+    // The check and attachment update are synchronous, and attachments survive hibernation.
     const peers = [];
     for (const peer of this.ctx.getWebSockets()) {
-      if (peer === socket || peer.readyState !== OPEN) continue;
-      const data = peer.deserializeAttachment();
-      if (data?.pose && now - data.seen < PEER_MAX_AGE_MS) peers.push({ id: data.id, ...data.pose });
+      if (peer === socket) continue;
+      const data = liveAttachment(peer, now);
+      if (!data) continue;
+      const matching = (data.ship ?? data.pose?.ship) === ship;
+      const otherOwnsYacht = !assigned || (!sender.ship && (data.ship || data.id < sender.id));
+      if (matching && otherOwnsYacht) {
+        socket.send(JSON.stringify({ status: 'taken' }));
+        socket.close(HARBOUR_YACHT_TAKEN, 'Yacht in use');
+        return;
+      }
+      if (pose && data.pose && now - data.seen < PEER_MAX_AGE_MS) peers.push({ id: data.id, ...data.pose });
     }
-    socket.send(JSON.stringify({ peers }));
+    const attachment = { id: sender.id, ship, seen: now };
+    if (pose) attachment.pose = pose;
+    socket.serializeAttachment(attachment);
+    socket.send(JSON.stringify(pose ? { peers } : { status: 'ready' }));
   }
 
   async webSocketClose(socket, code) {

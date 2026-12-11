@@ -38,10 +38,24 @@ retry.addEventListener('click', () => location.reload());
 let presence;
 let sharedHarbour;
 let loadingHarbour;
-let sharedHarbourActive = false;
+let harbourRequest = 0;
 let presenceMode = 'idle';
 const presenceEndpoint = document.querySelector('meta[name="stern-to-presence"]')?.content;
 const sharedHarbourEndpoint = document.querySelector('meta[name="stern-to-shared-harbour"]')?.content;
+async function claimYacht(ship, getPose, onPeers, onLost) {
+  const request = ++harbourRequest;
+  try {
+    loadingHarbour ??= import('./shared-harbour-client.js?v=20261211-14').then(({ createSharedHarbourClient }) => {
+      sharedHarbour = createSharedHarbourClient({ endpoint: sharedHarbourEndpoint, getPose, onPeers, onLost });
+      return sharedHarbour;
+    });
+    const client = await loadingHarbour;
+    if (request === harbourRequest && !document.hidden) return client.start(ship);
+  } catch {
+    loadingHarbour = undefined;
+  }
+  return 'unavailable';
+}
 if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
     /^\/stern-to\/(?:index\.html)?$/.test(location.pathname)) {
   const badge = document.getElementById('activePlayers');
@@ -62,7 +76,7 @@ if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
 }
 
 try {
-  const { startGame } = await import('./game.js?v=20261211-13');
+  const { startGame } = await import('./game.js?v=20261211-14');
   startGame({
     loadGowModel: async () => (await import('./gow-preview.js?v=20261211-3')).loadGowPreview(),
     loadZiggyModel: async () => (await import('./ziggy-model.js?v=20261211-3')).loadZiggyModel(),
@@ -71,22 +85,11 @@ try {
       presenceMode = mode;
       presence?.setMode(mode);
     },
-    onSharedHarbourMode(active, getPose, onPeers) {
-      if (!sharedHarbourEndpoint) return;
-      sharedHarbourActive = active;
-      if (!active) {
-        sharedHarbour?.stop();
-      } else if (sharedHarbour) {
-        sharedHarbour.start();
-      } else {
-        loadingHarbour ??= import('./shared-harbour-client.js?v=20261211-6').then(({ createSharedHarbourClient }) => {
-          sharedHarbour = createSharedHarbourClient({ endpoint: sharedHarbourEndpoint, getPose, onPeers });
-          if (sharedHarbourActive) sharedHarbour.start();
-        }).catch(error => {
-          loadingHarbour = undefined;
-          console.warn('Shared harbour connection unavailable:', error);
-        });
-      }
+    claimSharedYacht: sharedHarbourEndpoint ? claimYacht : undefined,
+    onSharedHarbourMode(active) {
+      if (active) return;
+      harbourRequest++;
+      sharedHarbour?.stop();
     },
     onReady: ready,
     onError: failed,

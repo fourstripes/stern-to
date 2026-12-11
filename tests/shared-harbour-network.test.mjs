@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { createSharedHarbourClient } from '../src/shared-harbour-client.js';
-import { HARBOUR_ROOM, readHarbourPose, readHarbourSnapshot } from '../src/shared-harbour-protocol.js';
+import { HARBOUR_ROOM, HARBOUR_YACHT_TAKEN, readHarbourAdmission, readHarbourPose, readHarbourSnapshot } from '../src/shared-harbour-protocol.js';
 
 // The Node suite substitutes only the Workers platform base class.
 // The production room handlers and WebSocket protocol still execute unchanged.
@@ -79,6 +79,62 @@ test('two boats receive each other’s latest positions, including after the roo
   assert.equal(b.code, 1008);
 });
 
+test('two tabs cannot claim the same yacht, but can each take a different yacht', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 10_000 });
+  const a = roomSocket(peerId('a'));
+  const b = roomSocket(peerId('b'));
+  const c = roomSocket(peerId('c'));
+  const state = { getWebSockets: () => [a, b, c] };
+  const room = new HarbourRoom(state);
+
+  await Promise.all([
+    room.webSocketMessage(a, '{"claim":"gow"}'),
+    room.webSocketMessage(b, '{"claim":"gow"}'),
+    room.webSocketMessage(c, '{"claim":"luminance"}'),
+  ]);
+  assert.equal(readHarbourAdmission(a.messages[0]), 'ready');
+  assert.equal(readHarbourAdmission(b.messages[0]), 'taken');
+  assert.equal(b.code, HARBOUR_YACHT_TAKEN);
+  assert.equal(readHarbourAdmission(c.messages[0]), 'ready');
+
+  await room.webSocketMessage(a, JSON.stringify(player('gow')));
+  await room.webSocketMessage(c, JSON.stringify(player('luminance')));
+  assert.deepEqual(c.peers(), [{ id: peerId('a'), ...player('gow') }]);
+
+  t.mock.timers.tick(500);
+  await room.webSocketMessage(c, JSON.stringify(player('gow')));
+  assert.equal(c.code, 1008, 'a claimed yacht cannot be changed by sending a different pose');
+});
+
+test('a yacht claim survives hibernation and is released on disconnect or expiry', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 10_000 });
+  const a = roomSocket(peerId('a'));
+  const sockets = [a];
+  const state = { getWebSockets: () => sockets };
+  await new HarbourRoom(state).webSocketMessage(a, '{"claim":"ls"}');
+
+  const b = roomSocket(peerId('b'));
+  sockets.push(b);
+  const room = new HarbourRoom(state);
+  await room.webSocketMessage(b, JSON.stringify(player('ls')));
+  assert.equal(b.code, HARBOUR_YACHT_TAKEN, 'a legacy client cannot bypass an existing claim');
+
+  a.close(1000);
+  const c = roomSocket(peerId('c'));
+  sockets.push(c);
+  await room.webSocketMessage(c, JSON.stringify(player('ls')));
+  assert.deepEqual(c.peers(), [], 'a legacy client claims on its first valid pose');
+
+  t.mock.timers.tick(15_000);
+  const d = roomSocket(peerId('d'));
+  sockets.push(d);
+  await room.webSocketMessage(d, '{"claim":"ls"}');
+  assert.equal(c.code, 1001);
+  assert.equal(readHarbourAdmission(d.messages[0]), 'ready');
+  await room.webSocketMessage(c, JSON.stringify(player('ls')));
+  assert.equal(c.messages.length, 1, 'an expired socket cannot update or reclaim the yacht');
+});
+
 test('pose and snapshot limits reject invalid sizes, vessel IDs and coordinates', () => {
   for (const ship of ['super','ls','standard102','gow','luminance']) {
     assert.deepEqual(readHarbourPose(JSON.stringify(player(ship))), player(ship));
@@ -102,7 +158,7 @@ class BrowserSocket extends EventTarget {
     this.readyState = 1;
     this.dispatchEvent(new Event('open'));
   }
-  send(message) { this.sent.push(readHarbourPose(message)); }
+  send(message) { this.sent.push(JSON.parse(message)); }
   receive(data) { this.dispatchEvent(new MessageEvent('message', { data })); }
   close() {
     this.readyState = 3;
@@ -110,9 +166,10 @@ class BrowserSocket extends EventTarget {
   }
 }
 
-test('the client publishes a known vessel and reconnects without accepting stale socket messages', t => {
+test('the client waits for admission, reports an occupied yacht, and rejects stale messages', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 5000 });
   const sockets = [], peers = [];
+  let lost = 0;
   const other = { id: peerId('f'), ...player('gow') };
   const packet = JSON.stringify({ peers: [other] });
   const local = player('super');
@@ -120,6 +177,7 @@ test('the client publishes a known vessel and reconnects without accepting stale
     endpoint: SERVICE + '/active',
     getPose: () => local,
     onPeers: value => peers.push(value),
+    onLost: () => lost++,
     openSocket: url => {
       assert.equal(url, 'wss://presence.example/harbour-v1');
       const connection = new BrowserSocket();
@@ -127,29 +185,38 @@ test('the client publishes a known vessel and reconnects without accepting stale
       return connection;
     }
   });
-  client.start();
-  client.start();
+  const first = client.start('super');
+  assert.equal(client.start('super'), first);
   assert.equal(sockets.length, 1);
   sockets[0].open();
-  assert.deepEqual(sockets[0].sent, [local]);
+  assert.deepEqual(sockets[0].sent, [{claim:'super'}]);
+  assert.equal(peers.length, 0);
+  sockets[0].receive(JSON.stringify({status:'taken'}));
+  assert.equal(await first, 'taken');
+  assert.equal(sockets[0].readyState, 3);
   sockets[0].receive(packet);
-  assert.deepEqual(peers, [[other]]);
+  assert.deepEqual(peers.at(-1), []);
 
+  const retry = client.start('super');
+  sockets[1].open();
+  sockets[1].receive(JSON.stringify({status:'ready'}));
+  assert.equal(await retry, 'ready');
   local.heading = 14;
   t.mock.timers.tick(500);
-  assert.equal(sockets[0].sent[1].heading, Math.atan2(Math.sin(14), Math.cos(14)));
-  sockets[0].close();
-  assert.deepEqual(peers.at(-1), []);
-  sockets[0].receive(packet);
-  assert.deepEqual(peers.at(-1), []);
-  t.mock.timers.tick(1000);
-  assert.equal(sockets.length, 2);
-  sockets[1].open();
+  assert.equal(sockets[1].sent[1].heading, Math.atan2(Math.sin(14), Math.cos(14)));
   sockets[1].receive(packet);
   assert.deepEqual(peers.at(-1), [other]);
-  client.stop();
-  assert.equal(sockets[1].readyState, 3);
+  sockets[1].close();
+  assert.equal(lost, 1);
   assert.deepEqual(peers.at(-1), []);
+
+  const interrupted = client.start('super');
+  sockets[2].open();
+  client.stop();
+  assert.equal(await interrupted, 'unavailable');
+  sockets[2].receive(JSON.stringify({status:'ready'}));
+  assert.equal(sockets[2].readyState, 3);
   t.mock.timers.tick(32_000);
-  assert.equal(sockets.length, 2);
+  assert.equal(sockets.length, 3);
+  assert.equal(lost, 1);
 });

@@ -1,98 +1,95 @@
-import { HARBOUR_PATH, harbourPose, readHarbourSnapshot } from './shared-harbour-protocol.js';
+import { HARBOUR_PATH, HARBOUR_YACHT_TAKEN, harbourPose, harbourShip, readHarbourAdmission, readHarbourSnapshot } from './shared-harbour-protocol.js?v=20261211-14';
 
 const UPDATE_MS = 500;
 const CONNECTION_TIMEOUT_MS = 8000;
-const FIRST_RETRY_MS = 1000;
-const MAX_RETRY_MS = 16_000;
 const OPEN = 1;
 const CLOSING = 2;
 
-export function createSharedHarbourClient({ endpoint, getPose, onPeers, openSocket = url => new WebSocket(url) }) {
+export function createSharedHarbourClient({ endpoint, getPose, onPeers, onLost, openSocket = url => new WebSocket(url) }) {
   const url = new URL(HARBOUR_PATH, endpoint);
   url.protocol = url.protocol === 'http:' ? 'ws:' : 'wss:';
-  let active = false;
-  let socket;
-  let timer;
-  let retryAfter = FIRST_RETRY_MS;
-  let lastReply = 0;
+  let session;
 
-  function release(connection) {
-    clearTimeout(timer);
-    socket = undefined;
-    if (connection?.readyState < CLOSING) connection.close();
+  function release(current, status = 'unavailable', notify = false) {
+    if (current !== session) return;
+    session = undefined;
+    clearTimeout(current.timer);
+    current.resolve(status);
+    if (current.socket.readyState < CLOSING) current.socket.close();
     onPeers([]);
+    if (notify && current.ready) onLost?.();
   }
 
-  function retry(connection) {
-    if (connection !== socket) return;
-    release(connection);
-    if (!active) return;
-    timer = setTimeout(connect, retryAfter);
-    retryAfter = Math.min(MAX_RETRY_MS, retryAfter * 2);
-  }
-
-  function publish(connection) {
-    if (socket !== connection) return;
-    if (connection.readyState !== OPEN || Date.now() - lastReply >= CONNECTION_TIMEOUT_MS) {
-      retry(connection);
+  function publish(current) {
+    if (current !== session) return;
+    const { socket, ship } = current;
+    if (socket.readyState !== OPEN || Date.now() - current.lastReply >= CONNECTION_TIMEOUT_MS) {
+      release(current, 'unavailable', true);
       return;
     }
     const source = getPose();
     const heading = source?.heading;
-    const pose = Number.isFinite(heading)
+    const pose = source?.ship === ship && Number.isFinite(heading)
       ? harbourPose({ ...source, heading: Math.atan2(Math.sin(heading), Math.cos(heading)) })
       : null;
-    if (pose && connection.bufferedAmount === 0) {
+    if (pose && socket.bufferedAmount === 0) {
       try {
-        connection.send(JSON.stringify(pose));
+        socket.send(JSON.stringify(pose));
       } catch {
-        retry(connection);
+        release(current, 'unavailable', true);
         return;
       }
     }
-    if (socket === connection) timer = setTimeout(() => publish(connection), UPDATE_MS);
-  }
-
-  function connect() {
-    if (!active) return;
-    let connection;
-    try {
-      connection = openSocket(url.href);
-    } catch {
-      retry(socket);
-      return;
-    }
-    socket = connection;
-    timer = setTimeout(() => retry(connection), CONNECTION_TIMEOUT_MS);
-    connection.addEventListener('open', () => {
-      if (socket !== connection) return;
-      clearTimeout(timer);
-      lastReply = Date.now();
-      publish(connection);
-    });
-    connection.addEventListener('message', event => {
-      if (socket !== connection) return;
-      const peers = readHarbourSnapshot(event.data);
-      if (!peers) return;
-      retryAfter = FIRST_RETRY_MS;
-      lastReply = Date.now();
-      onPeers(peers);
-    });
-    connection.addEventListener('error', () => retry(connection));
-    connection.addEventListener('close', () => retry(connection));
+    current.timer = setTimeout(() => publish(current), UPDATE_MS);
   }
 
   return {
-    start() {
-      if (active) return;
-      active = true;
-      retryAfter = FIRST_RETRY_MS;
-      connect();
+    start(ship) {
+      if (!harbourShip(ship)) return Promise.resolve('unavailable');
+      if (session?.ship === ship) return session.admission;
+      if (session) release(session);
+      let socket;
+      try {
+        socket = openSocket(url.href);
+      } catch {
+        return Promise.resolve('unavailable');
+      }
+      const { promise: admission, resolve } = Promise.withResolvers();
+      const current = { socket, ship, admission, resolve, ready: false, lastReply: 0 };
+      session = current;
+      current.timer = setTimeout(() => release(current), CONNECTION_TIMEOUT_MS);
+      socket.addEventListener('open', () => {
+        if (session !== current) return;
+        try {
+          socket.send(JSON.stringify({ claim: ship }));
+        } catch {
+          release(current);
+        }
+      });
+      socket.addEventListener('message', event => {
+        if (session !== current) return;
+        if (!current.ready) {
+          const response = readHarbourAdmission(event.data);
+          if (response === 'taken') release(current, response);
+          if (response !== 'ready') return;
+          clearTimeout(current.timer);
+          current.ready = true;
+          current.lastReply = Date.now();
+          resolve(response);
+          current.timer = setTimeout(() => publish(current), UPDATE_MS);
+          return;
+        }
+        const peers = readHarbourSnapshot(event.data);
+        if (!peers) return;
+        current.lastReply = Date.now();
+        onPeers(peers);
+      });
+      socket.addEventListener('error', () => release(current, 'unavailable', true));
+      socket.addEventListener('close', event => release(current, event.code === HARBOUR_YACHT_TAKEN ? 'taken' : 'unavailable', true));
+      return admission;
     },
     stop() {
-      if (!active) return;
-      active = false;
-      release(socket);
+      if (session) release(session);
     }
   };
 }

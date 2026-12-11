@@ -1428,11 +1428,13 @@ const renderer=new T3.WebGLRenderer({canvas:glc,antialias:true});
 // Preserve the run when a device temporarily loses its graphics context.
 glc.addEventListener('webglcontextlost',e=>{
   e.preventDefault();contextUnavailable=true;cancelAnimationFrame(rafId);rafId=0;
+  clearYachtJoin();
   setPaused(true,false);resetFrameClock();lifecycle.onContextLost?.();
 });
 glc.addEventListener('webglcontextrestored',()=>{
   try{resetVisuals();contextUnavailable=false;resetFrameClock();projectionDirty=true;
     lifecycle.onContextRestored?.();refreshModalState();invalidateFrame();
+    if(lifecycle.claimSharedYacht&&state==='play')withYachtSlot(()=>{});
   }catch(error){lifecycle.onError?.(error);}
 });
 renderer.toneMapping=T3.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;renderer.outputColorSpace=T3.SRGBColorSpace;
@@ -5592,8 +5594,8 @@ function currentModal(){return !$('help').hidden?$('help'):!$('menu').hidden?$('
 const modalItems=modal=>[...modal.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]')].filter(el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length);
 function syncPlayerPresence(){
   const visible=!document.hidden&&!contextUnavailable;
-  const playing=visible&&$('menu').hidden&&$('help').hidden&&$('result').hidden&&state==='play';
-  lifecycle.onSharedHarbourMode?.(playing,getSharedPose,showNearbyYachts);
+  const hasVoyage=state==='play'&&$('menu').hidden&&$('help').hidden;
+  lifecycle.onSharedHarbourMode?.(visible&&(hasVoyage||!!pendingYacht),getSharedPose,showNearbyYachts);
   if(!visible){lifecycle.onPresenceMode?.('idle');return;}
   if(!$('menu').hidden){lifecycle.onPresenceMode?.('menu');return;}
   lifecycle.onPresenceMode?.(state==='play'&&!hold&&$('result').hidden?'playing':'idle');
@@ -5624,7 +5626,7 @@ function trapModalFocus(e,modal){
   if(e.shiftKey&&i<=0){e.preventDefault();items[items.length-1].focus();}
   else if(!e.shiftKey&&(i<0||i===items.length-1)){e.preventDefault();items[0].focus();}
 }
-function openHelp(){releaseControls();$('menu').hidden=true;$('result').hidden=true;$('help').hidden=false;refreshModalState();invalidateFrame();}
+function openHelp(){clearYachtJoin();releaseControls();$('menu').hidden=true;$('result').hidden=true;$('help').hidden=false;refreshModalState();invalidateFrame();}
 function closeHelp(){$('help').hidden=true;$('menu').hidden=false;refreshModalState($('helpBtn'));invalidateFrame();}
 let wakeSentinel=null,wakeRequest=null;
 const wantsWakeLock=()=>state==='play'&&!hold&&document.visibilityState==='visible';
@@ -5690,7 +5692,7 @@ function requestVesselModel(id){
   }
   return request;
 }
-let pendingShip=null;
+let pendingShip=null,pendingYacht=null;
 for(const [label,ids] of [['Standard yachts',['super','ls','standard102']],['Named yachts',['gow','luminance']]]){
   const group=document.createElement('optgroup');group.label=label;
   for(const id of ids)group.appendChild(new Option(shipLabel(SHIPS[id]),id));
@@ -5703,7 +5705,7 @@ function clearShipLoading(){
   $('go').disabled=false;$('resume').disabled=false;
 }
 async function chooseShip(id){
-  if(pendingShip?.id===id)return;
+  if(pendingYacht||pendingShip?.id===id)return;
   clearShipLoading();
   const load=modelLoaders[id];
   if(load&&!importedModels.has(id)){
@@ -5820,8 +5822,44 @@ function plays(op,force=false){
 $('playsRetry').onclick=()=>plays('get',true);
 addEventListener('online',()=>{if(!$('menu').hidden)plays('get',true);});
 plays('get');
+function setYachtJoin(attempt){
+  pendingYacht=attempt;
+  for(const control of [vesselSelect,challengeSelect,exploreMode,missionMode])control.disabled=!!attempt;
+  $('go').disabled=$('resume').disabled=!!(attempt||pendingShip);
+  $('spec').textContent=attempt?'Checking yacht availability…':'';
+}
+function clearYachtJoin(){if(pendingYacht)setYachtJoin(null);}
+function yachtUnavailable(status){
+  if(state==='play')openMenu();
+  const yacht=SHIPS[shipId];
+  $('spec').textContent=status==='taken'
+    ?`${yacht.name??`${yacht.L} m yacht`} is in use. Choose another yacht or try again.`
+    :'Harbour connection unavailable. Try again.';
+  if(status==='taken')vesselSelect.focus({preventScroll:true});
+}
+function withYachtSlot(launch){
+  if(pendingShip||pendingYacht||document.hidden||contextUnavailable)return;
+  return lifecycle.claimSharedYacht?joinYacht(launch):launch();
+}
+async function joinYacht(launch){
+  const attempt={};setYachtJoin(attempt);
+  let status;
+  try{
+    status=await lifecycle.claimSharedYacht(shipId,getSharedPose,showNearbyYachts,yachtUnavailable);
+  }catch{status='unavailable';}
+  if(pendingYacht!==attempt)return;
+  clearYachtJoin();
+  if(status!=='ready'){yachtUnavailable(status);return;}
+  try{launch();}
+  catch(error){
+    lifecycle.onSharedHarbourMode?.(false,getSharedPose,showNearbyYachts);
+    lifecycle.onError?.(error);
+  }
+}
 function start(){
-  if(pendingShip)return;
+  return withYachtSlot(startVoyage);
+}
+function startVoyage(){
   releaseControls();paused=false;
   exitYachtView();
   resetOverview();$('menu').hidden=true;$('help').hidden=true;$('result').hidden=true;
@@ -5835,6 +5873,7 @@ function setPaused(value,announce=true){
   if(announce)toast(hold?'Paused':'Under way',hold?1e9:900);syncWakeLock();syncPlayerPresence();invalidateFrame();
 }
 function suspendForPage(){
+  clearYachtJoin();
   if(state==='play'&&!hold&&!contextUnavailable){
     setPaused(true,false);
     resumeOnReturn=true;
@@ -5849,10 +5888,16 @@ function suspendForPage(){
 }
 function returnToPage(){
   if(document.hidden)return;
-  if(resumeOnReturn&&state==='play'&&!contextUnavailable){
-    setPaused(false,false);
-    return;
+  if(state==='play'&&!contextUnavailable&&(resumeOnReturn||lifecycle.claimSharedYacht)){
+    withYachtSlot(()=>{
+      if(resumeOnReturn)setPaused(false,false);
+      else redrawReturnedPage();
+    });
+  }else{
+    redrawReturnedPage();
   }
+}
+function redrawReturnedPage(){
   resumeOnReturn=false;
   releaseControls();
   resetFrameClock();
@@ -5860,14 +5905,23 @@ function returnToPage(){
   syncWakeLock();
   syncPlayerPresence();
 }
-function togglePause(){if(state==='play')setPaused(!hold);}
+function togglePause(){if(state==='play'&&!pendingYacht)setPaused(!hold);}
 function openMenu(){
+  clearYachtJoin();
   if(state==='play'){paused=true;menuReturnFocus=document.activeElement;}releaseControls();state='menu';
   $('result').hidden=true;$('help').hidden=true;$('menu').hidden=false;$('resume').hidden=!paused;$('go').classList.toggle('hot',!paused);
   refreshModalState();syncWakeLock();invalidateFrame();plays('get');
 }
-function resume(){if(!paused||pendingShip)return;releaseControls();paused=false;state='play';resetFrameClock();$('menu').hidden=true;$('help').hidden=true;refreshModalState();syncWakeLock();invalidateFrame();}
+function resume(){
+  if(!paused)return;
+  return withYachtSlot(()=>{
+    releaseControls();paused=false;state='play';resetFrameClock();$('menu').hidden=true;$('help').hidden=true;
+    if(resumeOnReturn)setPaused(false,false);
+    refreshModalState();syncWakeLock();invalidateFrame();
+  });
+}
 $('rKeep').onclick=()=>{
+  if(pendingYacht)return;
   if(banner==='won')startDepart(false);
   else{
     if(banner==='dep'){S.mode='arrive';S.done=false;if(LV.pier66)S.pierBridgeCleared=false;S.legT0=S.t;S.legHits0=S.hits;toast('Bring her back onto the berth',2400);}
@@ -5894,7 +5948,7 @@ $('go').onclick=start;$('resume').onclick=resume;$('pauseBtn').onclick=togglePau
  try{const c=localStorage.getItem('sternto-dockpos');if(P.includes(c))setP(c);}catch(e){}
  $('dockPos').onclick=()=>{const cur=P.find(k=>d.classList.contains(k))||'pos-m';setP(P[(P.indexOf(cur)+1)%3]);};}$('menuBtn').onclick=openMenu;
 $('midBtn').onclick=()=>{if(canDrive())setRud(0);};$('rMenu').onclick=openMenu;$('rRetry').onclick=start;
-$('rNext').onclick=()=>{if(banner==='dep'){$('result').hidden=true;syncPlayerPresence();passage();}else startDepart(true);};
+$('rNext').onclick=()=>{if(pendingYacht)return;if(banner==='dep'){$('result').hidden=true;syncPlayerPresence();passage();}else startDepart(true);};
 
 /* ---------- boot ---------- */
 function boot(d){

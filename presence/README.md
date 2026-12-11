@@ -38,9 +38,10 @@ npx wrangler deploy --config presence/wrangler.jsonc
 
 The HarbourRoom Durable Object serves WebSocket upgrades on `/harbour-v1`
 from the production game origin. It relays the active yacht preset, in-game
-position in metres and heading. Connections are anonymous and their positions
-expire on disconnect or after 4.5 seconds without an update. This service
-makes no changes to the existing D1 player count.
+position in metres and heading. Each connection claims one yacht before the helm
+opens. A yacht is available again when its connection closes or after 15 seconds
+without an update. Positions drop from peer views after 4.5 seconds without an
+update. Connections are anonymous. The D1 player count tracks presence separately.
 
 The configured Wrangler deployment creates the HarbourRoom binding and SQLite
 migration. Once the endpoint has been tested between two clients, enable the
