@@ -389,6 +389,47 @@ test('the running crests and wake attach to the selected yacht waterline', async
   }
 });
 
+test('the visible bow sheet keeps its orientation and clears the displaced sea', async t => {
+  const h = createGameHarness({width:390,height:844,coarse:true});
+  t.after(() => h.close());
+  h.window.testGow = await localGowModel();
+  h.window.testLuminance = await withLocalModelEnvironment(loadLuminanceModel);
+  h.run("importedModels.set('gow',testGow);importedModels.set('luminance',testLuminance)");
+  assert.equal(h.read('bowWave.every(sheet => sheet.material.side === T3.FrontSide)'), true);
+  for (const [id, swell] of [['gow', 0], ['luminance', 1.8]]) {
+    for (const quality of ['low', 'high']) {
+      const result = h.read(`(() => {
+        gfx='${quality}';applyWaterQuality(false);
+        setShip('${id}');pick(3);start();hold=true;
+        env.sh=${swell};env.wk=env.sh?30:0;env.wFrom=45;setWaves();
+        RX=S.x=420*GEO;RY=S.y=600*GEO;RP=S.psi=.443;S.u=7.2;S.bowH=.75;
+        let samples=0,folds=0,clipped=0;
+        for(let frame=0;frame<24;frame++){
+          T+=.19;RX=S.x+=1.2;RY=S.y+=.2;sync3D(.08);
+          for(const {geometry,userData} of bowWave){
+            const {position,color}=geometry.attributes;
+            const cross=(a,b,c)=>(position.getX(b)-position.getX(a))*(position.getZ(c)-position.getZ(a))-
+              (position.getZ(b)-position.getZ(a))*(position.getX(c)-position.getX(a));
+            for(let i=0;i<BW_N-1;i++)for(let r=1;r<BW_R-1;r++){
+              const v=i*BW_R+r;
+              if(color.getW(v)<.25||color.getX(v)<.10)continue;
+              const a=cross(v,v+BW_R,v+BW_R+1),b=cross(v,v+BW_R+1,v+1);
+              if(Math.max(userData.sd*a,userData.sd*b)>.002)folds++;
+              const height=sternSea(position.getX(v),position.getZ(v));
+              if(position.getY(v)<height-.02)clipped++;
+              samples++;
+            }
+          }
+        }
+        return {samples,folds,clipped};
+      })()`);
+      assert.ok(result.samples > 8_000, `${id} ${quality} active bow surface`);
+      assert.equal(result.folds, 0, `${id} ${quality} folded triangles`);
+      assert.equal(result.clipped, 0, `${id} ${quality} submerged vertices`);
+    }
+  }
+});
+
 test('distant water behind a moving yacht has no hull-aligned displacement', t => {
   const h = createGameHarness(); t.after(() => h.close());
   for (const ship of ['super', 'ls']) {

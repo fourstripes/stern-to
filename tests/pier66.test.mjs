@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { PIER_66, pier66BridgePoint } from '../src/pier66.js';
+import { createGameHarness } from './helpers/game-harness.mjs';
+import { localGowModel } from './helpers/local-gow-model.mjs';
+
+async function pierGame(t) {
+  const model = await localGowModel();
+  const game = createGameHarness({loadGowModel: async () => model});
+  t.after(() => game.close());
+  game.select('shipSel', 'gow');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(game.read('ownModelImported'), true);
+  return game;
+}
+
+test('Pier 66 has one metre-scale harbour, a 125 ft bridge entrance and a clear outside face dock', async t => {
+  const game = await pierGame(t);
+  const { bridge, outerDock, departureFinish } = PIER_66;
+  assert.equal(bridge.clearWidth, 125 * .3048);
+  assert.equal(bridge.closedClearance, 55 * .3048);
+  assert.ok(Math.abs(Math.hypot(outerDock.x, outerDock.y)-145.65)<3);
+
+  game.select('challengeSel', 'pier66-arrival');
+  assert.equal(game.element('challengeSel').selectedOptions[0].textContent, 'Pier 66 Arrival');
+  assert.deepEqual(game.read('[LEN,BEAM,GEO]'), [86.01,14.2,1]);
+  assert.deepEqual(game.read('[S.x,S.y]'), departureFinish);
+  assert.equal(game.read('worldEdge'), false);
+  assert.equal(game.read('lagoonScenery.visible'), false);
+  assert.equal(game.read('lvG.getObjectByName("SE 17th Street Causeway Bridge") != null'), true);
+
+  const layout = game.read('obstacles.map(o=>[o.kind,o.p])');
+  const arrivalBerth = game.read('slip');
+  game.select('challengeSel', 'pier66-departure');
+  assert.equal(game.element('challengeSel').selectedOptions[0].textContent, 'Pier 66 Departure');
+  assert.deepEqual(game.read('obstacles.map(o=>[o.kind,o.p])'), layout);
+  assert.deepEqual(game.read('slip'), arrivalBerth);
+  assert.ok(arrivalBerth.x < outerDock.x && arrivalBerth.y < 0);
+  assert.ok(arrivalBerth.len >= 86.01 && arrivalBerth.len < outerDock.length);
+  assert.equal(game.read('obstacles.some(wall=>sat(ownPoly(),wall.p))'), false);
+
+  const clear = game.run(`(() => {
+    const angle=PIER_66.bridge.angle+Math.PI/2;
+    for(let station=-55;station<=55;station+=3){
+      const [x,y]=pier66BridgePoint(0,station);
+      if(obstacles.some(o=>sat(poly(x,y,angle,LEN,BEAM),o.p)))return false;
+    }
+    return true;
+  })()`);
+  assert.equal(clear,true,'the selected yacht can clear the full span');
+  assert.deepEqual(game.errors,[]);
+});
+
+test('Pier 66 Departure starts made fast and needs the bridge and released lines to finish', async t => {
+  const game = await pierGame(t);
+  game.select('challengeSel', 'pier66-departure');
+  game.click('go');
+  assert.equal(game.read('S.mode'), 'depart');
+  assert.ok(game.read('lines.filter(l=>l.state==="fast").length')>=2);
+  assert.ok(game.read('S.fendN[0]+S.fendN[1]')>0);
+  assert.ok(game.read('!navCache.blocked && navCache.path.length>0'));
+
+  game.run('S.t=20;tideV=0;[S.x,S.y]=PIER_66.departureFinish;step(FIXED_STEP);');
+  assert.equal(game.read('S.done'), false, 'jumping past the bridge does not finish');
+  game.run('const [pastX,pastY]=pier66BridgePoint(45,-2);[S.x,S.y]=pier66BridgePoint(45,2);checkPier66Bridge(pastX,pastY);');
+  assert.equal(game.read('Boolean(S.pierBridgeCleared)'), false, 'a crossing outside the fenders does not qualify');
+  game.run('S.psi=PIER_66.bridge.angle+Math.PI/2;[S.x,S.y]=pier66BridgePoint(0,1);checkPier66Bridge(...pier66BridgePoint(0,-1));');
+  assert.equal(game.read('S.pierBridgeCleared'), true);
+  game.run('[S.x,S.y]=PIER_66.departureFinish;letGo();step(FIXED_STEP);');
+  assert.equal(game.read('S.done'), true);
+  assert.equal(game.read('banner'), 'dep');
+  assert.equal(game.element('rNext').hidden, true);
+  assert.deepEqual(game.errors,[]);
+});
+
+test('an arrival needs the bridge and two fast lines, and every restart draws a new current', async t => {
+  const game = await pierGame(t);
+  game.select('challengeSel', 'pier66-arrival');
+  const currents = [];
+  for(let i=0;i<12;i++){
+    game.run('start();');
+    currents.push(game.read('tideV * KN'));
+  }
+  const north = currents.filter(speed=>speed<0),south=currents.filter(speed=>speed>0);
+  assert.ok(north.length>0 && south.length>0);
+  assert.ok(new Set(currents).size === currents.length);
+  assert.ok(currents.every(speed=>Math.abs(speed)>=.40 && Math.abs(speed)<=1.50));
+  game.frame();
+  assert.match(game.element('pierCurrentValue').textContent, /(?:N|S) [0-9]+\.[0-9] kn/);
+
+  game.run('S.psi=PIER_66.bridge.angle-Math.PI/2;[S.x,S.y]=pier66BridgePoint(0,-1);checkPier66Bridge(...pier66BridgePoint(0,1));');
+  assert.equal(game.read('S.pierBridgeCleared'),true);
+  assert.deepEqual(game.read('tideAt(100,0,[0,0]).map(Math.abs).every((speed,i)=>speed<Math.abs(tideAt(0,0,[0,0])[i]))'),true);
+  game.run('tideV=env.wk=env.sh=0;setWaves();Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h});mooredStart();');
+  game.run('for(let i=0;i<195;i++){T+=FIXED_STEP;step(FIXED_STEP)}');
+  assert.equal(game.read('S.secureReady'),true);
+  game.frame();
+  game.click('secureBtn');
+  assert.equal(game.read('banner'),'won');
+  game.select('challengeSel','0');
+  assert.equal(game.read('worldEdge'),true);
+  game.frame();
+  assert.equal(game.element('pierCurrent').hidden,true);
+  assert.deepEqual(game.errors,[]);
+});

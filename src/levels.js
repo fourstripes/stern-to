@@ -1,3 +1,5 @@
+import { PIER_66, buildPier66Harbour } from './pier66.js?v=20261211-4';
+
 /* Stern-To data: the hull outline, the playable yachts, the moored yachts' colours and the harbours.
    Pure data, shared by the game and its tests. Harbour coordinates are for the 50 m yacht; GEO scales them. */
 export const HULL=[[24,0],[23.9,.28],[23.7,.49],[23.3,.8],[19,2.9],[10,4.5],[-5,4.7],[-25,4.3],
@@ -118,6 +120,12 @@ function buildHarbour(o,{missionIsland:[islandX,islandY]=[492,432],berthFingerEx
   o.buoy(islandX,islandY-60,'north');o.buoy(-190,226,'red');o.buoy(-190,292,'green');o.buoy(240,-70,'east');
 }
 
+const PIER_66_LEVEL = {
+  wind:[7,270],swell:[.1,165],par:305,
+  start:PIER_66.arrivalStart,slip:PIER_66.outerDock,
+  navigation:PIER_66.bridgeApproach,harbourZones:[PIER_66.harbourZone],build:buildPier66Harbour
+};
+
 export const LEVELS=[
  {name:'Fuel quay',sub:'Side-to on the town’s south quay. Either way round.',wind:[5,270],swell:[.2,180],start:[-100,295,-90],par:170,
   slip:FUEL_BERTH,navigation:[[-120,260],[-60,245],[0,250],[65,250]],harbourZones:HARBOUR_ZONES,build:buildHarbour},
@@ -134,5 +142,9 @@ export const LEVELS=[
          {name:'Anchorage',dur:3,anchor:true,doing:'Anchor down',done:'Anchored',slip:{x:330,y:332,h:0,len:56,wid:56,either:true,circle:true}}],
   slip:FUEL_BERTH,
   navigation:[[-280,270],[-120,245],[80,245],[270,245],[290,110],[290,0],[260,0],[290,-110],[285,-250],[220,-275],[150,-275],[85,-275],[0,-275],[-70,-275],[-270,-370],[140,-370],[330,300]],
-  harbourZones:HARBOUR_ZONES,build:buildHarbour}
+  harbourZones:HARBOUR_ZONES,build:buildHarbour},
+ {...PIER_66_LEVEL,pier66:'arrival',name:'Pier 66 Arrival',
+  sub:'Run north through the open 17th Street Bridge, then come alongside the outside face dock.'},
+ {...PIER_66_LEVEL,pier66:'departure',name:'Pier 66 Departure',par:260,
+  sub:'Let go from the outside face dock, then steer south through the open bridge and clear the channel.'}
 ];

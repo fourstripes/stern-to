@@ -281,7 +281,7 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
 #rud::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:#061620;border:3px solid var(--amber);box-shadow:0 2px 6px rgba(0,0,0,.5)}
 #rud.mid::-webkit-slider-thumb{background:var(--amber)}
 #rud.mid::-moz-range-thumb{background:var(--amber)}
-@media (max-width:620px){.hud{gap:6px}.inst{gap:6px}.dmg{flex-basis:20px}.nav{padding:1px 6px 1px 2px}}
+@media (max-width:620px){.hud{gap:6px}.inst{gap:6px}.dmg{flex-basis:20px}.nav{padding:1px 6px 1px 2px}.inst:has(#pierCurrent:not([hidden])) #windReadout{display:none}}
 /* middle column: thruster, rudder and the stop row spread evenly down the height of the levers */
 .g-mid{align-self:stretch;justify-content:space-between;gap:10px;padding-block:2px}
 .dock .rud{margin-block:2px}

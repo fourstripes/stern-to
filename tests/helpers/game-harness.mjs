@@ -8,6 +8,8 @@ import * as navigation from '../../src/navigation.js';
 import * as water from '../../src/water.js';
 import * as shaders from '../../src/shaders.js';
 import * as levels from '../../src/levels.js';
+import * as pier66 from '../../src/pier66.js';
+import { createPier66Scene } from '../../src/pier66-scene.js';
 import * as yachtLighting from '../../src/yacht-lighting.js';
 import { hullSection } from '../../src/gow-preview.js';
 
@@ -167,7 +169,7 @@ export function createGameHarness(options = {}) {
     }
   }
 
-  Object.assign(window, runtime, physics, navigation, water, shaders, levels, yachtLighting, { hullSection, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
+  Object.assign(window, runtime, physics, navigation, water, shaders, levels, pier66, yachtLighting, { createPier66Scene, hullSection, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
   const source = readFileSync(new URL('../../src/game.js', import.meta.url), 'utf8')
     .replace(/^import\s[^;]+;\s*$/gm, '').replace('export function startGame', 'function startGame');
   const lastBrace = source.lastIndexOf('}');
@@ -177,6 +179,7 @@ export function createGameHarness(options = {}) {
   let inspector;
   try {
     inspector = window.startGame({
+      loadGowModel: options.loadGowModel,
       loadZiggyModel: options.loadZiggyModel,
       loadLuminanceModel: options.loadLuminanceModel,
       onPresenceMode: options.onPresenceMode,

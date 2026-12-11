@@ -145,6 +145,7 @@ test('the 102 m yacht fits the berths and can reverse clear of the shipyard', t 
     };
     const blocked = [];
     for(let i=0;i<LEVELS.length;i++){
+      if(LEVELS[i].pier66)continue;
       pick(i);
       if(obstructed(S.x,S.y,S.psi))blocked.push(LV.name+' start');
       for(const stop of stops || [{name:LV.name,slip}]){

@@ -618,18 +618,19 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     #include <colorspace_fragment>
   }`;
 
-export const FLOW_SHEET_VERT=`varying vec3 vWorld,vNormal;varying vec2 vFlow;varying float vPresence;
+export const FLOW_SHEET_VERT=`varying vec3 vWorld,vNormal;varying vec2 vFlow;varying float vPresence,vLift;
   void main(){
     vec4 world=modelMatrix*vec4(position,1.);
     vWorld=world.xyz;
     vNormal=mat3(modelMatrix)*normal;
     vFlow=uv;
     vPresence=color.a;
+    vLift=color.r;
     gl_Position=projectionMatrix*viewMatrix*world;
   }`;
 
 export const FLOW_SHEET_FRAG=SKY_GLSL+FOAM_COLOR_GLSL+WATER_REFLECTION_GLSL+`uniform float uStrength,uFogK,uLow;
-  varying vec3 vWorld,vNormal;varying vec2 vFlow;varying float vPresence;
+  varying vec3 vWorld,vNormal;varying vec2 vFlow;varying float vPresence,vLift;
   void main(){
     float r=vFlow.y;
     // Long eddies bend and break the foam along the crest as the water passes the hull.
@@ -638,7 +639,9 @@ export const FLOW_SHEET_FRAG=SKY_GLSL+FOAM_COLOR_GLSL+WATER_REFLECTION_GLSL+`uni
     vec2 streak=vec2(.83*p.x+1.5*r,9.*r+1.8*(eddy-.5));
     float band=noise(streak),clumps=.57*eddy+.43*band;
     float edge=1.-smoothstep(.60,.81+.15*clumps,r);
-    float alpha=uStrength*vPresence*edge*smoothstep(0.,.075,r);
+    // Fade the film before it meets the opaque sea, so its triangles
+    // never form a hard, repeating edge at a low camera angle.
+    float alpha=uStrength*vPresence*edge*smoothstep(0.,.075,r)*smoothstep(.055,.25,vLift);
     // Close to the boat, thin strands sit between thicker broken patches. Filter them as they shrink on screen.
     vec2 threads=streak*vec2(2.8,3.1)+vec2(8.6,7.1);
     float fine=(1.-smoothstep(.35,.95,max(fwidth(threads.x),fwidth(threads.y))))*(1.-.65*uLow);
