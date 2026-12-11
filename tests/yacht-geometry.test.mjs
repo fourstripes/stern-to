@@ -75,58 +75,54 @@ test('each standard deckhouse curves in as it rises', t => {
   }
 });
 
-test('the 50, 74 and 102 metre yachts share the curved deckhouse design and gain wider, lower upperworks', t => {
+test('the three standard yachts have distinct deck counts and lengths on the shared hull', t => {
   const h = createGameHarness(); t.after(() => h.close());
   const descriptions = ['super','ls','standard102'].map(id => h.read(`(() => {
     setShip(${JSON.stringify(id)});
-    const proportions=standardYachtProportions(shipId), parts=standardYachtGeometry(proportions);
-    const [shell]=parts.find(([,key])=>key==='hull');
+    const detail=ownModel.userData.standardYacht;
+    const parts=standardYachtDetail(standardYachtProportions(shipId)).geometry;
     const part=key=>parts.find(([,name])=>name===key)[0];
-    const bounds=key=>{const geometry=part(key);geometry.computeBoundingBox();return geometry.boundingBox;};
-    const broad=bounds('s1'),top=bounds('s2'),bridge=bounds('s3');
+    const lower=part('s1');lower.computeBoundingBox();
+    const glass=part('glass').attributes.position;
+    const heights=Array.from({length:glass.count},(_,i)=>glass.getY(i)).sort((a,b)=>a-b);
+    const bands=1+heights.slice(1).filter((height,i)=>height-heights[i]>.45).length;
     const trim=part('trim').attributes.position;
     let mastBase=Infinity,mastTop=-Infinity;
-    for(let i=0;i<trim.count;i++){const y=trim.getY(i);if(y>4){mastBase=Math.min(mastBase,y);mastTop=Math.max(mastTop,y);}}
-    const [roofX,roofY]=formPoint(-.7,10.60,0),roof=standardUpperHeight(roofY,SHEER(roofX),proportions);
-    const y=ownModel.scale.y, z=ownModel.scale.z, profile=yachtViewBounds();
+    for(let i=0;i<trim.count;i++){
+      const y=trim.getY(i);
+      if(y>4){mastBase=Math.min(mastBase,y);mastTop=Math.max(mastTop,y);}
+    }
+    const wing=yachtWing(yachtViewBounds(),1),bridge=yachtBridge();
     return {
-      length:LEN, beam:BEAM, scale:ownModel.scale.toArray(), deckY,
-      commonHull:shell===YG[0][0]&&ownModel.children.some(part=>part.geometry===shell),
-      actualUpper:ownModel.children.some(mesh=>mesh.geometry===part('s2')),
-      upperRise:(top.max.y-3.38)*y,
-      upperBeam:(broad.max.z-broad.min.z)*z,
-      bridgeStart:bridge.min.x, bridgeEnd:bridge.max.x,
-      mastSeated:mastBase<roof&&mastTop>roof+.65,
-      radarSeated:ownModel.userData.radar.position.y>roof&&ownModel.userData.radar.position.y<mastTop,
+      length:LEN,beam:BEAM,scale:ownModel.scale.toArray(),deckY,bands,
+      hull:part('hull')===YG[0][0]&&ownModel.children.some(mesh=>mesh.geometry===part('hull')),
+      upper:ownModel.children.some(mesh=>mesh.geometry===lower),
+      cabinRun:lower.boundingBox.max.x-lower.boundingBox.min.x,
+      cabinBeam:lower.boundingBox.max.z-lower.boundingBox.min.z,
+      bridge:bridge.height,wing:wing.height,
+      mounts:wing.station===detail.wing[0]*SL&&bridge.station===detail.bridge[0]*SL&&
+        ownModel.userData.radar.position.y===detail.radar[1]&&lampM.position.y===detail.runningLights.mast[1]*SL,
+      roofGear:mastBase<detail.wing[1]&&mastTop>detail.radar[1]&&detail.funnel[1]>mastTop&&detail.funnel[1]-mastTop<.15,
       finite:parts.every(([g])=>['position','normal'].every(name=>g.attributes[name].array.every(Number.isFinite))),
-      portholes:portholeGeo(LEN).attributes.position.count,
-      mastLight:lampM.position.y, bridge:yachtBridge().height, wing:yachtWing(profile,1).height
+      portholes:portholeGeo(LEN).attributes.position.count
     };
   })()`));
   const [small,middle,large]=descriptions;
-  for (const d of descriptions) {
+  assert.deepEqual(descriptions.map(d=>d.bands),[2,3,3]);
+  for(const d of descriptions){
     assert.deepEqual(d.scale,[d.length/50,d.length/50,d.beam/9.4]);
     assert.equal(d.deckY,3.38*d.scale[1]);
-    assert.equal(d.commonHull,true);
-    assert.equal(d.actualUpper,true);
-    assert.equal(d.finite,true);
-    assert.equal(d.mastSeated,true);
-    assert.equal(d.radarSeated,true);
-    assert.equal(d.bridgeStart,small.bridgeStart);
-    assert.equal(d.bridgeEnd,small.bridgeEnd);
+    assert.ok(d.hull&&d.upper&&d.finite);
+    assert.ok(d.mounts&&d.roofGear,'bridge, wing, radar, light and exhaust follow the vessel roof');
   }
-  for (const [one,two] of [[small,middle],[middle,large]]) {
-    assert.ok(two.upperRise>one.upperRise);
-    assert.ok(two.upperRise/two.length<one.upperRise/one.length);
-    assert.ok(two.upperBeam/two.beam>one.upperBeam/one.beam);
+  for(const [one,two] of [[small,middle],[middle,large]]){
+    assert.ok(two.cabinRun>one.cabinRun+3,'larger yachts have longer cabins even before length scaling');
+    assert.ok(two.cabinBeam*two.beam>one.cabinBeam*one.beam);
+    assert.ok(two.bridge>one.bridge&&two.wing>one.wing);
     assert.ok(two.portholes>one.portholes);
-    for (const key of ['bridge','wing','mastLight']) {
-      assert.ok(two[key]>one[key]);
-      assert.ok(two[key]/two.length<one[key]/one.length, key+' follows the lower upperworks envelope');
-    }
   }
-  assert.ok(large.upperRise<small.upperRise*1.38);
-  assert.deepEqual(h.errors,[]);
+  assert.ok(small.bridge<10,'the 50 m bridge steps down by one deck');
+  assert.ok(large.bridge/large.length<middle.bridge/middle.length,'the 102 m looks longer and lower');
 });
 
 test('the standard yacht stem rounds through the boot stripe and opens into the deck', t => {

@@ -88,6 +88,44 @@ test('moving harbour launches keep their planned metre dimensions and low workin
   }
 });
 
+test('smaller marina yachts have lower profiles and keep their berth dimensions', t => {
+  const game = createGameHarness();
+  t.after(() => game.close());
+  const boats = game.read(`obstacles.filter(boat=>boat.kind==='boat'&&!boat.tr).map(boat=>{
+    const local=boat.mesh.clone();
+    local.position.set(0,0,0);
+    local.rotation.set(0,0,0);
+    const bounds=new T3.Box3().setFromObject(local);
+    const shell=local.children.find(mesh=>mesh.material?.customProgramCacheKey()==='antifoul');
+    const dimensions=new T3.Box3().setFromObject(shell).getSize(new T3.Vector3());
+    return {length:boat.l,beam:boat.b,hullLength:dimensions.x,hullBeam:dimensions.z,airDraft:bounds.max.y};
+  })`);
+  assert.ok(boats.length>10);
+  for (const boat of boats) {
+    assert.ok(Math.abs(boat.hullLength / boat.length - 1) < .01);
+    assert.ok(Math.abs(boat.hullBeam - boat.beam) < .01);
+    assert.ok(boat.airDraft > .19 * boat.length && boat.airDraft < .23 * boat.length);
+  }
+  const windowBands = game.read(`[22,40].map(length=>{
+    const local=obstacles.find(boat=>boat.kind==='boat'&&!boat.tr&&boat.l===length).mesh.clone();
+    local.position.set(0,0,0);
+    local.rotation.set(0,0,0);
+    local.updateMatrixWorld(true);
+    const glass=local.children.find(mesh=>mesh.material?.emissive?.getHex()===0x1c2633);
+    const ray=new T3.Raycaster();
+    const direction=new T3.Vector3(0,0,-1);
+    let bands=0,previous=false;
+    for(let height=1;height<10;height+=.08){
+      ray.set(new T3.Vector3(0,height,15),direction);
+      const glazing=ray.intersectObject(glass,false).length>0;
+      if(glazing&&!previous)bands++;
+      previous=glazing;
+    }
+    return bands;
+  })`);
+  assert.deepEqual(windowBands,[1,2]);
+});
+
 test('all five vessel choices have room at their own berth and on the route in', () => {
   const { obstacles } = site(buildSharedHarbour);
   const names = new Set();
