@@ -9,14 +9,14 @@ function game(t, options) {
   return harness;
 }
 
-test('the yacht selector lists the named yachts and all three standard sizes', t => {
+test('the yacht selector lists fleet sizes and shows the selected yacht’s dimensions', t => {
   const h = game(t);
   const selector = h.element('shipSel');
   assert.deepEqual([...selector.options].map(option => [option.value, option.textContent]), [
     ['super', '50 m · 500 t'],
     ['ls', '74 m · 1,500 t'],
     ['standard102', '102 m · 3,350 t'],
-    ['gow', 'M/Y Gow-zilla · 86.01 m · 2,150 t'],
+    ['gow', 'M/Y Gow-zilla · 86.01 m · 2,658 GT'],
     ['luminance', 'M/Y Big Bertha · 138.8 m · 8,100 t'],
   ]);
   for (const [id, length, beam, mass, hasSternThruster] of [
@@ -30,7 +30,16 @@ test('the yacht selector lists the named yachts and all three standard sizes', t
     assert.deepEqual(h.read('ownModel.scale.toArray()'), [length / 50, length / 50, beam / 9.4]);
     assert.equal(selector.value, id);
     assert.equal(h.element('sternThrRow').hidden, !hasSternThruster);
+    assert.equal(h.element('vesselSize').textContent, `${length} m length · ${beam.toFixed(2)} m beam`);
   }
+  h.select('shipSel', 'gow');
+  const gowDimensions = '86.01 m length · 14.20 m beam · 3.91 m max draft · 2,658 GT';
+  assert.equal(h.element('vesselSize').textContent, gowDimensions);
+  assert.equal(h.read('SHIPS.gow.m'), 2_150_000);
+  h.click('exploreMode');
+  assert.equal(h.element('vesselSize').textContent, gowDimensions);
+  h.select('shipSel', 'luminance');
+  assert.equal(h.element('vesselSize').textContent, '138.8 m length · 21.00 m beam');
   assert.deepEqual(h.errors, []);
 });
 

@@ -3,7 +3,7 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261211-12';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261210-traffic-optimisation';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, runningWashStrength, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261211-12';
-import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-12';
+import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-17';
 import { HARBOUR_CANAL, harbourCanalRun, harbourCanalCourse } from './harbour-canal-run.js?v=20261211-11';
 import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261211-11';
 import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
@@ -5686,7 +5686,7 @@ function syncWakeLock(){
   }).catch(()=>{}).finally(()=>{wakeRequest=null;});
 }
 const MISSION_I=LEVELS.findIndex(L=>L.mission);
-const challengeSelect=$('challengeSel'),vesselSelect=$('shipSel');
+const challengeSelect=$('challengeSel'),vesselSelect=$('shipSel'),vesselSize=$('vesselSize');
 const exploreMode=$('exploreMode'),missionMode=$('missionMode'),destinationSelect=$('exploreDestination');
 function refreshExploreDestinations(){
   $('exploreDestinationField').hidden=!explore;
@@ -5723,7 +5723,17 @@ challengeSelect.onchange=()=>{
 };
 exploreMode.onclick=()=>pick(MISSION_I,true);
 missionMode.onclick=()=>pick(MISSION_I);
-const shipLabel=({name,L,m})=>`${name?name+' · ':''}${L} m · ${(m/1e3).toLocaleString('en-AU')} t`;
+const formatTonnage=(amount,unit)=>`${amount.toLocaleString('en-AU')} ${unit}`;
+function shipLabel({name,L,m,gt}){
+  const tonnage=gt?formatTonnage(gt,'GT'):formatTonnage(m/1e3,'t');
+  return `${name?name+' · ':''}${L} m · ${tonnage}`;
+}
+function showVesselSize({L,B,maxDraft,gt}){
+  const dimensions=[`${L} m length`,`${B.toFixed(2)} m beam`];
+  if(maxDraft)dimensions.push(`${maxDraft} m max draft`);
+  if(gt)dimensions.push(formatTonnage(gt,'GT'));
+  vesselSize.textContent=dimensions.join(' · ');
+}
 const modelLoaders={gow:lifecycle.loadGowModel,ziggy:lifecycle.loadZiggyModel,luminance:lifecycle.loadLuminanceModel},modelRequests=new Map();
 function requestVesselModel(id){
   let request=modelRequests.get(id);
@@ -5750,6 +5760,7 @@ function clearShipLoading(){
 async function chooseShip(id){
   if(pendingYacht||pendingShip?.id===id)return;
   clearShipLoading();
+  showVesselSize(SHIPS[id]);
   const load=modelLoaders[id];
   if(load&&!importedModels.has(id)){
     const selection={id};pendingShip=selection;vesselSelect.setAttribute('aria-busy','true');
@@ -5764,6 +5775,7 @@ async function chooseShip(id){
       if(id!=='gow'){
         clearShipLoading();
         vesselSelect.value=shipId;
+        showVesselSize(SHIPS[shipId]);
         $('spec').textContent='Could not load '+label+'. Select it to retry.';
         return;
       }
@@ -5781,6 +5793,7 @@ function setShip(id){
   RUD.min=-rudderLimit;RUD.max=rudderLimit;
   buildOwn();overviewBounds=yachtViewBounds(true);$('spec').textContent='';
   vesselSelect.value=id;
+  showVesselSize(SHIPS[id]);
   pick(lvI,canalRun?'canal':reefRun?'reef':explore);
 }
 function condLabels(){$('cWv').textContent=env.wk+' kn';$('cDv').textContent=pt(env.wFrom);$('cSv').textContent=selectedWeather.sh.toFixed(1)+(stops?' m base':' m');}

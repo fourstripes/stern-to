@@ -42,8 +42,10 @@ test('Luminance lazy-loads independently and keeps her twin shafts and both tunn
   game.select('shipSel', 'ls');
   game.select('shipSel', 'luminance');
   assert.equal(game.element('go').disabled, true);
+  assert.equal(game.element('vesselSize').textContent, '138.8 m length · 21.00 m beam');
   await settle();
   assert.equal(selector.value, 'ls');
+  assert.equal(game.element('vesselSize').textContent, '74 m length · 12.60 m beam');
   assert.equal(game.read('shipId'), 'ls');
   assert.equal(game.element('go').disabled, false);
 

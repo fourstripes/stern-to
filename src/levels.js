@@ -13,7 +13,7 @@ export const SHIPS={
  standard102:{...STANDARD_102,tunnels:{bow:[[34.8,1.24],[32.2,1.97]],stern:[[-44.24,1.15],[-41.44,2.03]]}},
  // Y706 pilot card and trial profile. Shaft positions match the model's fittings.
  // The captain's handling notes inform the astern thrust and small residual walk.
- gow:{name:'M/Y Gow-zilla',spec:'2,658 GT · 2 × 3,492 kW · about 20 kn',L:86.01,B:14.2,gt:2658,m:2.15e6,
+ gow:{name:'M/Y Gow-zilla',spec:'2,658 GT · 2 × 3,492 kW · about 20 kn',L:86.01,B:14.2,maxDraft:3.91,gt:2658,m:2.15e6,
    tA:420e3,tS:360e3,propArm:2.55,propAlong:-36.84,propDepth:2.654,propHandedness:-1,propWalkScale:.10,rudderArm:-38.45,rudderLimitDeg:45,
    thr:56e3,sternThr:40e3,sternThrusterArm:-32,sternThrusterDepth:.4,
    kW:3492,kn:20,asternKnots:10.5,berthFingerExtension:18},
