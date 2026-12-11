@@ -11,6 +11,8 @@ import * as levels from '../../src/levels.js';
 import * as pier66 from '../../src/pier66.js';
 import * as sharedHarbour from '../../src/shared-harbour.js';
 import { createPier66Scene } from '../../src/pier66-scene.js';
+import * as fortLauderdale from '../../src/fort-lauderdale-districts.js';
+import { createFortLauderdaleScenery } from '../../src/fort-lauderdale-scenery.js';
 import * as yachtLighting from '../../src/yacht-lighting.js';
 import { hullSection } from '../../src/gow-preview.js';
 
@@ -180,7 +182,7 @@ export function createGameHarness(options = {}) {
     }
   }
 
-  Object.assign(window, runtime, physics, navigation, water, shaders, levels, pier66, sharedHarbour, yachtLighting, { createPier66Scene, hullSection, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
+  Object.assign(window, runtime, physics, navigation, water, shaders, levels, pier66, sharedHarbour, fortLauderdale, yachtLighting, { createPier66Scene, createFortLauderdaleScenery, hullSection, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
   const source = readFileSync(new URL('../../src/game.js', import.meta.url), 'utf8')
     .replace(/^import\s[^;]+;\s*$/gm, '').replace('export function startGame', 'function startGame');
   const lastBrace = source.lastIndexOf('}');

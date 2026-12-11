@@ -1,5 +1,7 @@
 import { SHIPS } from './levels.js?v=20261211-8';
-import { PIER_66, buildPier66Harbour } from './pier66.js?v=20261211-7';
+import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261211-7';
+import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
+  from './fort-lauderdale-districts.js?v=20261211-9';
 
 // All positions are metres east and south of the 17th Street Bridge opening.
 // The original Pier North basin stays intact. The other districts are fictional.
@@ -46,14 +48,22 @@ for (const [side, shoreline, first, count] of [[1,35,-895,11],[-1,215,-1128,11]]
 export const SHARED_HARBOUR = {
   harbourZones: [
     PIER_66.harbourZone, [-230, 425, 476, 780], [-622, -1543, -84, -861],
-    [25, -1776, 260, -780]
+    [25, -1776, 260, -780], ...FORT_LAUDERDALE_ZONES
   ],
   navigation: [
     ...PIER_66.bridgeApproach, [38, 355], [12, 474], [-37, 609], [25, 675],
     [0, -306], [10, -535], [15, -780], [75, -891], [91, -984], [104, -1136],
     [107, -1370], [102, -1574], ...yardWaypoints,
-    ...northCanal.map(([x, y]) => [x, y]), [0, 796], [0, 1607], [50, 1731]
+    ...northCanal.map(([x, y]) => [x, y]), [0, 796], [0, 1607], [50, 1731],
+    ...FORT_LAUDERDALE_NAVIGATION
   ],
+  // Guide yachts through the bascule opening, clear of the approach spans.
+  navigationBarriers: [-1, 1].map(side => {
+    const { clearWidth, length } = PIER_66.bridge;
+    const inner = side * clearWidth / 2, outer = side * length / 2;
+    return [[inner, -2], [outer, -2], [outer, 2], [inner, 2]]
+      .map(([along, across]) => pier66BridgePoint(along, across));
+  }),
   canalCentreline: northCanal.map(([x, y]) => [x, y]),
   palms: [...palmRows,[211,448],[211,477],[211,501],[235,447],[267,442],[298,443],
     [330,444],[370,444],[405,442],[245,748],[289,748],[345,748],[393,748]],
@@ -79,15 +89,23 @@ export const SHARED_HARBOUR = {
 };
 
 const fleetKey = shipId => shipId === 'ziggy' ? 'standard102' : shipId;
-export function sharedHarbourBerth(shipId) {
-  const key = fleetKey(shipId);
-  const berth = berths[key] ?? berths.super;
-  const { B } = SHIPS[key] ?? SHIPS.super;
+function berthForVessel(berth, shipId) {
+  const { B } = SHIPS[fleetKey(shipId)] ?? SHIPS.super;
   const angle = berth.heading * Math.PI / 180;
   const clearance = B / 2 + 1.25;
   const [x, y] = berth.dock;
   return { ...berth, dock: [...berth.dock], x: x + Math.sin(angle) * berth.side * clearance,
     y: y - Math.cos(angle) * berth.side * clearance, width: B + 5.5 };
+}
+
+export function sharedHarbourBerth(shipId) {
+  return berthForVessel(berths[fleetKey(shipId)] ?? berths.super, shipId);
+}
+
+export function sharedGuestBerths(shipId) {
+  const { L } = SHIPS[fleetKey(shipId)] ?? SHIPS.super;
+  return FORT_LAUDERDALE_GUEST_DOCKS.filter(berth => berth.length >= L + 8)
+    .map(berth => berthForVessel(berth, shipId));
 }
 
 export function sharedHarbourStart(shipId) {
@@ -152,6 +170,7 @@ export function buildSharedHarbour(o) {
   addCanalDistrict(o);
   addNorthBasin(o);
   addYardAndMedQuay(o);
+  buildFortLauderdaleDistricts(o);
   // The original offshore pass and reef stay open south of the entrance.
   o.isle(264, 1830, 42);
   o.buoy(254, 1762, 'north');

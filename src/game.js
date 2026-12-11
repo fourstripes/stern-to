@@ -8,7 +8,9 @@ import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-rend
 import { hullSection } from './gow-preview.js?v=20261211-3';
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261211-7';
 import { createPier66Scene } from './pier66-scene.js?v=20261211-7';
-import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedHarbourStart } from './shared-harbour.js?v=20261211-8';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261211-9';
+import { FORT_LAUDERDALE_DISTRICTS, FORT_LAUDERDALE_GUEST_DOCKS } from './fort-lauderdale-districts.js?v=20261211-9';
+import { createFortLauderdaleScenery } from './fort-lauderdale-scenery.js?v=20261211-9';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261211-4';
 
 export function startGame(lifecycle = {}) {
@@ -42,11 +44,11 @@ setShipParams('super');
 function poly(x,y,psi,l,b){const cs=Math.cos(psi),sn=Math.sin(psi),sl=l/50,sb=b/9.4;return HULL.map(([a,d])=>{a*=sl;d*=sb;return[x+a*cs-d*sn,y+a*sn+d*cs];});}
 
 /* ---------- berths ---------- */
-let explore=false,reefRun=false,canalRun=false;
+let explore=false,reefRun=false,canalRun=false,exploreBerthId='';
 let tideV=0; // Metres per second. Positive sets south toward Port Everglades on the Pier 66 map.
 let buoys=[],obstacles=[],lvI=0,LV=LEVELS[0],slip=LV.slip,stops=null,allSlips=[];
 const inSharedWorld=()=>explore||Boolean(LV.pier66);
-const pierBridgeRequired=()=>Boolean(LV.pier66)||(explore&&shipId==='gow');
+const pierBridgeRequired=()=>Boolean(LV.pier66)||(explore&&!exploreBerthId&&shipId==='gow');
 /* ---------- the reef and the way out to sea ----------
    Land rings the harbour waters with a single way out, to the south. A reef chokes the approach to it, leaving one
    winding channel marked with red and green lateral buoys (IALA A: red to port coming in from sea). Touching the reef
@@ -448,6 +450,13 @@ function setMissionOcean(stage){
   U.uOceanInnerScale.value=innerScale;
   U.uOceanFarGain.value=env.oFarGain;
 }
+const sharedSlip=({name,x,y,heading,length,width})=>
+  ({name,x,y,h:heading*D2R,len:length,wid:width,either:true});
+function exploreSlip(){
+  const guest=sharedGuestBerths(shipId).find(berth=>berth.id===exploreBerthId);
+  if(!guest)exploreBerthId='';
+  return sharedSlip(guest??sharedHarbourBerth(shipId));
+}
 function buildLevel(i){
   lvI=i;LV=LEVELS[i];
   const shared=inSharedWorld(),ship=SHIPS[shipId],G=GEO=shared?1:ship.geo??1;
@@ -455,14 +464,12 @@ function buildLevel(i){
   const worldSlip=(s,[x,y]=[s.x,s.y])=>({...s,x:x*G,y:y*G,len:s.len*G,wid:s.wid*G,h:s.h*D2R});
   const missionStops=LEVELS[MISSION_I].stops.map(st=>({...st,slip:worldSlip(st.slip,st.anchor?ship.missionAnchorage:undefined)}));
   stops=LV.mission&&!explore&&!reefRun&&!canalRun?missionStops:null;
-  const assigned=id=>{
-    const {name,x,y,heading,length,width}=sharedHarbourBerth(id);
-    return {name,x,y,h:heading*D2R,len:length,wid:width,either:true};
-  };
-  slip=explore?assigned(shipId):LV.pier66?pier66Berth():stops?stops[0].slip:reefRun||canalRun?
+  slip=explore?exploreSlip():LV.pier66?pier66Berth():stops?stops[0].slip:reefRun||canalRun?
     {x:1e5,y:1e5,h:0,len:1,wid:1}:worldSlip(LV.slip);
-  allSlips=shared?['super','ls','standard102','gow','luminance'].map(assigned):
-    [...missionStops.map(st=>st.slip),...LEVELS.filter(level=>!level.mission&&!level.pier66).map(level=>worldSlip(level.slip))];
+  allSlips=shared?[
+    ...['super','ls','standard102','gow','luminance'].map(id=>sharedSlip(sharedHarbourBerth(id))),
+    ...FORT_LAUDERDALE_GUEST_DOCKS.map(({dock:[x,y]})=>({x,y}))
+  ]:[...missionStops.map(st=>st.slip),...LEVELS.filter(level=>!level.mission&&!level.pier66).map(level=>worldSlip(level.slip))];
   const add=(kind,p,extra)=>{let cx=0,cy=0;p.forEach(v=>{cx+=v[0];cy+=v[1];});cx/=p.length;cy/=p.length;let r=0;p.forEach(v=>r=Math.max(r,Math.hypot(v[0]-cx,v[1]-cy)));obstacles.push({kind,p,cx,cy,r,...extra});};
   const build=shared?buildSharedHarbour:LV.build;
   build({
@@ -481,7 +488,9 @@ function buildLevel(i){
     const t=shared?(b.t==='red'?'green':b.t==='green'?'red':b.t):b.t;
     buoys.push({...b,t});
   }
-  navigationPolygons=obstacles.filter(o=>!o.tr).map(o=>o.p);trafficPolygons=navigationPolygons;
+  navigationPolygons=obstacles.filter(o=>!o.tr).map(o=>o.p);
+  if(shared)navigationPolygons.push(...SHARED_HARBOUR.navigationBarriers);
+  trafficPolygons=navigationPolygons;
   navigationJunctions=shared?SHARED_HARBOUR.navigation:(LV.navigation||[]).map(([x,y],index)=>{
     const [nx,ny]=LV.mission&&index===LV.navigation.length-1&&ship.missionAnchorage?ship.missionAnchorage:[x,y];
     return [nx*G,ny*G];
@@ -3605,7 +3614,8 @@ function build3D(){
   U.uOcean.value.set(0,oceanCentre,OCEAN_R0-oceanCentre,OCEAN_R1-oceanCentre);
   if(waterSettings.ocean)Object.assign(waterSettings.ocean,{z:oceanCentre,r0:U.uOcean.value.z,r1:U.uOcean.value.w});
   const waterfront=shared?SHARED_HARBOUR.landmarks:buildCanalWaterfront(blocks);
-  if(shared)lvG.add(createPier66Scene(T3,SHARED_HARBOUR.palms).group);
+  if(shared)lvG.add(createPier66Scene(T3,SHARED_HARBOUR.palms).group,
+    createFortLauderdaleScenery(T3,FORT_LAUDERDALE_DISTRICTS));
   const setback=42*Math.min(1.45,Math.sqrt(GEO));
   for(const o of obstacles){
     if(o.kind==='boat'){const moored=!o.tr;o.mesh=makeYacht(o.look,o.l);o.mesh.scale.set(o.l/50,o.l/50,o.b/9.4);o.mesh.rotation.order='YZX';lvG.add(o.mesh);
@@ -5600,7 +5610,25 @@ function syncWakeLock(){
 }
 const MISSION_I=LEVELS.findIndex(L=>L.mission);
 const challengeSelect=$('challengeSel'),vesselSelect=$('shipSel');
-const exploreMode=$('exploreMode'),missionMode=$('missionMode');
+const exploreMode=$('exploreMode'),missionMode=$('missionMode'),destinationSelect=$('exploreDestination');
+function refreshExploreDestinations(){
+  $('exploreDestinationField').hidden=!explore;
+  if(!explore)return;
+  const assigned=sharedHarbourBerth(shipId);
+  destinationSelect.replaceChildren(new Option(assigned.name,''),
+    ...sharedGuestBerths(shipId).map(({id,name})=>new Option(name,id)));
+  destinationSelect.value=exploreBerthId;
+}
+destinationSelect.onchange=()=>{
+  if(!explore)return;
+  exploreBerthId=destinationSelect.value;
+  slip=exploreSlip();
+  buildSlipMarker();
+  if(!lines.some(line=>line.state==='throw'||line.state==='haul'))homeHands();
+  navCache.key='';
+  updateNavigation();
+  invalidateFrame();
+};
 const challenges=new Map();
 function addChallenge(value,label,level,mode=false){
   challenges.set(value,{level,mode});
@@ -5687,7 +5715,8 @@ function pick(i,ex=false){
   const missionModeActive=mission&&!explore&&!reefRun&&!canalRun;
   challengeSelect.value=canalRun?'canal':reefRun?'reef':mission?'':LV.pier66?'pier66-'+LV.pier66:String(i);
   exploreMode.setAttribute('aria-pressed',String(explore));
-  $('spec').textContent=explore?'Assigned berth · '+slip.name:'';
+  $('spec').textContent='';
+  refreshExploreDestinations();
   missionMode.setAttribute('aria-pressed',String(missionModeActive));
   $('mStart').hidden=!missionModeActive;
   $('bName').textContent=canalRun?CANAL.name:explore?'Explore':reefRun?'Reef run':LV.name;reset();
@@ -5761,7 +5790,7 @@ function start(){
   exitYachtView();
   camOff.x=camOff.y=0;$('menu').hidden=true;$('help').hidden=true;$('result').hidden=true;
   reset();state='play';acc=0;setPaused(false,false);refreshModalState(glc);
-  toast(canalRun?CANAL.sub:explore?'Fort Lauderdale · assigned berth '+slip.name:reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
+  toast(canalRun?CANAL.sub:explore?'Fort Lauderdale · '+slip.name:reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
 }
 let paused=false,hold=false,resumeOnReturn=false;
 function setPaused(value,announce=true){

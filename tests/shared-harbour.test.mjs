@@ -3,7 +3,7 @@ import test from 'node:test';
 import { HULL, SHIPS } from '../src/levels.js';
 import { planWaterRoute, segmentClear } from '../src/navigation.js';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from '../src/pier66.js';
-import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedHarbourStart } from '../src/shared-harbour.js';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedGuestBerths, sharedHarbourBerth, sharedHarbourStart } from '../src/shared-harbour.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
@@ -82,6 +82,66 @@ test('all five vessel choices have room at their own berth and on the route in',
   }
   assert.deepEqual(sharedHarbourBerth('ziggy'), sharedHarbourBerth('standard102'));
   assert.deepEqual(sharedHarbourBerth('gow').dock, [PIER_66.outerDock.x, PIER_66.outerDock.y]);
+});
+
+test('guest berths fit the available yachts and have an approach from their Explore start', () => {
+  const { obstacles } = site(buildSharedHarbour);
+  const { angle, clearWidth } = PIER_66.bridge;
+  obstacles.push(...SHARED_HARBOUR.navigationBarriers);
+  assert.ok(sharedGuestBerths('super').length >= 2);
+  const largeBerths = sharedGuestBerths('luminance');
+  assert.ok(largeBerths.length > 0 && largeBerths.length < sharedGuestBerths('super').length);
+  for (const id of ['super', 'ls', 'standard102', 'gow', 'luminance']) {
+    const { L, B } = SHIPS[id];
+    for (const berth of sharedGuestBerths(id)) {
+      const label = id + ' at ' + berth.name;
+      assert.ok(berth.length >= L + 8 && berth.width > B, label + ' has enough working room');
+      const outline = hull(berth.x, berth.y, berth.heading, L, B);
+      assert.ok(obstacles.every(p => !overlaps(outline,p)), label + ' has an empty berth');
+      const start = sharedHarbourStart(id).slice(0,2), goal = [berth.x,berth.y];
+      const route = planWaterRoute(start, goal, SHARED_HARBOUR.navigation, obstacles, B/2 + .6);
+      assert.deepEqual(route.at(-1), goal, label + ' has a charted approach');
+      const cs = Math.cos(angle), sn = Math.sin(angle);
+      const across = ([x,y]) => -x*sn+y*cs;
+      let previous = start;
+      for (const next of route) {
+        if (across(previous)*across(next) < 0) {
+          const t = across(previous)/(across(previous)-across(next));
+          const x = previous[0]+t*(next[0]-previous[0]), y = previous[1]+t*(next[1]-previous[1]);
+          assert.ok(Math.abs(x*cs+y*sn) < (clearWidth - B)/2, label + ' crosses the bridge opening');
+        }
+        previous = next;
+      }
+    }
+  }
+});
+
+test('changing Explore destination in the menu preserves the run and gives the guest quay working lines', t => {
+  const game = createGameHarness();
+  t.after(() => game.close());
+  const selector = game.element('exploreDestination');
+  assert.equal(game.element('exploreDestinationField').hidden, true);
+  game.click('exploreMode');
+  assert.equal(game.element('exploreDestinationField').hidden, false);
+  assert.deepEqual([...selector.options].map(option => option.value), ['',...sharedGuestBerths('super').map(berth => berth.id)]);
+  game.click('go');
+  const start = game.read('[S.x,S.y,S.psi,S.t]');
+  game.click('menuBtn');
+  for (const berth of sharedGuestBerths('super')) {
+    game.select('exploreDestination', berth.id);
+    assert.equal(game.read('slip.name'), berth.name);
+    assert.deepEqual(game.read('[S.x,S.y,S.psi,S.t]'), start);
+    assert.equal(game.read('navCache.blocked'), false);
+  }
+  game.click('resume');
+  const reefMargin=game.read(`(() => {
+    Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h});
+    return Math.max(...ownPoly(false).map(point => reefD(...point)));
+  })()`);
+  assert.ok(reefMargin < 0, 'selected destination is off the reef');
+  game.run("tideV=env.wk=env.sh=0;setWaves();mooredStart()");
+  assert.ok(game.read("lines.filter(line=>line.state==='fast').length") >= 2);
+  assert.equal(game.read('Boolean(S.done||S.secureReady)'), false);
 });
 
 test('the largest yacht can clear the bridge and keep to the canal centre through the two bends', () => {

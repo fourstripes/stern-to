@@ -47,7 +47,7 @@ function game() {
     Math: math, Set, Map, console, $: element, clearTimeout() {},
     toast() {}, spawn() {}, spray() {}, wakeDrop() {},
     build3D() {}, buildSlipMarker() {}, resetVisuals() {}, resetTrail() {},
-    releaseControls() {}, clearEngineOrders() {}, releaseMooringInputs() {}, setMooringSection() {}, updateMooringUI() {}, resetFrameClock() {}, condLabels() {},
+    releaseControls() {}, clearEngineOrders() {}, releaseMooringInputs() {}, setMooringSection() {}, updateMooringUI() {}, resetFrameClock() {}, condLabels() {}, refreshExploreDestinations() {},
     advanceMissionEnvironment() {}, advanceDeckWork() {}, setWaves() {}, updateNavigation() {},
     finish() {}, startNight() {}, shelter: () => 1, wetBeam: () => 3,
     waterHull: {bow:24,stern:-25}, ownModel: null

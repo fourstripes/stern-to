@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261210-lagoon-marks">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261211-5">
+<link rel="stylesheet" href="assets/game.css?v=20261211-9">
 <link rel="stylesheet" href="assets/helm.css?v=20261211-3">
 </head>
 <body>
@@ -251,6 +251,10 @@
           <label for="challengeSel">Choose your challenge</label>
           <div class="menu-select"><select id="challengeSel"></select></div>
         </div>
+        <div class="menu-field" id="exploreDestinationField" hidden>
+          <label for="exploreDestination">Destination</label>
+          <div class="menu-select"><select id="exploreDestination"></select></div>
+        </div>
       </div>
       <div class="menu-modes">
         <button class="btn" type="button" id="exploreMode" aria-pressed="false">Explore</button>
@@ -324,7 +328,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261211-8"></script>
+<script type="module" src="src/main.js?v=20261211-9"></script>
 
 
 </body>
