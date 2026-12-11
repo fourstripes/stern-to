@@ -36,8 +36,12 @@ function failed(error) {
 retry.addEventListener('click', () => location.reload());
 
 let presence;
+let sharedHarbour;
+let loadingHarbour;
+let sharedHarbourActive = false;
 let presenceMode = 'idle';
 const presenceEndpoint = document.querySelector('meta[name="stern-to-presence"]')?.content;
+const sharedHarbourEndpoint = document.querySelector('meta[name="stern-to-shared-harbour"]')?.content;
 if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
     /^\/stern-to\/(?:index\.html)?$/.test(location.pathname)) {
   const badge = document.getElementById('activePlayers');
@@ -58,7 +62,7 @@ if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
 }
 
 try {
-  const { startGame } = await import('./game.js?v=20261211-5');
+  const { startGame } = await import('./game.js?v=20261211-6');
   startGame({
     loadGowModel: async () => (await import('./gow-preview.js?v=20261211-3')).loadGowPreview(),
     loadZiggyModel: async () => (await import('./ziggy-model.js?v=20261211-3')).loadZiggyModel(),
@@ -66,6 +70,23 @@ try {
     onPresenceMode(mode) {
       presenceMode = mode;
       presence?.setMode(mode);
+    },
+    onSharedHarbourMode(active, getPose, onPeers) {
+      if (!sharedHarbourEndpoint) return;
+      sharedHarbourActive = active;
+      if (!active) {
+        sharedHarbour?.stop();
+      } else if (sharedHarbour) {
+        sharedHarbour.start();
+      } else {
+        loadingHarbour ??= import('./shared-harbour-client.js?v=20261211-6').then(({ createSharedHarbourClient }) => {
+          sharedHarbour = createSharedHarbourClient({ endpoint: sharedHarbourEndpoint, getPose, onPeers });
+          if (sharedHarbourActive) sharedHarbour.start();
+        }).catch(error => {
+          loadingHarbour = undefined;
+          console.warn('Shared harbour connection unavailable:', error);
+        });
+      }
     },
     onReady: ready,
     onError: failed,

@@ -136,7 +136,7 @@ test('Luminance has clear water under the whole hull at Fuel quay and Explore st
         for(let j=0;j<count;j++){
           const x=ax+(bx-ax)*j/count,y=ay+(by-ay)*j/count;
           reefDepth=Math.max(reefDepth,reefD(x,y));
-          shore||=LAND.some(ridge=>ridge.on(Math.atan2(y,x),Math.hypot(x,y)));
+          shore||=worldEdge&&LAND.some(ridge=>ridge.on(Math.atan2(y,x),Math.hypot(x,y)));
         }
       }
       const collision=obstacles.some(o=>sat(ownPoly(),o.p));

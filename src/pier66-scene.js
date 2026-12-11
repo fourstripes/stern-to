@@ -141,7 +141,7 @@ function buildBridge(THREE, parent) {
   };
 }
 
-function buildWaterfront(THREE, group) {
+function buildWaterfront(THREE, group, extraPalmSpots) {
   const boxes = [];
   const cylinders = [];
   const triangles = [];
@@ -227,7 +227,8 @@ function buildWaterfront(THREE, group) {
     [269, -102], [280, -134], [309, -151], [357, -124], [369, -112],
     [92, 48], [104, 75], [116, 96], [142, 114], [165, 166], [183, 184],
     [-91, -36], [-102, -31], [-114, 53], [-142, -192], [-180, -147],
-    [118, -304], [131, -294], [159, -291], [206, -287]
+    [118, -304], [131, -294], [159, -291], [206, -287],
+    ...extraPalmSpots
   ];
   palmSpots.forEach(([x, z], index) => {
     const height = 3.5 + (index * 7 % 11) * .29;
@@ -261,11 +262,11 @@ function buildWaterfront(THREE, group) {
   batchPieces(THREE, group, 'Intracoastal triangles', dayboard, triangles);
 }
 
-export function createPier66Scene(THREE) {
+export function createPier66Scene(THREE, extraPalmSpots = []) {
   const group = new THREE.Group();
   group.name = 'Pier Sixty-Six and the Intracoastal';
   const setOpen = buildBridge(THREE, group);
   setOpen(1);
-  buildWaterfront(THREE, group);
+  buildWaterfront(THREE, group, extraPalmSpots);
   return { group, setOpen };
 }

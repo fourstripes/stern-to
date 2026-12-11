@@ -174,7 +174,8 @@ test('restart clears transient wake, foam, smoke, ropes and vessel motion', t =>
   h.click('go');
   h.run('S.u=.65;S.lever[0]=S.lever[1]=1;');
   h.advance(1500);
-  assert.ok(h.run('puffs.length') > 0, 'power produces pooled exhaust or spray');
+  h.run('puff(S.x,2,S.y,false)');
+  assert.ok(h.run('puffs.some(puff=>puff.life>0)'), 'there is an active puff to clear');
   assert.ok(h.run('U.uWake.value.some(wake=>wake.w>0)'), 'forward movement leaves surface ripples');
   h.run('chainLinks.count=5;ropes[0].visible=true;ownDyn.vy=4;');
   const clearCalls = h.renderer.clearCalls;

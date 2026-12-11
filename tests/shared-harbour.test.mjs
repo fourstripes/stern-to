@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { HULL, SHIPS } from '../src/levels.js';
+import { planWaterRoute, segmentClear } from '../src/navigation.js';
+import { PIER_66, buildPier66Harbour, pier66BridgePoint } from '../src/pier66.js';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedHarbourStart } from '../src/shared-harbour.js';
+import { loadLuminanceModel } from '../src/luminance-model.js';
+import { createGameHarness } from './helpers/game-harness.mjs';
+import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
+
+const rect = (left, top, right, bottom) => [[left, top], [right, top], [right, bottom], [left, bottom]];
+const degrees = Math.PI / 180;
+function hull(x, y, heading, length, beam) {
+  const c = Math.cos(heading * degrees), s = Math.sin(heading * degrees);
+  return HULL.map(([u, v]) => [x + u * length / 50 * c - v * beam / 9.4 * s,
+    y + u * length / 50 * s + v * beam / 9.4 * c]);
+}
+
+function site(build) {
+  const land = [], boats = [], buoys = [];
+  build({
+    bank: points => land.push(points),
+    dock: points => land.push(points),
+    structure: points => land.push(points),
+    land: (...args) => land.push(rect(...args)),
+    pier: (...args) => land.push(rect(...args)),
+    isle: (x, y, radius) => land.push(Array.from({ length: 12 }, (_, i) => {
+      const angle = i * Math.PI / 6;
+      return [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius];
+    })),
+    boat: (...args) => boats.push(hull(...args)),
+    buoy: (x, y, type) => buoys.push({ point: [x, y], type })
+  });
+  return { land, boats, buoys, obstacles: [...land, ...boats] };
+}
+
+const overlaps = (a, b) => a.some((point, i) => !segmentClear(point, a[(i+1) % a.length], [b])) ||
+  b.some(point => !segmentClear(point, point, [a]));
+
+test('the shared map keeps the measured Pier 66 core, with open water between every district', () => {
+  const original = site(buildPier66Harbour);
+  const { land, boats, buoys, obstacles } = site(buildSharedHarbour);
+  assert.deepEqual(land.slice(0, original.land.length), original.land);
+  assert.deepEqual(boats.slice(0, original.boats.length), original.boats);
+  for (const polygon of obstacles) for (const [x, y] of polygon) {
+    assert.ok(Math.abs(x) <= 2400 && Math.abs(y) <= 2400);
+  }
+  for (const boat of boats) {
+    assert.ok(obstacles.every(other => other === boat || !overlaps(boat, other)), 'a scenery boat fits its berth');
+  }
+  for (const { point, type } of buoys) {
+    assert.ok(segmentClear(point, point, obstacles, type === 'north' ? 1.43 : .8), 'marks stay in clear water');
+  }
+  // The offshore route can retain the game’s existing reef collision and water effects.
+  assert.ok(segmentClear([0, 785], [0, 1620], obstacles, 38));
+  const { x, y, radius } = SHARED_HARBOUR.anchorage;
+  assert.ok(segmentClear([x, y], [x, y], obstacles, radius));
+  for (const { x, z, w, d } of SHARED_HARBOUR.landmarks) {
+    const corners = rect(x-w/2, z-d/2, x+w/2, z+d/2);
+    assert.ok(corners.every(p => land.some(polygon => !segmentClear(p, p, [polygon]))), 'landmarks sit within their aprons');
+  }
+  for (const palm of SHARED_HARBOUR.palms) {
+    assert.ok(land.some(polygon => !segmentClear(palm, palm, [polygon])), 'palms stand ashore');
+  }
+});
+
+test('all five vessel choices have room at their own berth and on the route in', () => {
+  const { obstacles } = site(buildSharedHarbour);
+  const names = new Set();
+  for (const id of ['super', 'ls', 'standard102', 'gow', 'luminance']) {
+    const { L, B } = SHIPS[id];
+    const start = sharedHarbourStart(id);
+    const berth = sharedHarbourBerth(id);
+    assert.ok(berth.length >= L + 8 && berth.width >= B);
+    assert.ok(!names.has(berth.name));
+    names.add(berth.name);
+    assert.ok(obstacles.every(p => !overlaps(hull(...start, L, B), p)), id + ' has a clear spawn');
+    assert.ok(obstacles.every(p => !overlaps(hull(berth.x, berth.y, berth.heading, L, B), p)), id + ' fits its berth');
+    const goal = [berth.x, berth.y];
+    const route = planWaterRoute(start.slice(0, 2), goal, SHARED_HARBOUR.navigation, obstacles, B/2+.6);
+    assert.deepEqual(route.at(-1), goal, id + ' has a route to the right dock');
+  }
+  assert.deepEqual(sharedHarbourBerth('ziggy'), sharedHarbourBerth('standard102'));
+  assert.deepEqual(sharedHarbourBerth('gow').dock, [PIER_66.outerDock.x, PIER_66.outerDock.y]);
+});
+
+test('the largest yacht can clear the bridge and keep to the canal centre through the two bends', () => {
+  const { obstacles } = site(buildSharedHarbour);
+  const { L, B } = SHIPS.luminance;
+  for (let along=-68; along<=68; along+=4) {
+    const [x, y] = pier66BridgePoint(0, along);
+    const outline = hull(x, y, PIER_66.bridge.angle / degrees + 90, L, B);
+    assert.ok(obstacles.every(p => !overlaps(outline, p)), 'clear through the bridge at ' + along + ' m');
+  }
+  let start = SHARED_HARBOUR.canalCentreline[0];
+  for (const end of SHARED_HARBOUR.canalCentreline.slice(1)) {
+    const [dx, dy] = end.map((value, i) => value - start[i]);
+    const heading = Math.atan2(dy, dx) / degrees;
+    const steps = Math.ceil(Math.hypot(dx, dy) / 4);
+    for (let i=0; i<=steps; i++) {
+      const x = start[0] + dx*i/steps, y = start[1] + dy*i/steps;
+      const outline = hull(x, y, heading, L, B);
+      assert.ok(obstacles.every(p => !overlaps(outline, p)), 'clear along canal at ' + x + ',' + y);
+    }
+    start = end;
+  }
+});
+
+test('Explore and both Pier 66 challenges share one scene and the fleet gets five working berths', async t => {
+  const gow = await localGowModel();
+  const luminance = await withLocalModelEnvironment(loadLuminanceModel);
+  const game = createGameHarness({ loadGowModel: async () => gow, loadLuminanceModel: async () => luminance });
+  t.after(() => game.close());
+  const layout = '({ obstacles:obstacles.map(o=>[o.kind,o.p,o.l,o.b]), buoys:buoys.map(b=>[b.x,b.y,b.t]) })';
+  const survey = `[GEO, Boolean(navCache.path.length), navCache.blocked,
+    obstacles.filter(o=>sat(ownPoly(false),o.p)).length]`;
+  const names = new Set();
+  game.click('exploreMode');
+  const common = game.read(layout);
+  assert.equal(game.read('oceanExposure(waterSettings,105,-1500).value'),0);
+  assert.ok(game.read('oceanExposure(waterSettings,0,1485).value')>.9);
+  const ids = ['super', 'ls', 'standard102', 'gow', 'luminance'];
+  for (const id of ids) {
+    game.select('shipSel', id);
+    await new Promise(resolve => setImmediate(resolve));
+    game.click('exploreMode');
+    assert.equal(game.read('shipId'), id);
+    assert.deepEqual(game.read(layout), common, id + ' keeps the same water and shores');
+    assert.deepEqual(game.read(survey), [1, true, false, 0], id + ' starts on a clear route');
+    if (id === 'gow' || id === 'luminance') assert.equal(game.read('ownModelImported'), true);
+    names.add(game.read('slip.name'));
+
+    game.click('go');
+    game.run(`Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h});
+      tideV=env.wk=env.sh=0;setWaves();mooredStart();
+      for(let frame=0;frame<195;frame++){T+=FIXED_STEP;step(FIXED_STEP);}`);
+    assert.ok(game.read("lines.filter(line=>line.state==='fast').length") >= 2, id + ' can make fast');
+    assert.equal(game.read('Boolean(S.done||S.secureReady)'), false, 'Explore remains unscored');
+    game.click('menuBtn');
+
+    for (const scenario of ['pier66-arrival', 'pier66-departure']) {
+      game.select('challengeSel', scenario);
+      assert.deepEqual(game.read(layout), common, id + ' enters the shared district in ' + scenario);
+      assert.deepEqual(game.read(survey), [1, true, false, 0]);
+    }
+  }
+  assert.equal(names.size, ids.length);
+  assert.deepEqual(game.errors, []);
+});

@@ -35,3 +35,16 @@ deploying.
 npx wrangler d1 execute stern-to-presence --remote --file presence/schema.sql --config presence/wrangler.jsonc
 npx wrangler deploy --config presence/wrangler.jsonc
 ```
+
+## Shared harbour
+
+The HarbourRoom Durable Object serves WebSocket upgrades on `/harbour-v1`
+from the production game origin. It relays the active yacht preset, in-game
+position in metres and heading. Connections are anonymous and their positions
+expire on disconnect or after 4.5 seconds without an update. This service
+makes no changes to the existing D1 player count.
+
+The configured Wrangler deployment creates the HarbourRoom binding and SQLite
+migration. Once the endpoint has been tested between two clients, enable the
+browser client by setting a `stern-to-shared-harbour` meta tag in
+`index.html` to the Worker origin.

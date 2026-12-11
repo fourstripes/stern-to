@@ -41,7 +41,7 @@ test('wake trail survives a restart in place', t => {
   assert.deepEqual(h.errors, []);
 });
 
-test('Explore opens the whole mission harbour with no berth, mission or clock to beat', t => {
+test('Explore opens Fort Lauderdale with a berth and no mission or clock to beat', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.click('exploreMode');
   h.click('go');
@@ -51,4 +51,32 @@ test('Explore opens the whole mission harbour with no berth, mission or clock to
   h.select('challengeSel', 0);
   assert.equal(h.read('explore'), false);
   assert.deepEqual(h.errors.map(String), []);
+});
+
+test('shared harbour renders remote yachts with no effect on contact or local control', t => {
+  let mode, getPose, onPeers;
+  const h=createGameHarness({onSharedHarbourMode(active,pose,peers){
+    mode=active;getPose=pose;onPeers=peers;
+    if(!active)onPeers([]);
+  }});
+  t.after(()=>h.close());
+  h.click('exploreMode');h.click('go');
+  assert.equal(mode,true);
+  const {ship,x,y,heading}=getPose();
+  assert.equal(ship,'super');
+  assert.deepEqual([x,y,heading],h.read('[S.x,S.y,S.psi]'));
+  const obstacles=h.read('obstacles.length');
+  onPeers([{id:'captain',ship:'gow',x,y,heading}]);
+  h.frame();
+  assert.equal(h.read("nearbyYachts.get('captain').mesh.scale.x"),86.01/50);
+  assert.equal(h.read('obstacles.length'),obstacles);
+  assert.equal(h.read('S.hits'),0,'a coincident remote hull creates no contact');
+  onPeers([{id:'captain',ship:'gow',x:x+30,y,heading}]);
+  h.advance(150);
+  const eased=h.read("nearbyYachts.get('captain').mesh.position.x");
+  assert.ok(eased>x&&eased<x+30,'remote snapshots ease between positions');
+  h.click('menuBtn');
+  assert.equal(mode,false);
+  assert.equal(h.read('nearbyYachts.size'),0);
+  assert.deepEqual(h.errors,[]);
 });

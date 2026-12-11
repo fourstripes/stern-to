@@ -13,7 +13,7 @@ test('every event shows the same navigable harbour for the selected yacht', t =>
   const scenery = "lvG.children.filter(o=>o.isInstancedMesh).map(o=>Array.from(o.instanceMatrix.array))";
   const harbour = game.read(snapshot);
   const shore = game.read(scenery);
-  for (const scenario of ["pick(1)", "pick(2)", "pick(3)", "pick(3,true)", "pick(3,'reef')", "pick(3,'canal')"]) {
+  for (const scenario of ["pick(1)", "pick(2)", "pick(3)", "pick(3,'reef')", "pick(3,'canal')"]) {
     game.run(scenario);
     assert.deepEqual(game.read(snapshot), harbour, scenario);
     assert.deepEqual(game.read(scenery), shore, scenario);

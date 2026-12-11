@@ -1,13 +1,14 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
 import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, AdaptiveQuality } from './runtime.js';
-import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261211-standard-thrusters';
+import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261211-6';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261210-traffic-optimisation';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261208-mission-rollers';
-import { CANAL, canalCourse, canalSection, HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-4';
+import { CANAL, canalCourse, canalSection, HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-6';
 import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
 import { hullSection } from './gow-preview.js?v=20261211-3';
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261211-4';
-import { createPier66Scene } from './pier66-scene.js?v=20261211-4';
+import { createPier66Scene } from './pier66-scene.js?v=20261211-6';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedHarbourStart } from './shared-harbour.js?v=20261211-6';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261211-4';
 
 export function startGame(lifecycle = {}) {
@@ -43,11 +44,14 @@ function poly(x,y,psi,l,b){const cs=Math.cos(psi),sn=Math.sin(psi),sl=l/50,sb=b/
 let explore=false,reefRun=false,canalRun=false;
 let tideV=0; // Metres per second. Positive sets south toward Port Everglades on the Pier 66 map.
 let buoys=[],obstacles=[],lvI=0,LV=LEVELS[0],slip=LV.slip,stops=null,allSlips=[];
+const inSharedWorld=()=>explore||Boolean(LV.pier66);
+const pierBridgeRequired=()=>Boolean(LV.pier66)||(explore&&shipId==='gow');
 /* ---------- the reef and the way out to sea ----------
    Land rings the harbour waters with a single way out, to the south. A reef chokes the approach to it, leaving one
    winding channel marked with red and green lateral buoys (IALA A: red to port coming in from sea). Touching the reef
    holes the yacht; running onto the shore wrecks her. Outside the reef a long ocean swell runs in. */
 let worldEdge=true; /* the reef, shore and ocean swell (open-water handling tests switch them off) */
+const reefEnabled=()=>worldEdge||inSharedWorld();
 const EXIT_A=Math.PI/2,REEF_RIN=1065,REEF_HW=38,OCEAN_R0=1180,OCEAN_R1=1480;
 const REEF_CH=[[0,800],[0,920],[20,1000],[46,1080],[20,1160],[0,1240],[0,1440]]; /* straight, then one gentle hump to port and back: a camel's back */
 // The two lagoon troughs meet at the reef approach in world metres. Each station gives x, y and half-width.
@@ -57,7 +61,6 @@ const OPEN_TRENCHES=[
 ];
 const RUN_A=[250,770,180];
 const MISSION_A=[0,1905,-90]; /* the mission begins offshore at the reef run finish */
-const EXPLORE_START=[-225,275,0]; /* open water inside the lagoon, with turning room */
 const REEF_KNOB=[-1,1080,20],KNOB_MARK={x:22,y:1080,t:'red'};
 /* a small reef standing in the middle of the pass, with the channel opened out either side: east and west cardinal marks,
    pass either side of it */
@@ -69,15 +72,16 @@ const reefWob=(x,y)=>6*Math.sin(x*.05+y*.031)+4*Math.sin(x*.13-y*.09); /* ragged
 function tideAt(x,y,out){
   out[0]=out[1]=0;
   if(!tideV)return out;
-  if(LV.pier66){
+  if(inSharedWorld()&&y<760&&y>-780){
     const bend=.11,across=x-y*bend;
     const channel=1-.64*ssm(30,116,Math.abs(across));
     const throat=.72+.28*Math.exp(-((y/116)**2));
-    const speed=tideV*channel*throat/Math.hypot(1,bend);
+    const reach=1-ssm(440,760,Math.abs(y));
+    const speed=tideV*channel*throat*reach/Math.hypot(1,bend);
     out[0]=speed*bend;out[1]=speed;
     return out;
   }
-  if(!worldEdge)return out;
+  if(!worldEdge&&!inSharedWorld())return out;
   const r=Math.hypot(x,y);if(r<700||r>1520)return out;
   let m=1e9,dx=0,dy=1;for(let i=0;i<REEF_CH.length-1;i++){const a=REEF_CH[i],b=REEF_CH[i+1],ex=b[0]-a[0],ey=b[1]-a[1],L=Math.hypot(ex,ey),t=Math.max(0,Math.min(1,((x-a[0])*ex+(y-a[1])*ey)/(L*L))),d=Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t);if(d<m){m=d;dx=ex/L;dy=ey/L;}}
   const g=Math.exp(-((m/(REEF_HW*1.6))**2))*Math.min(1,(r-700)/80)*Math.min(1,(1520-r)/80);out[0]=dx*tideV*g;out[1]=dy*tideV*g;return out;}
@@ -444,16 +448,23 @@ function setMissionOcean(stage){
   U.uOceanFarGain.value=env.oFarGain;
 }
 function buildLevel(i){
-  lvI=i;LV=LEVELS[i];const ship=SHIPS[shipId],G=GEO=LV.pier66?1:ship.geo??1;
-  worldEdge=!LV.pier66;buoys=[];obstacles=[];let n=0;
+  lvI=i;LV=LEVELS[i];
+  const shared=inSharedWorld(),ship=SHIPS[shipId],G=GEO=shared?1:ship.geo??1;
+  worldEdge=!shared;buoys=[];obstacles=[];let n=0;
   const worldSlip=(s,[x,y]=[s.x,s.y])=>({...s,x:x*G,y:y*G,len:s.len*G,wid:s.wid*G,h:s.h*D2R});
   const missionStops=LEVELS[MISSION_I].stops.map(st=>({...st,slip:worldSlip(st.slip,st.anchor?ship.missionAnchorage:undefined)}));
   stops=LV.mission&&!explore&&!reefRun&&!canalRun?missionStops:null;
-  slip=LV.pier66?pier66Berth():stops?stops[0].slip:(explore||reefRun||canalRun)?
+  const assigned=id=>{
+    const {name,x,y,heading,length,width}=sharedHarbourBerth(id);
+    return {name,x,y,h:heading*D2R,len:length,wid:width,either:true};
+  };
+  slip=explore?assigned(shipId):LV.pier66?pier66Berth():stops?stops[0].slip:reefRun||canalRun?
     {x:1e5,y:1e5,h:0,len:1,wid:1}:worldSlip(LV.slip);
-  allSlips=LV.pier66?[slip]:[...missionStops.map(st=>st.slip),...LEVELS.filter(level=>!level.mission&&!level.pier66).map(level=>worldSlip(level.slip))];
+  allSlips=shared?['super','ls','standard102','gow','luminance'].map(assigned):
+    [...missionStops.map(st=>st.slip),...LEVELS.filter(level=>!level.mission&&!level.pier66).map(level=>worldSlip(level.slip))];
   const add=(kind,p,extra)=>{let cx=0,cy=0;p.forEach(v=>{cx+=v[0];cy+=v[1];});cx/=p.length;cy/=p.length;let r=0;p.forEach(v=>r=Math.max(r,Math.hypot(v[0]-cx,v[1]-cy)));obstacles.push({kind,p,cx,cy,r,...extra});};
-  LV.build({
+  const build=shared?buildSharedHarbour:LV.build;
+  build({
     land:(a,b,d,e)=>{a*=G;b*=G;d*=G;e*=G;add('land',[[a,b],[d,b],[d,e],[a,e]]);},
     bank:(p,canalEdge)=>add('land',p.map(([x,y])=>[x*G,y*G]),{canalEdge}),
     dock:p=>add('pier',p),
@@ -464,13 +475,17 @@ function buildLevel(i){
     mover:(x,y,h,l,b,tr)=>{x*=G;y*=G;l*=G;b*=G;tr={...tr,id:'traffic-'+n,wp:tr.wp.map(q=>[q[0]*G,q[1]*G]),origin:{x,y,psi:h*D2R},st:'wait',i:1,v:0,stopT:0,memory:{}};add('boat',poly(x,y,h*D2R,l,b),{x,y,psi:h*D2R,l,b,look:LOOKS[n++%LOOKS.length],tr});},
     buoy:(x,y,t)=>{buoys.push({x:x*G,y:y*G,t});}
   },ship);
-  if(!LV.pier66)for(const b of [...LAGOON_BUOYS,...REEF_BUOYS])buoys.push({...b});
+  for(const b of shared?REEF_BUOYS:[...LAGOON_BUOYS,...REEF_BUOYS]){
+    // Inbound through the offshore pass in Florida, red is to starboard.
+    const t=shared?(b.t==='red'?'green':b.t==='green'?'red':b.t):b.t;
+    buoys.push({...b,t});
+  }
   navigationPolygons=obstacles.filter(o=>!o.tr).map(o=>o.p);trafficPolygons=navigationPolygons;
-  navigationJunctions=(LV.navigation||[]).map(([x,y],index)=>{
+  navigationJunctions=shared?SHARED_HARBOUR.navigation:(LV.navigation||[]).map(([x,y],index)=>{
     const [nx,ny]=LV.mission&&index===LV.navigation.length-1&&ship.missionAnchorage?ship.missionAnchorage:[x,y];
     return [nx*G,ny*G];
   });
-  shoreCrewAreas=obstacles.filter(o=>(o.kind==='land'||o.kind==='pier')&&(!LV.pier66||isQuayStrip(o.p))).map(dock=>({
+  shoreCrewAreas=obstacles.filter(o=>(o.kind==='land'||o.kind==='pier')&&(!shared||isQuayStrip(o.p))).map(dock=>({
     ...quayStrip(dock.p),dock,height:dock.kind==='pier'?1.2:1.6,
   }));
   // bollards along every quay and pier edge near the berth
@@ -485,11 +500,11 @@ function buildLevel(i){
       for(let d=sp/2;d<L;d+=sp){
         const x=a[0]+ex/L*d+nx*ins,y=a[1]+ey/L*d+ny*ins;
         const ox=x-nx*(ins+1.5),oy=y-ny*(ins+1.5); // no bollards on an edge that backs onto more land
-        if((allSlips.some(q=>Math.hypot(x-q.x,y-q.y)<230)||inCanal(ox,oy))&&!obstacles.some(o2=>o2!==o&&o2.kind!=='boat'&&inside([ox,oy],o2.p))&&!bollards.some(q=>Math.hypot(q.x-x,q.y-y)<.6))bollards.push({x,y,h:o.kind==='pier'?.4:.55,dock:o,outX:-nx,outY:-ny});
+        if((allSlips.some(q=>Math.hypot(x-q.x,y-q.y)<230)||(!shared&&inCanal(ox,oy)))&&!obstacles.some(o2=>o2!==o&&o2.kind!=='boat'&&inside([ox,oy],o2.p))&&!bollards.some(q=>Math.hypot(q.x-x,q.y-y)<.6))bollards.push({x,y,h:o.kind==='pier'?.4:.55,dock:o,outX:-nx,outY:-ny});
       }
     }
   }
-  if(!LV.pier66)fitMedMoorBollards(worldSlip(LEVELS.find(level=>level.med).slip));
+  if(!shared)fitMedMoorBollards(worldSlip(LEVELS.find(level=>level.med).slip));
 }
 
 function pier66Berth(){
@@ -519,9 +534,9 @@ function reset(){
   physGood=null;physWarned=false;
   const departure=LV.pier66==='departure';
   const fixedStart=departure?[slip.x,slip.y,slip.h/D2R+180]:reefRun?RUN_A:stops?MISSION_A:null;
-  const [x,y,heading]=fixedStart??(canalRun?CANAL.start:explore?EXPLORE_START:LV.start);
+  const [x,y,heading]=fixedStart??(canalRun?CANAL.start:explore?sharedHarbourStart(shipId):LV.start);
   const launchScale=fixedStart?1:GEO;
-  tideV=LV.pier66?rollPier66Current():(Math.random()<.5?-1:1)*(.45+.5*Math.random());
+  tideV=explore?.85/KN:LV.pier66?rollPier66Current():(Math.random()<.5?-1:1)*(.45+.5*Math.random());
   S={x:x*launchScale,y:y*launchScale,stage:0,svc:null,dmgBank:0,mode:departure?'depart':'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:Array(fenderStations().length*2).fill(0),boom:null,bowX:previewHull()?importedBowHome():19.5,bowSide:-1,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:heading*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],shiftTarget:[0,0],bumpOwned:[false,false],thr:0,thrSet:0,thrAct:0,sternThr:0,sternThrAct:0,rud:0,
      damage:0,hits:0,t:0,hold:0,inPos:false,lastTouch:-9,roll:0,shake:0,
      enginesRunning:true,stabilisersOut:false,stabiliserTravel:0};
@@ -591,7 +606,11 @@ function inCanal(x,y){
   const section=canalSection(y);
   return Math.abs(x/GEO-section.x)<=section.halfWidth;
 }
-const inHarbour=(x,y)=>(!LV.pier66&&inCanal(x,y))||(LV.harbourZones||[]).some(([x0,y0,x1,y1])=>x>=x0*GEO&&x<=x1*GEO&&y>=y0*GEO&&y<=y1*GEO);
+const inHarbour=(x,y)=>{
+  const shared=inSharedWorld();
+  const zones=shared?SHARED_HARBOUR.harbourZones:LV.harbourZones||[];
+  return (!shared&&inCanal(x,y))||zones.some(([x0,y0,x1,y1])=>x>=x0*GEO&&x<=x1*GEO&&y>=y0*GEO&&y<=y1*GEO);
+};
 const offshoreRejoinRadius=2250;
 const outsideIslandRing=()=>Math.hypot(S.x,S.y)>=offshoreRejoinRadius-85;
 function reefGuide(direction){
@@ -616,7 +635,7 @@ function reefGuide(direction){
   return [bend+side*coral,y];
 }
 function updateNavigation(dt=0){
-  if(!S||explore)return;
+  if(!S)return;
   if(reefRun){navCache.path=[reefGuide(1)];navCache.index=0;navCache.key='reef';return;}
   if(canalRun){
     const [gx,gy,,heading]=activeCanalGate();
@@ -629,7 +648,7 @@ function updateNavigation(dt=0){
   /* coming in from sea on the mission: follow the marked pass, then across the lagoon to the fuel dock */
   if(stops&&S.stage===0&&S.mode!=='depart'&&(S.y>760||outsideIslandRing())){navCache.path=[reefGuide(-1)];navCache.index=0;navCache.key='reefin';navCache.finalTarget=[slip.x,slip.y];return;}
   const mz=S.mode!=='depart'&&!S.anchors.length&&!S.anchorCmd?medZone():null;
-  const toBridge=LV.pier66&&!S.pierBridgeCleared&&S.mode!=='free';
+  const toBridge=pierBridgeRequired()&&!S.pierBridgeCleared&&S.mode!=='free';
   const goal=toBridge?pier66BridgePoint(0,S.mode==='depart'?69:-69):
     S.mode==='depart'?departureGoal():mz?[mz.x,mz.y]:[slip.x,slip.y];
   const key=lvI+'|'+shipId+'|'+S.stage+'|'+S.mode+'|'+(toBridge?'bridge':mz?'z':'b');
@@ -705,7 +724,7 @@ function collide(){
     hull=null; // The contact has moved the yacht off the obstacle.
   }
   /* the reef: the hull point furthest onto it is pushed back off, as a hard grounding */
-  if(worldEdge&&Math.hypot(S.x,S.y)>720){let best=0,bx=0,by=0;for(const v of ownPoly(false)){const d=reefD(v[0],v[1]);if(d>best){best=d;bx=v[0];by=v[1];}}
+  if(reefEnabled()&&Math.hypot(S.x,S.y)>720){let best=0,bx=0,by=0;for(const v of ownPoly(false)){const d=reefD(v[0],v[1]);if(d>best){best=d;bx=v[0];by=v[1];}}
     if(best>0){const e=.6,gx=reefD(bx+e,by)-reefD(bx-e,by),gy=reefD(bx,by+e)-reefD(bx,by-e),gl=Math.hypot(gx,gy)||1;touching=true;contactAt(REEF_OB,-gx/gl,-gy/gl,Math.min(best,4),bx,by);}}
   return touching;
 }
@@ -1017,7 +1036,7 @@ function step(dt){
   /* the long ocean swell outside the reef pushes her too: surging her along and setting her sideways as each crest goes
      through, with a slow drift in the way the swell runs. Where the deep-water swell runs onto the shallows at the
      reef's outer edge it shoals, steepening and pushing harder, strongest right at the edge and in the mouth of the pass */
-  if(worldEdge&&waterSettings.ocean){const ow=WV[6],oc=waterSettings.ocean,od=Math.hypot(S.x-oc.x,S.y-oc.z),ex=oceanExposure(waterSettings,S.x,S.y,oceanForceExposure).value;
+  if(reefEnabled()&&waterSettings.ocean){const ow=WV[6],oc=waterSettings.ocean,od=Math.hypot(S.x-oc.x,S.y-oc.z),ex=oceanExposure(waterSettings,S.x,S.y,oceanForceExposure).value;
     if(oc.farGain&&ex>=2&&!S.offshoreRollersSaid){
       S.offshoreRollersSaid=true;toast('Put a lid on your coffee',2800);
     }
@@ -1135,7 +1154,7 @@ function step(dt){
   const groundVx=S.u*cs-S.v*sn+tx,groundVy=S.u*sn+S.v*cs+ty;
   const previousX=S.x,previousY=S.y;
   S.x+=groundVx*dt;S.y+=groundVy*dt;S.psi+=S.r*dt;
-  if(!LV.pier66&&Math.hypot(tx,ty)>.15&&!S.tideSaid){S.tideSaid=true;toast((tideV>0?'Tide setting out':'Tide flooding in')+' through the pass · '+(Math.abs(tideV)*KN).toFixed(1)+' kn',2600);}
+  if((!inSharedWorld()||S.y>=760)&&Math.hypot(tx,ty)>.15&&!S.tideSaid){S.tideSaid=true;toast((tideV>0?'Tide setting out':'Tide flooding in')+' through the pass · '+(Math.abs(tideV)*KN).toFixed(1)+' kn',2600);}
   reefRunCheck();
   collide();shoreWreck();
   canalRunCheck(previousX,previousY);
@@ -1196,6 +1215,8 @@ function step(dt){
     if(Math.random()<.12)emitHull(1,a,side,.18,0,side*.25,.32,rnd(.5,1),.12);
     if(Math.random()<.1)emitHull(0,a,side,.13,0,side*rnd(.05,.15),.8,rnd(1.2,2),.15);}
 
+  // Explore still has working lines and a marked berth. Scoring belongs to the challenges.
+  if(explore){checkForWreck();return;}
   // berth check
   const ch=Math.cos(slip.h),sh=Math.sin(slip.h);let ok=true;
   for(const p of poly(S.x,S.y,S.psi,LEN,BEAM)){const dx=p[0]-slip.x,dy=p[1]-slip.y;if(Math.abs(dx*ch+dy*sh)>slip.len/2||Math.abs(-dx*sh+dy*ch)>slip.wid/2){ok=false;break;}}
@@ -1234,6 +1255,10 @@ function step(dt){
       else if(S.t-toastT>5){toast('Still attached · let go the lines'+(S.anchors.length?' and weigh anchor':''),2000);toastT=S.t;}
     }
   }
+  checkForWreck();
+}
+
+function checkForWreck(){
   if(S.damage>=100&&!S.wreck){cutMainEngines();S.wreck=true;if(!S.fire)S.fire={a:0,b:0};finish(false);}
 }
 
@@ -1267,7 +1292,7 @@ function canalRunCheck(previousX,previousY){
 }
 const departureGoal=()=>LV.pier66?PIER_66.departureFinish:[LV.start[0]*GEO,LV.start[1]*GEO];
 function checkPier66Bridge(previousX,previousY){
-  if(!LV.pier66||S.pierBridgeCleared||S.done||S.wreck||S.mode==='free')return;
+  if(!pierBridgeRequired()||S.pierBridgeCleared||S.done||S.wreck||S.mode==='free')return;
   const {x,y,angle,clearWidth}=PIER_66.bridge,cs=Math.cos(angle),sn=Math.sin(angle);
   const south=(px,py)=>-(px-x)*sn+(py-y)*cs;
   const direction=S.mode==='depart'?1:-1;
@@ -2069,6 +2094,47 @@ function makeYacht(k,L=50,band=false,player=false){
   const rd=new T3.Mesh(RADAR_G,mats.s2);rd.position.set(...formPoint(2.6,11.27,0));rd.rotation.y=Math.random()*6;g.add(rd);g.userData.radar=rd;
   return g;
 }
+const nearbyYachts=new Map();
+const onlineFlagGeometry=new T3.SphereGeometry(.36,4,2);
+const onlineFlagMaterial=new T3.MeshBasicMaterial({color:col(0x78e9df)});
+sharedGeometries.add(onlineFlagGeometry);sharedMaterials.add(onlineFlagMaterial);
+function showNearbyYachts(peers){
+  const activeIds=new Set();
+  for(const peer of peers){
+    const spec=Object.hasOwn(SHIPS,peer.ship)?SHIPS[peer.ship]:null;
+    if(!spec)continue;
+    activeIds.add(peer.id);
+    let yacht=nearbyYachts.get(peer.id);
+    if(yacht?.ship!==peer.ship){
+      if(yacht)disposeTransientGroup(yacht.mesh);
+      const paint=peer.ship==='luminance'?{...OWN,hull:'#253144'}:peer.ship==='gow'?{...OWN,hull:'#233c52'}:OWN;
+      const mesh=makeYacht(paint,spec.L);
+      mesh.scale.set(spec.L/50,spec.L/50,spec.B/9.4);mesh.rotation.order='YZX';
+      const flag=new T3.Mesh(onlineFlagGeometry,onlineFlagMaterial);
+      flag.position.set(2,13,0);mesh.add(flag);scene3.add(mesh);
+      yacht={ship:peer.ship,mesh,dyn:newDyn(),x:peer.x,y:peer.y,heading:peer.heading};
+      nearbyYachts.set(peer.id,yacht);
+    }
+    if(Math.hypot(yacht.x-peer.x,yacht.y-peer.y)>140){
+      Object.assign(yacht,{x:peer.x,y:peer.y,heading:peer.heading});
+    }
+    yacht.pose=peer;
+  }
+  for(const [id,yacht] of nearbyYachts){
+    if(activeIds.has(id))continue;
+    disposeTransientGroup(yacht.mesh);nearbyYachts.delete(id);
+  }
+  if(inSharedWorld()&&state==='play')invalidateFrame();
+}
+function drawNearbyYachts(dt){
+  const blend=1-Math.exp(-dt*4);
+  for(const yacht of nearbyYachts.values()){
+    const {x,y,heading}=yacht.pose,{L,B}=SHIPS[yacht.ship];
+    yacht.x+=(x-yacht.x)*blend;yacht.y+=(y-yacht.y)*blend;
+    const turn=heading-yacht.heading;yacht.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*blend;
+    pose(yacht.mesh,yacht.dyn,yacht.x,yacht.y,yacht.heading,L,B,0,0,dt);
+  }
+}
 function makeFigure(shirt){
   const g=new T3.Group();
   const legs=new T3.Mesh(new T3.CylinderGeometry(.26,.26,.8,8),M('#1c2b38',.8));legs.position.y=.4;
@@ -2762,7 +2828,7 @@ function reefSurf(){
   const dt=T-reefSurfTime;reefSurfTime=T;
   if(dt<=0)return; // Crest crossings follow the fixed simulation clock, even at high refresh rates.
   const ow=WV[6],amp=(ow?.amp??0)*U.uOceanInnerScale.value;
-  if(!worldEdge||!(amp>.3)||puffLive>220)return;
+  if(!reefEnabled()||!(amp>.3)||puffLive>220)return;
   const cx=camera.position.x,cz=camera.position.z;if(Math.abs(Math.hypot(cx,cz)-1440)>900)return;
   const ca=Math.atan2(cz,cx),j0=Math.round(ca*1440/SURF_STEP),nt=U.uNight.value,lit=1-.62*nt;let made=0;
   for(let j=j0-80;j<=j0+80&&made<14;j++){
@@ -3508,19 +3574,37 @@ function buoyShape(type){
   buoyShapes.set(type,geometry);
   return geometry;
 }
+let shoreMasks=[],shoreMaskX=Infinity,shoreMaskY=Infinity;
+function updateShoreMasks(x,y){
+  if(Math.hypot(x-shoreMaskX,y-shoreMaskY)<120)return;
+  shoreMaskX=x;shoreMaskY=y;
+  const limit=U.uLand.value.length;
+  // Long waterways can exceed the shader's strip budget. Mask the closest quays.
+  const distance=({left,right,top,bottom})=>Math.max(left-x,x-right,0)**2+Math.max(top-y,y-bottom,0)**2;
+  const masks=inSharedWorld()&&shoreMasks.length>limit
+    ?[...shoreMasks].sort((a,b)=>distance(a)-distance(b)):shoreMasks;
+  const count=Math.min(limit,masks.length);
+  for(let i=0;i<count;i++){
+    U.uLand.value[i].set(...masks[i].bounds);
+    U.uLandSlope.value[i].set(...masks[i].slopes);
+  }
+  U.uLandN.value=count;
+}
 function build3D(){
   if(lvG)disposeTransientGroup(lvG);
   lvG=new T3.Group();scene3.add(lvG);
   // Rebuilding the same harbour for another event keeps the buildings and trees in place.
   let seed=7;const rand=()=>(seed=(seed*16807)%2147483647)/2147483647;
   lampSpots=[];treeSpots=[];glowSpots=[];
-  const blocks=[],parks=[],pier=Boolean(LV.pier66);
-  lagoonScenery.visible=!pier;
-  U.uReefZ.value.w=pier?0:1;
-  U.uOcean.value.w=pier?OCEAN_R0:OCEAN_R1;
-  if(waterSettings.ocean)waterSettings.ocean.r1=U.uOcean.value.w;
-  const waterfront=pier?[]:buildCanalWaterfront(blocks);
-  if(pier)lvG.add(createPier66Scene(T3).group);
+  const blocks=[],parks=[],shared=inSharedWorld();
+  lagoonScenery.visible=!shared;
+  U.uReefZ.value.w=1;
+  // Protect the north basins while keeping the exposed transition at the southern reef.
+  const oceanCentre=shared?-900:0;
+  U.uOcean.value.set(0,oceanCentre,OCEAN_R0-oceanCentre,OCEAN_R1-oceanCentre);
+  if(waterSettings.ocean)Object.assign(waterSettings.ocean,{z:oceanCentre,r0:U.uOcean.value.z,r1:U.uOcean.value.w});
+  const waterfront=shared?SHARED_HARBOUR.landmarks:buildCanalWaterfront(blocks);
+  if(shared)lvG.add(createPier66Scene(T3,SHARED_HARBOUR.palms).group);
   const setback=42*Math.min(1.45,Math.sqrt(GEO));
   for(const o of obstacles){
     if(o.kind==='boat'){const moored=!o.tr;o.mesh=makeYacht(o.look,o.l);o.mesh.scale.set(o.l/50,o.l/50,o.b/9.4);o.mesh.rotation.order='YZX';lvG.add(o.mesh);
@@ -3544,8 +3628,8 @@ function build3D(){
        const keep=[];for(let t=0;t<pa.count;t+=3){const flat=Math.abs(pa.getY(t)-pa.getY(t+1))<1e-4&&Math.abs(pa.getY(t)-pa.getY(t+2))<1e-4; /* caps always stay; only vertical wall faces on a seam go */
          let n=0;if(!flat)for(let k=0;k<3;k++)if(onSeam(pa.getX(t+k),pa.getZ(t+k)))n++;if(n<3)keep.push(t);}
        if(keep.length*3<pa.count){const ng=new T3.BufferGeometry();for(const name of Object.keys(g.attributes)){const at=g.attributes[name],sz=at.itemSize,arr=new Float32Array(keep.length*3*sz);keep.forEach((t,i)=>arr.set(at.array.subarray(t*sz,(t+3)*sz),i*3*sz));ng.setAttribute(name,new T3.Float32BufferAttribute(arr,sz));}g.dispose();g=ng;}}}
-    {const qm=new T3.Mesh(g,land?M(pier?'#a5a88f':'#b3ad9c',.95):M('#8f7550',.9));qm.userData.quay=o;lvG.add(qm);}
-    if(land&&!pier){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const v of o.p){x0=Math.min(x0,v[0]);x1=Math.max(x1,v[0]);y0=Math.min(y0,v[1]);y1=Math.max(y1,v[1]);}
+    {const qm=new T3.Mesh(g,land?M(shared?'#a5a88f':'#b3ad9c',.95):M('#8f7550',.9));qm.userData.quay=o;lvG.add(qm);}
+    if(land&&!shared){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const v of o.p){x0=Math.min(x0,v[0]);x1=Math.max(x1,v[0]);y0=Math.min(y0,v[1]);y1=Math.max(y1,v[1]);}
       // Leave a wider street between the inland house plots.
       for(let x=x0+30;x<x1-30;x+=31)for(let y=y0+30;y<y1-30;y+=29){
         const section=canalSection(y/GEO);
@@ -3590,23 +3674,27 @@ function build3D(){
       boxes.setMatrixAt(i,matrix);
       boxes.setColorAt(i,color.set(hex));
     });
-    boxes.name='Canal waterfront fittings';
+    boxes.name=shared?'Fort Lauderdale waterfront buildings':'Canal waterfront fittings';
     lvG.add(boxes);
   }
-  {let n=0;for(const o of obstacles){
-    if(o.kind==='boat'||o.kind==='structure'||n>=U.uLand.value.length)continue;
+  shoreMasks=[];
+  for(const o of obstacles){
+    if(o.kind==='boat'||o.kind==='structure')continue;
     // Only horizontal-ended shore strips can mask land in the water shader.
-    if(pier&&!isQuayStrip(o.p))continue;
+    if(shared&&o.kind!=='isle'&&!isQuayStrip(o.p))continue;
+    let bounds,slopes;
     if(o.kind==='isle'){
-      const r=o.ir*.7;U.uLand.value[n].set(o.ix-r,o.iy-r,o.ix+r,o.iy+r);
-      U.uLandSlope.value[n].set(0,0);
+      const r=o.ir*.7;bounds=[o.ix-r,o.iy-r,o.ix+r,o.iy+r];
+      slopes=[0,0];
     }else{
       const area=quayStrip(o.p),inset=o.canalEdge==null?.6:0,y0=area.y0+inset;
-      U.uLand.value[n].set(quayLeft(area,y0)+.6,y0,quayRight(area,y0)-.6,area.y1-inset);
-      U.uLandSlope.value[n].set(area.leftSlope,area.rightSlope);
+      bounds=[quayLeft(area,y0)+.6,y0,quayRight(area,y0)-.6,area.y1-inset];
+      slopes=[area.leftSlope,area.rightSlope];
     }
-    n++;
-  }U.uLandN.value=n;}
+    shoreMasks.push({bounds,slopes,left:Math.min(...o.p.map(p=>p[0])),right:Math.max(...o.p.map(p=>p[0])),
+      top:bounds[1],bottom:bounds[3]});
+  }
+  shoreMaskX=shoreMaskY=Infinity;updateShoreMasks(slip.x,slip.y);
   buildQuayDetail();
   buildHarbourExtras(rand,blocks,parks);
   {const n=obstacles.reduce((k,o)=>k+(o.lines?o.lines.length:0),0);mooringLines=null;
@@ -4453,7 +4541,7 @@ function sync3D(dt,viewHeight=AH){
       v3a.set(sn.bx,sn.top+.5,sn.by);v3b.set(sn.bx+(mx-sn.bx)*e-w*.5,sn.top+1+6*e*Math.abs(Math.cos(sn.t*11)),sn.by+(mz-sn.by)*e+w*.5);v3c.set((v3a.x+v3b.x)/2+w,sn.top+5*e,(v3a.z+v3b.z)/2-w);setTube(whip[1],v3a,v3c,v3b,.13);}
     else S.snap=null;}
   else whip[0].visible=whip[1].visible=false;
-  slipG.visible=!(stops&&S.done)&&!explore&&!canalRun&&!(LV.pier66&&S.mode!=='arrive');
+  slipG.visible=!(stops&&S.done)&&!canalRun&&!(LV.pier66&&S.mode!=='arrive');
   const canalMarker=canalGateVisual;
   canalMarker.group.visible=canalRun&&!S.wreck;
   if(canalMarker.group.visible){
@@ -4629,8 +4717,8 @@ function hud(){
   setReadoutText($('iHdg'),String(Math.round((((S.psi/D2R+90)%360)+360)%360)%360).padStart(3,'0')+'°');
   setReadoutText($('iWind'),String(Math.round(windSpd()*KN)));$('wArrow').style.transform='rotate('+(env.wFrom+180+yawE/D2R)+'deg)';$('nMark').style.transform='rotate('+yawE/D2R+'deg)';
   const pier=Boolean(LV.pier66);
-  $('pierCurrent').hidden=!pier;
-  if(pier){
+  $('pierCurrent').hidden=!inSharedWorld();
+  if(inSharedWorld()){
     const [cx,cy]=tideAt(S.x,S.y,tideP);
     const bearing=(Math.atan2(cx,-cy)/D2R+360)%360;
     const speed=Math.hypot(cx,cy)*KN;
@@ -4640,13 +4728,13 @@ function hud(){
   const [readoutX,readoutY]=leavingPier?departureGoal():canalRun?activeCanalGate():[slip.x,slip.y];
   setReadoutText($('iDist').firstChild,String(Math.round(Math.hypot(readoutX-S.x,readoutY-S.y))));
   setReadoutText($('distanceLabel'),leavingPier?'To exit':canalRun?'To gate':'To berth');
-  $('navL').parentElement.toggleAttribute('hidden',explore);
-  if(!explore){const tg=target(),dx=tg[0]-S.x,dz=tg[1]-S.y,c0=Math.cos(yawE),s0=Math.sin(yawE);
+  {const tg=target(),dx=tg[0]-S.x,dz=tg[1]-S.y,c0=Math.cos(yawE),s0=Math.sin(yawE);
     $('navA').style.transform='rotate('+Math.atan2(dx*c0-dz*s0,-dx*s0-dz*c0)+'rad)';
     let label=navCache.key.endsWith('|z')?'Drop zone':'Berth';
     if(reefRun)label='The pass';
     else if(canalRun)label=S.runDone?'Canal clear':'Gate '+(S.canalGate+1)+'/'+CANAL.gates.length;
-    else if(pier)label=S.mode==='free'?'Clear':!S.pierBridgeCleared?'17th Street Bridge':leavingPier?'South channel':'Face dock';
+    else if(pier||explore)label=S.mode==='free'?'Clear':pierBridgeRequired()&&!S.pierBridgeCleared?'17th Street Bridge':
+      leavingPier?'South channel':explore?slip.name:'Face dock';
     else if(stops){
       const stop=stops[S.stage];
       label=S.svc!=null?stop.doing+' '+Math.round(S.svc/stop.dur*100)+'%':yardDeparture()?yardExitDirection():stop.name;
@@ -4935,12 +5023,13 @@ function drawFrame(now){
   const pan=ssm(82,170,Math.hypot(cam.x-hullFocusX,cam.y-hullFocusZ));
   skyM.position.copy(camera.position);
   U.uCtr.value.set(hullFocusX+(cam.x-hullFocusX)*pan,hullFocusZ+(cam.y-hullFocusZ)*pan);
-  sync3D(dt,paneHeight);updateSmoke(dt);
+  if(inSharedWorld())updateShoreMasks(U.uCtr.value.x,U.uCtr.value.y);
+  sync3D(dt,paneHeight);updateSmoke(dt);drawNearbyYachts(rdt);
   // pointer to the berth when it is off screen
   const tg=target();v3a.set(tg[0],0,tg[1]).project(camera);let px=v3a.x,py=v3a.y;if(v3a.z>1){px=-px*50;py=-py*50;}
   const sx=(px*.5+.5)*paneWidth,sy=topH+AH-paneY-(py*.5+.5)*paneHeight;
   const top=topH+14,bot=Math.max(top+16,topH+AH-Math.max(paneY,botH)-14),acy=(top+bot)/2,acx=paneWidth/2;
-  const off=!explore&&(sx<10||sx>paneWidth-10||sy<top||sy>bot);ptr.hidden=!off;
+  const off=sx<10||sx>paneWidth-10||sy<top||sy>bot;ptr.hidden=!off;
   if(off){ptr.style.left=clamp(sx,22,paneWidth-22)+'px';ptr.style.top=clamp(sy,top+8,bot-8)+'px';ptr.style.transform='rotate('+Math.atan2(sy-acy,sx-acx)+'rad)';}
   updateYachtShadow();scene3.updateMatrixWorld();
   if(split){
@@ -5458,10 +5547,14 @@ let modalFocus=null,menuReturnFocus=null;
 function currentModal(){return !$('help').hidden?$('help'):!$('menu').hidden?$('menu'):null;}
 const modalItems=modal=>[...modal.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]')].filter(el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length);
 function syncPlayerPresence(){
-  if(document.hidden||contextUnavailable){lifecycle.onPresenceMode?.('idle');return;}
+  const visible=!document.hidden&&!contextUnavailable;
+  const playing=visible&&$('menu').hidden&&$('help').hidden&&$('result').hidden&&state==='play';
+  lifecycle.onSharedHarbourMode?.(playing&&inSharedWorld(),getSharedPose,showNearbyYachts);
+  if(!visible){lifecycle.onPresenceMode?.('idle');return;}
   if(!$('menu').hidden){lifecycle.onPresenceMode?.('menu');return;}
   lifecycle.onPresenceMode?.(state==='play'&&!hold&&$('result').hidden?'playing':'idle');
 }
+const getSharedPose=()=>S&&{ship:shipId,x:S.x,y:S.y,heading:S.psi};
 function refreshModalState(preferred){
   const modal=currentModal();
   const cinematic=S&&S.cineT!=null&&!S.cineDone;
@@ -5589,6 +5682,7 @@ function pick(i,ex=false){
   const missionModeActive=mission&&!explore&&!reefRun&&!canalRun;
   challengeSelect.value=canalRun?'canal':reefRun?'reef':mission?'':LV.pier66?'pier66-'+LV.pier66:String(i);
   exploreMode.setAttribute('aria-pressed',String(explore));
+  $('spec').textContent=explore?'Assigned berth · '+slip.name:'';
   missionMode.setAttribute('aria-pressed',String(missionModeActive));
   $('mStart').hidden=!missionModeActive;
   $('bName').textContent=canalRun?CANAL.name:explore?'Explore':reefRun?'Reef run':LV.name;reset();
@@ -5662,7 +5756,7 @@ function start(){
   exitYachtView();
   camOff.x=camOff.y=0;$('menu').hidden=true;$('help').hidden=true;$('result').hidden=true;
   reset();state='play';acc=0;setPaused(false,false);refreshModalState(glc);
-  toast(canalRun?CANAL.sub:explore?'Explore · the whole harbour is yours, out through the reef if you like':reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
+  toast(canalRun?CANAL.sub:explore?'Fort Lauderdale · assigned berth '+slip.name:reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
 }
 let paused=false,hold=false,resumeOnReturn=false;
 function setPaused(value,announce=true){
@@ -5681,6 +5775,7 @@ function suspendForPage(){
   cancelAnimationFrame(rafId);rafId=0;
   syncWakeLock();
   lifecycle.onPresenceMode?.('idle');
+  lifecycle.onSharedHarbourMode?.(false,getSharedPose,showNearbyYachts);
 }
 function returnToPage(){
   if(document.hidden)return;

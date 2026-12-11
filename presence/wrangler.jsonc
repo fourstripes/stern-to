@@ -4,6 +4,12 @@
   "main": "worker.js",
   "compatibility_date": "2025-11-01",
   "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "HARBOUR_ROOM", "class_name": "HarbourRoom" }]
+  },
+  "migrations": [
+    { "tag": "harbour-v1", "new_sqlite_classes": ["HarbourRoom"] }
+  ],
   "d1_databases": [
     {
       "binding": "PRESENCE_DB",

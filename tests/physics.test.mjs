@@ -122,6 +122,16 @@ for (const [id, ship] of Object.entries(ships)) {
   });
 }
 
+test("Gow-zilla's rudder saturates at the bridge poster's 35° turning-trial angle", () => {
+  const model = createVesselPhysics(ships.gow);
+  const trial = { ...neutral, u: 7, v: 0, r: 0, rpm: [1, 1] };
+  for (const side of [-1, 1]) {
+    const hardOver = vesselForces(model, { ...trial, rud: side * 35 });
+    assert.ok(side * hardOver.N > 0);
+    assert.deepEqual(vesselForces(model, { ...trial, rud: side * 42 }), hardOver);
+  }
+});
+
 test('Gow-zilla can translate sideways with equal tunnel moments or pivot with opposed tunnels', () => {
   const model = createVesselPhysics(ships.gow);
   const rest = { ...neutral, u: 0, v: 0, r: 0 };
@@ -152,6 +162,29 @@ const handlingBounds = {
   gow: { cruise: [19, 21], stop: [130, 175], seconds: [25, 38], diameter: [200, 260], yaw: 5, drift: [2, 8] }
 };
 const within = (value, range, label) => assert.ok(value >= range[0] && value <= range[1], `${label}: ${value} outside ${range}`);
+
+test('Gow-zilla backs with authority and creeps ahead on matched split sticks', t => {
+  const h = fixture(t, 'gow');
+  const run = (port, starboard) => h.read(`(() => {
+    reset();
+    state='play';obstacles=[];env.wk=env.sh=0;S.x=S.y=S.psi=0;
+    S.lever=[${port},${starboard}];
+    for(let i=0;i<20/FIXED_STEP;i++){T+=FIXED_STEP;step(FIXED_STEP);parts.length=0;}
+    return {speed:S.u*KN,advance:S.x,heading:S.psi/D2R};
+  })()`);
+
+  within(run(-1, -1).speed, [-8.8, -7.5], 'Twin astern speed after 20 seconds');
+  for (const throttle of [.5, .7, 1]) {
+    const portAhead = run(throttle, -throttle);
+    const starboardAhead = run(-throttle, throttle);
+    for (const turn of [portAhead, starboardAhead]) {
+      within(turn.speed, [.01, .65], 'Ahead creep through the water');
+      within(turn.advance, [0, 3], 'Advance through the turn');
+    }
+    assert.ok(portAhead.heading > 4 && starboardAhead.heading < -4, 'Both split orders still generate yaw');
+  }
+  assert.deepEqual(h.errors, []);
+});
 
 for (const [id, limits] of Object.entries(handlingBounds)) {
   test(`${id}: actual fixed-step game preserves cruise, stopping, turning and wind drift envelopes`, t => {

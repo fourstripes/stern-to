@@ -44,6 +44,8 @@ The core simulation runs at 60 Hz. Vessel dynamics, water sampling and navigatio
 
 Choose **Pier 66 Arrival** to start south of the 17th Street Bridge and dock on the outside face of Pier North. Choose **Pier 66 Departure** to start with lines ashore, let go and take the same route south. Both use the same fixed map dimensions for every yacht. The berth is fitted to the selected yacht and calibrated around Gow-zilla’s 86.01 m length. The drawbridge stays open for practice.
 
+**Explore** connects Pier 66 to a fixed Fort Lauderdale harbour with a canal, shipyard, inner marina, fuel quay, offshore reef pass and anchorage. The yacht selection assigns a berth and a clear starting point. Gow-zilla gets the Pier North outside face and Big Bertha gets the 160 m north quay. The mission and timed practice courses keep their original routes and scoring.
+
 The bridge spans 581.5 m, with a 38.1 m navigable opening and 16.76 m clearance when closed. The model places the dock face about 144 m from the centre of the bridge opening, based on a 146 m satellite measurement. The waterfront uses simplified buildings and marina outlines. Each start draws a simulated north- or south-setting current from 0.4–1.5 kn at the bridge, easing towards the waterfront. [Bridge construction paper](https://heavymovablestructures.org/wp-content/uploads/2017/12/00819.pdf) · [Google Maps satellite view](https://www.google.com/maps/@26.102487,-80.117827,17z/data=!3m1!1e3) · [Marina layout](https://www.piersixtysixmarina.com/) · [NOAA current model](https://gnome.orr.noaa.gov/doc/location_files/port_everglades_tech.html)
 
 ## Controls
@@ -124,6 +126,8 @@ The vendor script selects the `T3.*` exports used in the game, preserves the MIT
 ## External requests and saved preferences
 
 The game engine loads from the same origin. Google Fonts is optional and falls back to system fonts. The shared public play counter runs only at `https://fourstripes.github.io/stern-to/` or its `index.html` URL, gives each request up to thirty seconds and cannot block play. Local development and preview origins do not increment it.
+
+When the harbour endpoint is configured, Explore and the two Pier 66 challenges share anonymous vessel positions and headings so nearby players can see one another. Remote yachts are visual traffic. They do not affect collisions, mooring or scoring. See [presence deployment](presence/README.md).
 
 Panel placement, mirroring mode and best scores use local storage. Storage failure is tolerated. Best scores still share the existing berth-based key across vessels and weather settings. Scoring allows extra transit time for longer harbour layouts, while the displayed time is the actual elapsed time.
 

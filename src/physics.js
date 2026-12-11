@@ -42,6 +42,7 @@ export function createVesselPhysics(ship) {
     swayLinear: 20000 * areaScale, swayQuadratic: 72000 * areaScale,
     yawLinear: 4e6 * yawScale, yawQuadratic: 1.6e8 * yawScale * lengthScale,
     yawSurge: 1.5e6 * yawScale,
+    rudderLimitDeg: ship.rudderLimitDeg ?? Infinity,
     rudderArm: ship.rudderArm ?? -23 * lengthScale, rudderCoefficient: 6000 * areaScale
   });
 }
@@ -60,7 +61,7 @@ export function vesselForces(model, state) {
   let N = -model.yawLinear * r - model.yawQuadratic * r * Math.abs(r)
     - model.yawSurge * Math.abs(u) * r;
 
-  const delta = state.rud * DEG;
+  const delta = clamp(state.rud, -model.rudderLimitDeg, model.rudderLimitDeg) * DEG;
   const sin = Math.sin(delta), cos = Math.cos(delta);
   const lateralFlow = v + model.rudderArm * r;
   const rudderCoefficient = model.rudderCoefficient * .5;
