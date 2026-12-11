@@ -35,7 +35,7 @@ export const PIER_66 = {
   channelMarks: [
     [2, 209, 'red'], [57, 205, 'green'],
     [-29, 86, 'red'], [29, 86, 'green'],
-    [-38, -104, 'red'], [34, -104, 'green'],
+    [-38, -104, 'red'],
     [-65, -293, 'red'], [15, -293, 'green']
   ]
 };

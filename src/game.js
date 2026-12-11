@@ -3,12 +3,12 @@ import { FIXED_STEP, MAX_FRAME_TIME, planSimulationSteps, renderPixelRatio, Adap
 import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, resolveContact } from './physics.js?v=20261211-6';
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261210-traffic-optimisation';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261208-mission-rollers';
-import { CANAL, canalCourse, canalSection, HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-6';
+import { CANAL, canalCourse, canalSection, HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261211-7';
 import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
 import { hullSection } from './gow-preview.js?v=20261211-3';
-import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261211-4';
-import { createPier66Scene } from './pier66-scene.js?v=20261211-6';
-import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedHarbourStart } from './shared-harbour.js?v=20261211-6';
+import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261211-7';
+import { createPier66Scene } from './pier66-scene.js?v=20261211-7';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedHarbourStart } from './shared-harbour.js?v=20261211-7';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261211-4';
 
 export function startGame(lifecycle = {}) {

@@ -1,4 +1,4 @@
-import { PIER_66, buildPier66Harbour } from './pier66.js?v=20261211-4';
+import { PIER_66, buildPier66Harbour } from './pier66.js?v=20261211-7';
 
 /* Stern-To data: the hull outline, the playable yachts, the moored yachts' colours and the harbours.
    Pure data, shared by the game and its tests. Harbour coordinates are for the 50 m yacht; GEO scales them. */

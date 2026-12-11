@@ -1,5 +1,5 @@
-import { SHIPS } from './levels.js?v=20261211-6';
-import { PIER_66, buildPier66Harbour } from './pier66.js?v=20261211-4';
+import { SHIPS } from './levels.js?v=20261211-7';
+import { PIER_66, buildPier66Harbour } from './pier66.js?v=20261211-7';
 
 // All positions are metres east and south of the 17th Street Bridge opening.
 // The original Pier North basin stays intact. The other districts are fictional.
