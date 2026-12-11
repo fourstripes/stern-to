@@ -7,8 +7,7 @@ return a JSON object with an integer `active` count.
 
 D1 stores the session ID and its latest timestamp. A session stops
 counting 65 seconds after its last heartbeat. Heartbeats clean up
-expired rows, and the scheduled Worker also cleans up every minute.
-The game sends a heartbeat every 20 seconds during visible play.
+expired rows. The game sends one every 20 seconds during visible play.
 
 Run the offline endpoint and D1-shaped SQLite tests from the repository root:
 
@@ -22,8 +21,7 @@ node --test tests/presence*.test.mjs
    [schema.sql](schema.sql) in its SQL console.
 2. Run `SELECT name FROM sqlite_master WHERE name IN ('sessions', 'sessions_last_seen');`.
    Verify both names appear.
-3. Bind this database to the Worker as `PRESENCE_DB`. Set the Worker's
-   cron schedule to `* * * * *` for scheduled cleanup.
+3. Bind this database to the Worker as `PRESENCE_DB`.
 4. Set the `stern-to-presence` meta tag in `index.html` to the deployed
    Worker URL with `/active` appended.
 

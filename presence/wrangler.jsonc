@@ -2,8 +2,9 @@
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "stern-to-presence",
   "main": "worker.js",
-  "compatibility_date": "2025-11-01",
+  "compatibility_date": "2026-12-09",
   "workers_dev": true,
+  "preview_urls": false,
   "durable_objects": {
     "bindings": [{ "name": "HARBOUR_ROOM", "class_name": "HarbourRoom" }]
   },
@@ -16,6 +17,5 @@
       "database_name": "stern-to-presence",
       "database_id": "32e9a513-4753-45e9-9491-51751420eac2"
     }
-  ],
-  "triggers": { "crons": ["* * * * *"] }
+  ]
 }
