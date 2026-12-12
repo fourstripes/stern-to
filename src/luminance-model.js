@@ -1,5 +1,5 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
-import { deckSampler, hullSection } from './gow-preview.js?v=20261211-3';
+import { deckSampler, hullSections } from './yacht-geometry.js?v=20261212-perf';
 
 const LENGTH = 138.8;
 const BEAM = 21;
@@ -78,14 +78,6 @@ export function buildLuminanceModel(scene) {
     triangles += (geometry.index?.count ?? position.count) / 3;
   }
 
-  const sections = new Map();
-  const sectionAt = y => {
-    if (!sections.has(y)) sections.set(y, hullSection(hull, y));
-    return sections.get(y);
-  };
-  const waterline = sectionAt(0);
-  const submerged = sectionAt(-.75);
-  const flare = sectionAt(1.45);
   const hullDeck = deckSampler(hull, isDeckFace);
   const teakDeck = deckSampler(teak, isDeckFace);
   function deckHeight(x, z = 0) {
@@ -107,18 +99,20 @@ export function buildLuminanceModel(scene) {
     if (sides.some(outlets => outlets.includes(null))) return undefined;
     return sides.sort((a,b) => a[0][2] - b[0][2]);
   };
-  const anchors = [-1,1].map(side => {
-    const [x,y] = mount(side < 0 ? 'Port_hawse_seat' : 'Starboard_hawse_seat', [52.87,3.16,0]);
-    return [x,y,side * (sectionAt(y).halfWidth(x) + .035)];
-  });
-  const [anchorX, anchorY] = anchors[0];
-  const hawseSection = sectionAt(anchorY);
-  const foreSlope = (hawseSection.halfWidth(anchorX + .25) - hawseSection.halfWidth(anchorX - .25)) / .5;
-  const flareSlope = (sectionAt(anchorY + .18).halfWidth(anchorX) -
-    sectionAt(anchorY - .18).halfWidth(anchorX)) / .36;
-  const stowedAnchorTilt = Math.atan(flareSlope / Math.hypot(1, foreSlope));
+  const anchorMounts = ['Port', 'Starboard'].map(side => mount(side + '_hawse_seat', [52.87,3.16,0]));
+  const [anchorX, anchorY] = anchorMounts[0];
   const outletX = -56, outletY = 1;
-  const outletWidth = sectionAt(outletY).halfWidth(outletX);
+  const elevations = [...new Set([0, -.75, 1.45, ...anchorMounts.map(([, y]) => y), anchorY + .18, anchorY - .18, outletY])];
+  const sampled = hullSections(hull, elevations);
+  const sections = new Map(elevations.map((y, i) => [y, sampled[i]]));
+  const [waterline, submerged, flare] = sampled;
+  const anchors = anchorMounts.map(([x,y], i) => [x,y,(i === 0 ? -1 : 1) * (sections.get(y).halfWidth(x) + .035)]);
+  const hawseSection = sections.get(anchorY);
+  const foreSlope = (hawseSection.halfWidth(anchorX + .25) - hawseSection.halfWidth(anchorX - .25)) / .5;
+  const flareSlope = (sections.get(anchorY + .18).halfWidth(anchorX) -
+    sections.get(anchorY - .18).halfWidth(anchorX)) / .36;
+  const stowedAnchorTilt = Math.atan(flareSlope / Math.hypot(1, foreSlope));
+  const outletWidth = sections.get(outletY).halfWidth(outletX);
   const lightX = 16, lightEdge = hullDeck.deckEdge(lightX);
   const lightHeight = deckHeight(lightX, lightEdge - .2) ?? 9;
   return {

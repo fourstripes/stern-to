@@ -1,6 +1,6 @@
-import { SHIPS } from './levels.js?v=20261211-12';
+import { SHIPS } from './levels.js?v=20261211-17';
 import { HARBOUR_CANAL_BANKS } from './harbour-canal-run.js?v=20261211-11';
-import { buildChallengeBerths, CHALLENGE_NAVIGATION } from './harbour-challenges.js?v=20261211-11';
+import { buildChallengeBerths, CHALLENGE_NAVIGATION } from './harbour-challenges.js?v=20261212-perf';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261211-7';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
   from './fort-lauderdale-districts.js?v=20261211-10';

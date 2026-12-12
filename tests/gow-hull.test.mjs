@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, GLTFLoader, Vector3 } from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
 import { SHIPS } from '../src/levels.js';
-import { hullSection } from '../src/gow-preview.js';
+import { hullSection } from '../src/yacht-geometry.js';
 import { createVesselPhysics } from '../src/physics.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';

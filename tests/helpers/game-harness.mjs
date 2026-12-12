@@ -17,7 +17,7 @@ import { createPier66Scene } from '../../src/pier66-scene.js';
 import * as fortLauderdale from '../../src/fort-lauderdale-districts.js';
 import { createFortLauderdaleScenery, createHarbourLaunch } from '../../src/fort-lauderdale-scenery.js';
 import * as yachtLighting from '../../src/yacht-lighting.js';
-import { hullSection } from '../../src/gow-preview.js';
+import { hullSections } from '../../src/yacht-geometry.js';
 
 // This is a JavaScript/DOM integration harness, not a browser or a GPU renderer.
 // All game code and Three.js geometry/material/matrix classes execute unchanged.
@@ -185,7 +185,7 @@ export function createGameHarness(options = {}) {
     }
   }
 
-  Object.assign(window, runtime, physics, navigation, water, shaders, levels, harbourCanal, harbourChallenges, standardYacht, pier66, sharedHarbour, fortLauderdale, yachtLighting, { createPier66Scene, createFortLauderdaleScenery, createHarbourLaunch, hullSection, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
+  Object.assign(window, runtime, physics, navigation, water, shaders, levels, harbourCanal, harbourChallenges, standardYacht, pier66, sharedHarbour, fortLauderdale, yachtLighting, { createPier66Scene, createFortLauderdaleScenery, createHarbourLaunch, hullSections, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
   const source = readFileSync(new URL('../../src/game.js', import.meta.url), 'utf8')
     .replace(/^import\s[^;]+;\s*$/gm, '').replace('export function startGame', 'function startGame');
   const lastBrace = source.lastIndexOf('}');

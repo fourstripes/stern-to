@@ -1,5 +1,5 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261208-mission-rollers';
+import { WATER_GLSL } from './water.js?v=20261211-12';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -92,9 +92,11 @@ vec3 sternTrackH(vec2 p,float B,float sc){
   return vec3(strength*fade*shape.x,fade*(strength*shapeGrad+ampGrad*shape.x)+strength*shape.x*tailGrad);
 }
 float hullH(vec2 p){
+  float U=uHull.z,V=uHull.w;
+  if(U==0.&&abs(V)<=.001)return 0.;
   vec2 d=p-uShip.xy;float L=uHull.x,B=uHull.y;
   if(dot(d,d)>L*L*36.)return 0.;
-  float lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),U=uHull.z,V=uHull.w,sc=clamp(L/25.,.35,1.6),fw=U<0.?-1.:1.;
+  float lx=dot(d,uShip.zw),ly=dot(d,vec2(-uShip.w,uShip.z)),sc=clamp(L/25.,.35,1.6),fw=U<0.?-1.:1.;
   float bow=uWaterHull.y;
   float back=fw>0.?bow-lx:lx-uWaterHull.x;
   float h=min(.5,.03*U*U)*sc*exp(-SQ((back+1.)/(4.5*sc))-SQ(ly/(B*1.6)));
@@ -253,7 +255,7 @@ const WATER_REFLECTION_GLSL=`
 float lookIntoWater(vec3 viewDirection){return smoothstep(.46,.87,viewDirection.y);}
 float waterSkyReflection(float fresnel,float downwardView){return fresnel*mix(1.,.20,downwardView);}
 `;
-export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WAKE_RIDGE_GLSL+WATER_REFLECTION_GLSL+LAND_STRIP_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
+export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WAKE_RIDGE_GLSL+WATER_REFLECTION_GLSL+LAND_STRIP_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform bool uFoamActive;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
   uniform sampler2D tBathymetry;
   uniform vec4 uBathymetryArea;
   float deepChannel(vec2 p){
@@ -383,7 +385,8 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
       g+=ridgeMesh;
     }
     hh+=vSternShape.x+vWakeRidge;
-    vec2 sd=p-uShip.xy;float slx=dot(sd,uShip.zw),sly=dot(sd,vec2(-uShip.w,uShip.z));
+    vec2 sd=p-uShip.xy;float shipDistanceSq=dot(sd,sd);
+    float slx=dot(sd,uShip.zw),sly=dot(sd,vec2(-uShip.w,uShip.z));
     // swell running into the hull bounces back off it as a short train of ripples, strongest on the weather side
     // Follow the same waterline that seeds the running foam and wake.
     bool nearHull=slx>uWaterHull.x-15.&&slx<uWaterHull.y+15.&&abs(sly)<uHull.y+15.;
@@ -400,20 +403,21 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     // short wind ripples: lighting only, faded with distance
     vec3 V=normalize(cameraPosition-vP);
     float foot=max(.001,max(length(alongDX),length(alongDY))),lam=foot<1.4?2.65:0.,amp=uDet*.036*(1.-.75*hollow);
-    if(lam>2.*foot){float stir=exp(-max(length(p-uShip.xy)-uHull.x,0.)/22.);vec2 pos=p+(2.8+3.2*stir)*vec2(noise(p*.06+uT*.04),noise(p*.06+5.3-uT*.04))+stir*1.7*vec2(noise(p*.31-uT*.2),noise(p*.29+4.2+uT*.18));float am=.58+.84*noise(p*.11-uT*.05);
+    if(lam>2.*foot){float stir=exp(-max(sqrt(shipDistanceSq)-uHull.x,0.)/22.);vec2 pos=p+(2.8+3.2*stir)*vec2(noise(p*.06+uT*.04),noise(p*.06+5.3-uT*.04))+stir*1.7*vec2(noise(p*.31-uT*.2),noise(p*.29+4.2+uT*.18));float am=.58+.84*noise(p*.11-uT*.05);
     for(int i=0;i<9;i++){if(lam<=2.*foot||float(i)>=uRippleCount)break;float fi=float(i);vec2 d=rot(uWind,sin(fi*2.4+.6)*(.5+.06*fi));
       float k=6.2832/lam,x=k*dot(d,pos)-k*1.25*sqrt(lam)*uT+fi*1.7,w=exp(sin(x)-1.),dx=w*cos(x);
       g+=amp*am*(.45+.55*sh)*k*dx*d*smoothstep(2.,6.,lam/foot);pos-=d*dx*lam*.08;lam*=.7;amp*=.74;}}
     // rings spreading from where the hull has been: they overlap into a wake
     float wf=smoothstep(2.,6.,2.6/foot)*(1.-.65*hollow);
-    if(wf>0.&&length(p-uShip.xy)<460.&&length(p-uWakeB.xy)<uWakeB.z)for(int i=0;i<32;i++){if(uWakeStride>1.&&mod(float(i),uWakeStride)>.5)continue;vec4 w=uWake[i];if(w.w<=0.)continue;
+    vec2 wakeOffset=p-uWakeB.xy;
+    if(uWakeB.z>0.&&wf>0.&&shipDistanceSq<SQ(460.)&&dot(wakeOffset,wakeOffset)<SQ(uWakeB.z))for(int i=0;i<32;i++){if(uWakeStride>1.&&mod(float(i),uWakeStride)>.5)continue;vec4 w=uWake[i];if(w.w<=0.)continue;
       float age=uT-w.z;if(age>48.)continue;vec2 dv=p-w.xy;float r=length(dv)+.001,x=r-1.15*age;if(abs(x)>5.)continue;
       float a=w.w*.09*exp(-age*.075)/(1.+r*.06)*exp(-x*x*.2)*wf;
       g+=dv/r*a*(-.4*x*cos(2.42*x)-2.42*sin(2.42*x));}
     float sU=uHull.z,sL=uHull.x,sB=uHull.y,sSc=clamp(sL/25.,.35,1.6),aft=uWaterHull.x-slx,run=smoothstep(1.,4.,sU);
     /* The same water-space foam field colours and roughens the moving surface. */
     vec2 fu=(vQ-uFoamC.xy)/uFoamC.z+.5;
-    bool foamWindow=fu.x>0.&&fu.x<1.&&fu.y>0.&&fu.y<1.;
+    bool foamWindow=uFoamActive&&fu.x>0.&&fu.x<1.&&fu.y>0.&&fu.y<1.;
     vec3 field=foamWindow?texture2D(tFoam,fu).rgb:vec3(0.);
     // The blue channel marks foam from the stern and its quarters.
     float sternFoam=clamp(field.b/max(.006,field.r),0.,1.);
@@ -501,8 +505,10 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
         c+=underwaterGlow(vec3(p.x,hh,p.y),ray,sSc,detail)*(uUW*visible*(1.-.74*skyWeight));
       }
     }
-    {float band=(1.-smoothstep(0.,.45,hd0))*step(-.12,hd0);
-     c=mix(c,vec3(.6,.7,.73),band*((.04+.07*noise(p*4.+vec2(uT*1.1,-uT*.8)))*(.4+.6*min(1.,length(uHull.zw)*.5))+(uW[0].w*.9+uSlop*.4)*incid*(.2+.8*max(0.,sin(swPh)))*(.5+.5*noise(p*3.-uT*.5))*.3));}
+    if(hd0>=-.12&&hd0<.45){
+      float band=1.-smoothstep(0.,.45,hd0);
+      c=mix(c,vec3(.6,.7,.73),band*((.04+.07*noise(p*4.+vec2(uT*1.1,-uT*.8)))*(.4+.6*min(1.,length(uHull.zw)*.5))+(uW[0].w*.9+uSlop*.4)*incid*(.2+.8*max(0.,sin(swPh)))*(.5+.5*noise(p*3.-uT*.5))*.3));
+    }
     if(uIsle.z>0.){float di=length(p-uIsle.xy)-uIsle.z;c=mix(c,c*.5+vec3(.03,.19,.19)*(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.)),(1.-smoothstep(2.,34.,di))*.65);} /* turquoise shallows round the island */
     /* the reef: turquoise shallows shelving up to it, brown coral heads on it, and surf breaking along its edge with every
        passing swell, heavier on the ocean side */
@@ -527,12 +533,15 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
         float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex)*(1.-.75*ex*exp(-SQ(length(p-vec2(0.,1440.))/170.))); /* the mouth itself shelves gently: little white there */
         c=mix(c,foamC(n)*1.05,clamp(surf*1.25,0.,1.)*.88);}}
     /* the water the yacht works: everything here is read at the water's own point, so it rides the waves */
-    if(dot(sd,sd)<SQ(sL*5.)){vec2 L2=vQ;
+    if(shipDistanceSq<SQ(sL*5.)){vec2 L2=vQ;
       /* The narrow contact foam wraps the plating; the shoulders are laid by the trail. */
       float span=abs(sly),side=smoothstep(sB*.48,sB*.76,span);
       float hug=exp(-max(hd0,0.)/(.57*sSc))*smoothstep(-.18,.06,hd0)*smoothstep(.24,.84,-slx/sL)*side;
-      float grain=noise(rot(L2,.4)*2.6)*.66+noise(rot(L2,1.9)*5.1)*.34;
-      c=mix(c,foamC(n),run*hug*(.22+.68*smoothstep(.31,.72,grain))*.39);
+      float contact=run*hug;
+      if(contact>0.){
+        float grain=noise(rot(L2,.4)*2.6)*.66+noise(rot(L2,1.9)*5.1)*.34;
+        c=mix(c,foamC(n),contact*(.22+.68*smoothstep(.31,.72,grain))*.39);
+      }
       c=mix(c,c*.92,hollow*.45);
     }
     float cloudShade=.15*uCloud*(1.-uNight);

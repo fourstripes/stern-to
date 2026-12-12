@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
-import { deckSampler, hullSection } from '../src/gow-preview.js';
+import { deckSampler, hullSections } from '../src/yacht-geometry.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
 test('imported hull sections and walkable decks remain continuous across their sampling cells', () => {
@@ -23,10 +23,34 @@ test('imported hull sections and walkable decks remain continuous across their s
   }
   assert.equal(deck.deckHeight(4.01,1),null);
   assert.equal(deck.deckEdge(4.01),0);
-  const section = hullSection([geometry], 0, {fullLength:false});
-  assert.deepEqual([section.stern,section.bow],[-4,4]);
-  assert.ok(section.widths.every(width => width === 2));
-  for (const x of [-4,-2,0,2,3.99]) assert.equal(section.halfWidth(x),2);
+  const sections = hullSections([geometry], [0, -.5, .5], {fullLength:false});
+  for (const [section, width] of sections.map((section, i) => [section, [2, 2.5, 1.5][i]])) {
+    assert.deepEqual([section.stern,section.bow],[-4,4]);
+    assert.ok(section.widths.every(value => value === width));
+    for (const x of [-4,-2,0,2,3.99]) assert.equal(section.halfWidth(x),width);
+  }
+});
+
+test('small marina hulls share a lighter mesh and recover full detail nearby', t => {
+  const h = createGameHarness(); t.after(() => h.close());
+  const result = h.read(`(() => {
+    const full=YG[0][0], ownHull=ownModel.children.find(part=>part.geometry===full);
+    const nearby=marinaHulls[0].hull;
+    selectMarinaHullDetail(new T3.Vector3(0,0,1e4),500);
+    const distant=nearby.geometry;
+    const shared=marinaHulls.every(({hull})=>hull.geometry===distant);
+    selectMarinaHullDetail(nearby.parent.position,500);
+    full.computeBoundingBox();distant.computeBoundingBox();
+    return {shared,fullNearby:nearby.geometry===full,fullPlayer:ownHull.geometry===full,
+      fewerVertices:distant.attributes.position.count<.4*full.attributes.position.count,
+      envelope:full.boundingBox.min.distanceTo(distant.boundingBox.min)+
+        full.boundingBox.max.distanceTo(distant.boundingBox.max)};
+  })()`);
+  assert.equal(result.shared, true);
+  assert.equal(result.fullNearby, true);
+  assert.equal(result.fullPlayer, true);
+  assert.equal(result.fewerVertices, true);
+  assert.ok(result.envelope < .04, 'the lighter hull follows the full-size silhouette');
 });
 
 // Nothing hidden under the teak may rise to within a few centimetres of it: swept caps used to poke through and flicker.

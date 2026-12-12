@@ -1,5 +1,5 @@
 import * as T3 from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
-import { deckSampler, hullSection } from './gow-preview.js?v=20261211-3';
+import { deckSampler, hullSection, hullSections } from './yacht-geometry.js?v=20261212-perf';
 
 const HALF_LENGTH = 51;
 const HAWSE_X = 40.0;
@@ -8,6 +8,7 @@ const OUTLET_X = -43.75;
 const OUTLET_Y = .82;
 const SIDELIGHT_X = 14.50;
 const SIDELIGHT_Y = 10.94;
+const HAWSE_ROWS = [[-.48, .26], [-.39, .47], [-.18, .52], [0, .52], [.18, .52], [.39, .47], [.48, .26]];
 
 function deckFace([a, b, c], projectedArea) {
   if (projectedArea >= 0 || Math.min(a.y, b.y, c.y) < .4) return false;
@@ -20,13 +21,11 @@ function deckFace([a, b, c], projectedArea) {
 // A low-profile anchor seat follows the raked hull so there is no floating
 // plate, and the movable anchor can sit against its face between uses.
 function hawseSeats(sectionAt) {
-  const rows = [[-.48, .26], [-.39, .47], [-.18, .52], [0, .52],
-    [.18, .52], [.39, .47], [.48, .26]];
   const offsets = [-1, -.5, 0, .5, 1];
   const positions = [], indices = [];
   for (const side of [-1, 1]) {
     const start = positions.length / 3;
-    for (const [dy, width] of rows) {
+    for (const [dy, width] of HAWSE_ROWS) {
       const y = HAWSE_Y + dy;
       const section = sectionAt(y);
       for (const u of offsets) {
@@ -35,7 +34,7 @@ function hawseSeats(sectionAt) {
       }
     }
     const n = offsets.length;
-    for (let row = 0; row < rows.length - 1; row++) {
+    for (let row = 0; row < HAWSE_ROWS.length - 1; row++) {
       for (let col = 0; col < n - 1; col++) {
         const a = start + row * n + col, b = a + 1, c = a + n, d = c + 1;
         indices.push(...(side < 0 ? [a, c, b, b, c, d] : [a, b, c, b, d, c]));
@@ -82,14 +81,11 @@ export function buildZiggyModel(scene) {
     triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
   });
 
-  const sections = new Map();
-  const sectionAt = y => {
-    if (!sections.has(y)) sections.set(y, hullSection(hull, y));
-    return sections.get(y);
-  };
-  const waterline = sectionAt(0);
-  const submerged = sectionAt(-.75);
-  const flare = sectionAt(1.45);
+  const elevations = [0, -.75, 1.45, ...HAWSE_ROWS.map(([dy]) => HAWSE_Y + dy), OUTLET_Y];
+  const sampled = hullSections(hull, elevations);
+  const sections = new Map(elevations.map((y, i) => [y, sampled[i]]));
+  const [waterline, submerged, flare] = sampled;
+  const sectionAt = height => sections.get(height);
   const hawseSection = sectionAt(HAWSE_Y);
   const hullDeck = deckSampler(hull, deckFace);
   const teakDeck = deckSampler(teak, deckFace);

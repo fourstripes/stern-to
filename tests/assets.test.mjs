@@ -13,6 +13,9 @@ test('the deployed page references existing local assets', async () => {
     await access(new URL(target, root));
   }
   assert.match(html, /<script type="module" src="src\/main.js(?:\?[^\"]+)?"><\/script>/);
+  const main = await readFile(new URL('src/main.js', root), 'utf8');
+  const [, launch] = main.match(/import\('\.\/(game\.js\?[^']+)'\)/);
+  assert.ok(html.includes(`rel="modulepreload" href="src/${launch}"`), 'preload uses the launch URL');
   assert.equal((html.match(/<body>/g) || []).length, 1);
   assert.equal((html.match(/<\/head>/g) || []).length, 1);
 });

@@ -1,4 +1,4 @@
-import { SHIPS } from './levels.js?v=20261211-11';
+import { SHIPS } from './levels.js?v=20261211-17';
 
 const DEG = Math.PI / 180;
 const west = Math.PI, north = -Math.PI / 2;

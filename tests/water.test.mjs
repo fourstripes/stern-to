@@ -550,8 +550,14 @@ test('foam uses thirty field updates per second at any render rate and skips an 
     const before = h.renderer.foamPasses;
     h.run(`for(let i=0;i<${rate};i++)foamPass(1/${rate});`);
     assert.equal(h.renderer.foamPasses - before, 30, `field rate at ${rate} Hz`);
+    assert.equal(h.run('U.uFoamActive.value'), true);
   }
-  h.run('reset();');
+  h.run('parts=[];foamPass(0);');
+  assert.equal(h.run('U.uFoamActive.value'), true, 'paused foam still shades the existing wake');
+  h.run('for(let i=0;i<100;i++)foamPass(1/30);');
+  assert.equal(h.run('U.uFoamActive.value'), false, 'expired foam no longer samples the field');
+  h.run('spawn(0,S.x,S.y,0,0,1,5,0);foamPass(1/30);reset();');
+  assert.equal(h.run('U.uFoamActive.value'), false, 'a restart hides the cleared field');
   const before = h.renderer.foamPasses;
   h.run('for(let i=0;i<120;i++)foamPass(1/60);');
   assert.equal(h.renderer.foamPasses, before, 'empty foam does not run an offscreen pass');

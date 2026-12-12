@@ -101,6 +101,14 @@ test('blocked traffic brakes before a quay and resumes when the obstruction clea
   const released=navigate(waiting.vessel,[180,0],{seconds:35});assert.ok(released.vessel.x>waiting.vessel.x+40);
 });
 
+test('lookahead retains obstacles reached by the hull during steady motion, braking or acceleration',()=>{
+  for(const [speed,cruiseSpeed,wall] of [[1,1,37],[3,1,40],[1,3,65]]){
+    const vessel={...boat('own',0,0,0,speed),cruiseSpeed};
+    const plan=planTrafficStep({vessel,goal:[200,0],obstacles:[rectangle(wall,-100,wall+5,100)],dt:.1});
+    assert.equal(plan.reason,'avoiding',`wall at ${wall} m stays in the lookahead`);
+  }
+});
+
 test('traffic output is deterministic, zero-time updates preserve state, and invalid routes fail closed',()=>{
   const initial=boat('own',0,0,0),options={other:boat('other',90,0,0,0),seconds:35};
   assert.deepEqual(navigate(initial,[200,0],options).track,navigate(initial,[200,0],options).track);

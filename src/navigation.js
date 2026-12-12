@@ -96,6 +96,18 @@ function capsule(v,margin=1){
   return makeCapsule(v.x,v.y,half,Math.cos(v.heading)*half,Math.sin(v.heading)*half,v.beam*.5+margin);
 }
 function clearHull(v,polygons,margin=1){const c=capsule(v,margin);return segmentClear(c.a,c.b,polygons,c.radius);}
+function reachableObstacles(vessel,polygons,targetSpeed,seconds){
+  // A turn can sweep either end of the capsule in any direction. Bound the
+  // centre's travel using the maximum of its current and target speeds and
+  // include the hull's full reach and the 1.5 m clearance used by advanceClear.
+  const reach=seconds*Math.max(Math.abs(vessel.speed),Math.abs(targetSpeed))+vessel.length*.5+vessel.beam*.5+1.5+1e-6;
+  if(!Number.isFinite(reach))return polygons;
+  const left=vessel.x-reach,top=vessel.y-reach,right=vessel.x+reach,bottom=vessel.y+reach;
+  return polygons.filter(polygon=>{
+    const b=bounds(polygon);
+    return !(right<b[0]||left>b[2]||bottom<b[1]||top>b[3]);
+  });
+}
 function capsuleGap(a,b){
   return Math.sqrt(segmentDistanceSquared(a.a,a.b,b.a,b.b))-a.radius-b.radius;
 }
@@ -133,6 +145,8 @@ function advanceClear(v,heading,speed,dt,polygons){
 
 function chooseControl(vessel,goal,contacts,polygons,memory){
   const wanted=Math.atan2(goal[1]-vessel.y,goal[0]-vessel.x),cruise=vessel.cruiseSpeed,horizon=18,interval=.75;
+  // All candidate speed orders are fractions of cruise and share this envelope.
+  const nearby=reachableObstacles(vessel,polygons,cruise,horizon);
   const encounters=contacts.map(motion=>({motion,rule:classifyEncounter(vessel,motion.vessel)}));
   const risks=encounters.filter(e=>e.rule.risk).sort((a,b)=>a.rule.time-b.rule.time||String(a.motion.vessel.id).localeCompare(String(b.motion.vessel.id)));
   const primary=risks[0],rule=primary?.rule.kind??'clear';
@@ -152,7 +166,7 @@ function chooseControl(vessel,goal,contacts,polygons,memory){
   let starboardAvailable=true;
   if(rule==='head-on'||rule==='give-way'){
     let probe={...vessel};
-    for(let i=0;i<8;i++){probe=advance(probe,angle(vessel.heading+30*DEG),cruise,1);if(!clearHull(probe,polygons,1.5)){starboardAvailable=false;break;}}
+    for(let i=0;i<8;i++){probe=advance(probe,angle(vessel.heading+30*DEG),cruise,1);if(!clearHull(probe,nearby,1.5)){starboardAvailable=false;break;}}
   }
   const offsets=[0,15,-15,30,-30,50,-50,75,-75,105,-105];
   const headings=offsets.map(offset=>angle(wanted+offset*DEG));
@@ -164,7 +178,7 @@ function chooseControl(vessel,goal,contacts,polygons,memory){
     const offset=angle(heading-wanted)/DEG,turn=angle(heading-vessel.heading)/DEG,speed=cruise*factor;
     let future={...vessel},clear=true,minGap=Infinity,passingAhead=false;
     for(let i=1; i*interval<=horizon; i++){
-      future=advanceClear(future,heading,speed,interval,polygons);
+      future=advanceClear(future,heading,speed,interval,nearby);
       if(!future){clear=false;break;}
       const others=forecastsAt(i,i*interval);
       if(!others.length)continue;
@@ -210,11 +224,12 @@ export function planTrafficStep({vessel,goal,contacts=[],obstacles=[],dt,memory=
     if(choice.side&&choice.side!==next.side)next.hold=2;
     Object.assign(next,choice,{replan:.2});
   }
-  let moved=advanceClear(vessel,next.heading,next.speed,dt,obstacles),blocked=!moved;
+  const nearby=reachableObstacles(vessel,obstacles,next.speed,dt);
+  let moved=advanceClear(vessel,next.heading,next.speed,dt,nearby),blocked=!moved;
   if(!moved)moved={...vessel,speed:0};
   for(const fraction of [.5,1]){
     const sample={...moved,x:vessel.x+(moved.x-vessel.x)*fraction,y:vessel.y+(moved.y-vessel.y)*fraction,heading:angle(vessel.heading+angle(moved.heading-vessel.heading)*fraction)};
-    if(!clearHull(sample,obstacles,.35)){blocked=true;break;}
+    if(!clearHull(sample,nearby,.35)){blocked=true;break;}
     if(motions.length){
       const own=capsule(sample,.35);
       for(const motion of motions){
