@@ -1,5 +1,5 @@
-import { PIER_66, PIER_66_BRIDGE_FENDERS } from './pier66.js?v=20261211-7';
-import { clearCanalLot } from './harbour-inlets.js?v=20261212-pier66-waterfront';
+import { PIER_66, PIER_66_BRIDGE_FENDERS } from './pier66.js?v=20261212-marina-layout';
+import { clearCanalLot } from './harbour-inlets.js?v=20261212-marina-layout';
 
 const concrete = '#d5d7d1';
 const sidewalk = '#b2b7b3';

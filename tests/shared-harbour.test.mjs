@@ -17,13 +17,15 @@ function hull(x, y, heading, length, beam) {
 }
 
 function site(build) {
-  const land = [], docks = [], structures = [], boats = [], buoys = [];
+  const land = [], banks = [], docks = [], structures = [], boats = [], buoys = [];
+  const bank = points => { land.push(points); banks.push(points); };
+  const dock = points => { land.push(points); docks.push(points); };
   build({
-    bank: points => land.push(points),
-    dock: points => { land.push(points); docks.push(points); },
+    bank,
+    dock,
     structure: points => { land.push(points); structures.push(points); },
-    land: (...args) => land.push(rect(...args)),
-    pier: (...args) => land.push(rect(...args)),
+    land: (...args) => bank(rect(...args)),
+    pier: (...args) => dock(rect(...args)),
     isle: (x, y, radius) => land.push(Array.from({ length: 12 }, (_, i) => {
       const angle = i * Math.PI / 6;
       return [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius];
@@ -31,7 +33,7 @@ function site(build) {
     boat: (...args) => boats.push(hull(...args)),
     buoy: (x, y, type) => buoys.push({ point: [x, y], type })
   });
-  return { land, docks, structures, boats, buoys, obstacles: [...land, ...boats] };
+  return { land, banks, docks, structures, boats, buoys, obstacles: [...land, ...boats] };
 }
 
 const overlaps = (a, b) => a.some((point, i) => !segmentClear(point, a[(i+1) % a.length], [b])) ||
@@ -75,6 +77,28 @@ test('the shared map keeps the measured Pier 66 core, with open water between ev
   }
   for (const palm of SHARED_HARBOUR.palms) {
     assert.ok(land.some(polygon => !segmentClear(palm, palm, [polygon])), 'palms stand ashore');
+  }
+});
+
+test('every fixed dock has a walking connection to shore', () => {
+  const { banks, docks } = site(buildSharedHarbour);
+  const pending = new Set(docks);
+  const connected = [...banks];
+  for (const part of connected) {
+    for (const dock of pending) {
+      if (!overlaps(part, dock)) continue;
+      pending.delete(dock);
+      connected.push(dock);
+    }
+  }
+  assert.deepEqual([...pending], [], 'no dock or group of fingers floats away from shore');
+});
+
+test('small boats can enter Inlet Marina around the end of its face dock and reach the inside fairway', () => {
+  const { obstacles } = site(buildSharedHarbour);
+  const entry = [[151, 923], [198, 918], [198, 808]];
+  for (let i = 1; i < entry.length; i++) {
+    assert.ok(segmentClear(entry[i - 1], entry[i], obstacles, 4.2), 'the inside fairway fits an 8 m beam');
   }
 });
 

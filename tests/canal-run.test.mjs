@@ -127,6 +127,8 @@ test('Inner Basin starts outside the marina and leads from the entrance to the t
   assert.deepEqual(game.read('[basinGuide.position.x,basinGuide.position.z]'), INNER_BASIN_MOUTH);
   assert.equal(game.read("obstacles.some(o=>o.kind==='land'&&inside([459,-945],o.p))"), true,
     'the marina is sheltered by a real breakwater');
+  assert.equal(game.read("[420,430,445,459].every(x=>obstacles.some(o=>o.kind==='land'&&inside([x,-796.5],o.p)))"), true,
+    'the breakwater root meets the dry marina apron');
 
   const { approach, slip } = basinBerth(SHIPS.super.L, SHIPS.super.B);
   game.run(`Object.assign(S,{x:${INNER_BASIN_MOUTH[0]},y:${INNER_BASIN_MOUTH[1]}});updateNavigation()`);

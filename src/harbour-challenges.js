@@ -1,5 +1,5 @@
 import { SHIPS } from './levels.js?v=20261212-basin-entry';
-import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-pier66-waterfront';
+import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-marina-layout';
 
 const DEG = Math.PI / 180;
 const west = Math.PI;

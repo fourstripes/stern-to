@@ -176,11 +176,31 @@ export const SEABREEZE_QUAY = { dock: [EAST_BANK_X, -1238], heading: -90, length
 
 function addMarina(o) {
   // The breakwater shelters the slips and leaves the turning water open at its head.
+  o.land(419, quayY, 463, quayY + 8);
   o.bank(roundedShore([[shelteredEdgeX, quayY + 1], [shelteredEdgeX, breakwaterTipY], [463, breakwaterTipY], [463, quayY + 1]], [0, 3.5, 3.5, 0]));
-  for (const [x, endY] of fingers) o.pier(x - fingerHalfWidth, endY, x + fingerHalfWidth, quayY);
+  for (const [x, endY] of fingers) o.pier(x - fingerHalfWidth, endY, x + fingerHalfWidth, quayY + 2);
   o.boat(343, -914, -90, 44, 8);
   o.boat(436, -858, 90, 36, 7);
+  o.pier(292, -983, 297, -932);
   o.boat(302, -958, 90, 43, 8.2);
+}
+
+function addGuestQuays(o) {
+  // Carry each guest landing onto the shore. Short service docks at right
+  // angles keep the resident boats out of the main turning water.
+  o.pier(-454, -543, -336, -535);
+  o.pier(-418, -557, -410, -543);
+  o.pier(-486, -490, -475, -448);
+  o.boat(-470, -469, 90, 30, 6.5);
+
+  o.pier(-506, 396, -414, 403);
+  o.pier(-430, 403, -422, 426);
+  o.pier(-525, 343, -517, 376);
+  o.boat(-511.8, 359, 90, 23, 6.1);
+
+  o.pier(340, 383, 456, 391);
+  o.pier(458, 322, 467, 357);
+  o.boat(452.5, 339, -90, 29, 6.9);
 }
 
 export function buildHarbourInlets(o) {
@@ -209,12 +229,7 @@ export function buildHarbourInlets(o) {
   // Leave the landing faces free, with short boats at adjacent ends.
   o.boat(-353,-1099,0,26,6.8);
   o.boat(-559,-1099,0,24,6.2);
-  o.pier(-454,-543,-336,-535);
-  o.pier(-506,396,-414,403);
-  o.pier(340,383,448,391);
-  o.boat(-465,-469,90,30,6.5);
-  o.boat(-514,359,90,23,6.1);
-  o.boat(451,339,-90,29,6.9);
+  addGuestQuays(o);
 
   o.buoy(195, -435, 'green');
   o.buoy(195, -312, 'red');

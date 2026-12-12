@@ -67,11 +67,39 @@ function addShore(o, edge, inlandX) {
   }
 }
 
-function addDock(o, a, b, width) {
-  const dx = b[0] - a[0], dy = b[1] - a[1];
-  const scale = width / Math.hypot(dx, dy);
-  const nx = -dy * scale, ny = dx * scale;
-  o.dock([a, b, [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]]);
+function addPierNorth(o) {
+  // The outside berth keeps its surveyed outline. All inner slips use its axis.
+  const faceWidth = 8.5;
+  o.dock([outerDockNorth, [outerDockNorth[0] + faceWidth, outerDockNorth[1]],
+    [outerDockSouth[0] + faceWidth, outerDockSouth[1]], outerDockSouth]);
+  const ux = -dockDx / PIER_66.outerDock.length, uy = -dockDy / PIER_66.outerDock.length;
+  const inner = (along, shoreward) => [
+    outerDockNorth[0] + ux * along + uy * shoreward,
+    outerDockNorth[1] + uy * along - ux * shoreward
+  ];
+  // Reaching from shore, the fingers stop short of the inside fairway.
+  for (const [station, tip, root] of [[26, 37, 147], [60, 37, 93], [92, 32, 68], [122, 24, 44]]) {
+    o.dock([inner(station - 2, tip), inner(station - 2, root),
+      inner(station + 2, root), inner(station + 2, tip)]);
+  }
+  for (const [station, offset, length, beam] of [
+    [43, 44, 28, 6.3], [44, 72, 26, 6.5], [76, 44, 26, 6.2],
+    [76, 61, 22, 5.6], [106, 36, 22, 5.3]
+  ]) o.boat(...inner(station, offset), PIER_66.outerDock.heading, length, beam);
+}
+
+function addShoreDocks(o) {
+  // Small recesses on the mainland use straight, shore-rooted fingers.
+  for (const [left, top, right, bottom] of [
+    [-202, -122, -119, -118], [-200, -85, -119, -81],
+    [-181, 107, -111, 111], [-174, 152, -111, 156],
+    [69, 62, 79, 130]
+  ]) o.dock([[left, top], [right, top], [right, bottom], [left, bottom]]);
+  for (const [x, y, length, beam] of [
+    [-162, -101, 29, 6.8], [-136, -101, 25, 6.2],
+    [-143, 135, 30, 7.0], [-122, 136, 27, 6.3],
+    [63.5, 96, 32, 7.0]
+  ]) o.boat(x, y, -90, length, beam);
 }
 
 export function buildPier66Harbour(o) {
@@ -88,19 +116,8 @@ export function buildPier66Harbour(o) {
     [119, -110], [105, -92], [92, -75], [76, -58], [76, -38], [76, 5]], 680);
   addShore(o, [[72, 22], [71, 85], [77, 137], [90, 184], [110, 222],
     [178, 275], [267, 335], [353, 383], [390, 414]], 680);
-  // Face dock and smaller slips seen behind it on the inner side of Pier North.
-  // All widths are metres. The outside face stays free for the player's yacht.
-  const faceWidth = 8.5;
-  o.dock([outerDockNorth, [outerDockNorth[0] + faceWidth, outerDockNorth[1]],
-    [outerDockSouth[0] + faceWidth, outerDockSouth[1]], outerDockSouth]);
-  addDock(o, [185, -210], [63, -211], 5);
-  addDock(o, [174, -192], [116, -169], 4);
-  addDock(o, [137, -154], [87, -131], 4);
-  addDock(o, [102, -102], [76, -83], 4);
-  addDock(o, [77, 58], [104, 149], 5.5);
-  addDock(o, [-106, -133], [-157, -98], 4.5);
-  addDock(o, [-89, -69], [-111, -97], 4.2);
-  addDock(o, [-78, 54], [-106, 112], 5);
+  addPierNorth(o);
+  addShoreDocks(o);
 
   for (const fender of PIER_66_BRIDGE_FENDERS) {
     o.structure(fender.map(([x, y]) => pier66BridgePoint(x, y)));
@@ -111,13 +128,4 @@ export function buildPier66Harbour(o) {
     o.structure([[-3.3, -halfDeck], [3.3, -halfDeck], [3.3, halfDeck], [-3.3, halfDeck]]
       .map(([x, y]) => pier66BridgePoint(along + x, y)));
   }
-
-  // Moor the smaller boats inside the face dock and on the opposite bank.
-  for (const boat of [
-    [81, -185, -105, 28, 6.3], [101, -157, -110, 26, 6.2],
-    [152, -200, -159, 26, 6.0], [115, -189, -160, 22, 5.6],
-    [85, -113, -120, 22, 5.3], [-121, -80, 60, 29, 6.8],
-    [-164, -106, 142, 25, 6.2], [-60, -40, -84, 30, 7.0],
-    [65, 94, 79, 32, 7.0], [-93, 127, 55, 27, 6.3]
-  ]) o.boat(...boat);
 }

@@ -1,5 +1,5 @@
-import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261211-7';
-import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE } from './harbour-inlets.js?v=20261212-pier66-waterfront';
+import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261212-marina-layout';
+import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE } from './harbour-inlets.js?v=20261212-marina-layout';
 import { NORTH_REEF_PASS, NORTH_REEF_HALF_WIDTH } from './north-reef.js?v=20261212-enclosed-harbour';
 
 const texel = 4;

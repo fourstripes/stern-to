@@ -4,20 +4,20 @@ import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, r
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261212-perf';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, runningWashStrength, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261212-compact-harbour';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261212-basin-entry';
-import { harbourCanalRun, harbourCanalGuide } from './harbour-canal-run.js?v=20261212-pier66-waterfront';
+import { harbourCanalRun, harbourCanalGuide } from './harbour-canal-run.js?v=20261212-marina-layout';
 import { measureCourse, coursePoint, coursePose, courseProgress } from './harbour-course.js?v=20261212-compact-harbour';
-import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261212-pier66-waterfront';
-import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, INNER_BASIN_START, INNER_BASIN_MOUTH, INLET_DEPTH_ROUTES, inBasinTurningWater } from './harbour-inlets.js?v=20261212-pier66-waterfront';
+import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261212-marina-layout';
+import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, INNER_BASIN_START, INNER_BASIN_MOUTH, INLET_DEPTH_ROUTES, inBasinTurningWater } from './harbour-inlets.js?v=20261212-marina-layout';
 import { NORTH_REEF_PASS, NORTH_REEF_AHEAD_Y, NORTH_REEF_OFFSHORE_Y, NORTH_REEF_HALF_WIDTH, NORTH_REEF_MARKS, northReefChannelEdge, northReefDepth } from './north-reef.js?v=20261212-enclosed-harbour';
 import { southReefShelfDepth, reefShelfSeawardY } from './reef-layout.js?v=20261212-enclosed-harbour';
-import { buildHarbourBathymetry } from './harbour-bathymetry.js?v=20261212-pier66-waterfront';
+import { buildHarbourBathymetry } from './harbour-bathymetry.js?v=20261212-marina-layout';
 import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
 import { hullSections } from './yacht-geometry.js?v=20261212-perf';
 import { standardYachtProportions, standardUpperHeight } from './standard-yacht-proportions.js?v=20261212-compact-harbour';
-import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261211-7';
-import { createPier66Scene } from './pier66-scene.js?v=20261212-pier66-waterfront';
-import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261212-pier66-waterfront';
-import { FORT_LAUDERDALE_DISTRICTS, FORT_LAUDERDALE_GUEST_DOCKS } from './fort-lauderdale-districts.js?v=20261212-pier66-waterfront';
+import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261212-marina-layout';
+import { createPier66Scene } from './pier66-scene.js?v=20261212-marina-layout';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261212-marina-layout';
+import { FORT_LAUDERDALE_DISTRICTS, FORT_LAUDERDALE_GUEST_DOCKS } from './fort-lauderdale-districts.js?v=20261212-marina-layout';
 import { createFortLauderdaleScenery, createHarbourLaunch } from './fort-lauderdale-scenery.js?v=20261211-12';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261212-enclosed-harbour';
 
@@ -3672,26 +3672,31 @@ function sceneryMooring(boat){
   const cs=Math.cos(boat.psi),sn=Math.sin(boat.psi),sl=boat.l/50,sb=boat.b/9.4;
   const nearSide=side=>{
     const z=(boat.b/2+3)*side,x=boat.x-sn*z,y=boat.y+cs*z;
-    return shoreCrewArea(x,y);
+    return obstacles.some(o=>(o.kind==='land'||o.kind==='pier')&&inside([x,y],o.p));
   };
   const side=nearSide(1)?1:nearSide(-1)?-1:0;
-  if(!side)return [];
   const blockers=obstacles.filter(o=>o!==boat);
-  const leads=[[21,21*1.35],[FAIRLEAD_AFT,-24*1.35],[9,-3],[-11,2]];
-  return leads.flatMap(([x,target])=>{
+  const rig=(x,side,along,across,compatible,reach)=>{
     const socket=stockFairlead(x,side,1,1);
     const from=[boat.x+socket[0]*sl*cs-socket[2]*sb*sn,boat.y+socket[0]*sl*sn+socket[2]*sb*cs];
-    const tx=boat.x+cs*target*sl,ty=boat.y+sn*target*sl;
-    let best=null,distance=28;
+    const tx=boat.x+cs*along-sn*across,ty=boat.y+sn*along+cs*across;
+    let best=null,distance=reach;
     for(const post of bollards){
-      const lateral=-(post.x-boat.x)*sn+(post.y-boat.y)*cs;
-      if((lateral-socket[2]*sb)*side<=0)continue;
+      if(!compatible(post,socket))continue;
       const d=Math.hypot(post.x-tx,post.y-ty);
       if(d>=distance||!segmentClear(from,[post.x,post.y],blockers.filter(o=>o!==post.dock).map(o=>o.p)))continue;
       distance=d;best=post;
     }
     return best?[[socket,best]]:[];
-  });
+  };
+  if(side){
+    const outboard=(post,socket)=>((post.y-boat.y)*cs-(post.x-boat.x)*sn-socket[2]*sb)*side>0;
+    const leads=[[21,21*1.35],[FAIRLEAD_AFT,-24*1.35],[9,-3],[-11,2]];
+    return leads.flatMap(([x,target])=>rig(x,side,target*sl,0,outboard,28));
+  }
+  // Stern-to slips have a quay behind the transom, outside the alongside test.
+  const afterTransom=post=>(post.x-boat.x)*cs+(post.y-boat.y)*sn<=-boat.l/2;
+  return [-1,1].flatMap(side=>rig(FAIRLEAD_AFT,side,-boat.l/2-3,side*boat.b*.85,afterTransom,8));
 }
 const markBlack=0x181c21,markYellow=0xf4c52e,markRed=0xd33934,markGreen=0x239e52,markWhite=0xeae9df;
 // Cardinal bands and topmarks are listed from the waterline up.
