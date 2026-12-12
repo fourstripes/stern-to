@@ -6,7 +6,17 @@ const west = Math.PI, north = -Math.PI / 2;
 // Three fuel berths share the same sloping waterfront. The bow may face either way.
 const fuelWallX = y => -166 - 29 * (y - 430) / 350;
 const fuelHeading = Math.atan2(350, -29);
-const fuelFaces = [[468, 64], [566, 104], [701, 158]];
+export const FUEL_QUAY_BERTHS = [[447, 64], [556, 104], [705, 156]].map(([y, length]) => ({
+  dock: [fuelWallX(y), y], heading: fuelHeading / DEG, length, side: 1
+}));
+// The two middle yachts separate the slots. The ends follow the adjacent
+// shore sections, so every fuel berth has a yacht ahead and a yacht astern.
+const fuelNeighbours = [
+  [-166 + 30 * 33 / 186, 400, Math.atan2(186, -33), 26, 6.3],
+  [fuelWallX(491), 491, fuelHeading, 21, 5.3],
+  [fuelWallX(618), 618, fuelHeading, 17, 4.8],
+  [-195 - 20 * 29 / 42, 800, Math.atan2(42, -29), 28, 6.6]
+];
 
 // All four marked positions use the working basin of the existing shipyard.
 // The 102 m position stays on the original repair quay. The two faces of
@@ -36,14 +46,14 @@ const ownerNames = ['Inner basin · A1', 'Inner basin · A2', 'Inner basin · A3
 const anchoragePositions = [[130, 1900, 28], [72, 1913, 34], [42, 1944, 41], [-38, 1918, 50]];
 
 export const CHALLENGE_BERTH_CENTRES = [
-  ...fuelFaces.map(([y]) => [fuelWallX(y), y]),
+  ...FUEL_QUAY_BERTHS.map(({ dock }) => dock),
   ...yardFaces.map(({ edge }) => edge),
   ...medStations.map(y => [medWall, y]),
   ...ownerX.map((x, index) => [x, ownerWall - ownerLength[index] / 2])
 ];
 
 export const CHALLENGE_NAVIGATION = [
-  ...fuelFaces.map(([y]) => [-65, y]),
+  ...FUEL_QUAY_BERTHS.map(({ dock }) => [-65, dock[1]]),
   ...medStations.map(y => [-55, y]),
   [20, 467], [46, 544], [83, 620], [130, 656],
   [223, 604], [223, 621], [238, 651], [253, 690], [285, 690],
@@ -62,9 +72,10 @@ export function challengeLayout(role, shipId) {
   const { L, B } = SHIPS[shipId] ?? SHIPS.super;
   const tier = L <= 60 ? 0 : L <= 92 ? 1 : L <= 115 ? 2 : 3;
   if (role === 'fuel') {
-    const [y, length] = fuelFaces[Math.min(tier, 2)];
-    const slip = alongside('Fuel quay', [fuelWallX(y), y], fuelHeading, length, B);
-    return { slip, start: [-32, y - 103, 93], service:{x:fuelWallX(y)-6,y} };
+    const { dock, length } = FUEL_QUAY_BERTHS[Math.min(tier, 2)];
+    const [x, y] = dock;
+    const slip = alongside('Fuel quay', dock, fuelHeading, length, B);
+    return { slip, start: [-32, y - 103, 93], service:{x:x-6,y} };
   }
   if (role === 'med') {
     const y = medStations[tier === 3 ? 2 : tier === 0 ? 0 : 1];
@@ -91,6 +102,11 @@ export function challengeLayout(role, shipId) {
 }
 
 export function buildChallengeBerths(o) {
+  for (const [x, y, heading, length, beam] of fuelNeighbours) {
+    const gap = beam / 2 + 1.25;
+    o.boat(x + Math.sin(heading) * gap, y - Math.cos(heading) * gap, heading / DEG, length, beam);
+  }
+
   o.land(204, 414, 489, 431);
   o.land(204, 525, 489, 549);
   o.boat(179, 422, 180, 39, 8.4);

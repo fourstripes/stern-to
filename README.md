@@ -45,7 +45,7 @@ The core simulation runs at 60 Hz. Vessel dynamics, water sampling and navigatio
 
 Every vessel, challenge and Mission stop uses the same harbour. The 17th Street bridge links the canal neighbourhoods, resort waterfront and working quays. Choose **Explore** for a vessel-specific starting berth, or pick another destination while under way.
 
-**Shipyard** assigns one of four fixed slips by yacht length. Fuel, Med moor and inner-basin berths also match the selected yacht. **Pier 66 Arrival** and **Pier 66 Departure** use the same Pier North outside face for the whole fleet. **Reef Run** uses the same marked pass, start and finish. **Canal Run** uses the same two bends, with narrower, staggered gates for smaller yachts.
+**Shipyard** assigns one of four fixed slips by yacht length. Fuel, Med moor and inner-basin berths also match the selected yacht. Moored boats bookend each fuel berth, including the first Mission stop. **Pier 66 Arrival** and **Pier 66 Departure** use the same Pier North outside face for the whole fleet. **Reef Run** uses the same marked pass, start and finish. **Canal Run** takes both bends before a stern-to finish in the inner basin, with a compact pocket for the 50 m and 74 m yachts.
 
 The standard 50, 74 and 102 m yachts share a design. The larger hulls carry broader deckhouses with lower upperworks relative to their length. The crew, portholes and fixed-size harbour structures give a visual reference for scale.
 

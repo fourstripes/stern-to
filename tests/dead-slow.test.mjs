@@ -99,7 +99,7 @@ test('berthing checks the swing of the ends as well as the speed of the centre',
   t.after(() => h.close());
   function stillMooring(ship, yawRate) {
     return h.run(`(() => {
-      setShip(${JSON.stringify(ship)});pick(0);state='play';obstacles=[];env.wk=env.sh=0;
+      setShip(${JSON.stringify(ship)});pick(0);state='play';obstacles=[];env.wk=env.sh=tideV=0;
       Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h,r:${yawRate}*D2R,hold:1});
       for(const line of lines.slice(0,2)){
         line.state='fast';line.L0=20;

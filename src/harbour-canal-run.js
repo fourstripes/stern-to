@@ -21,6 +21,45 @@ const gates = [
   [-899, 22, 11], [-1003, 20, 8], [-1162, 22, 10],
   [-1340, 20, 9], [-1424, 20, 8], [-1586, 22, 11]
 ];
+const [canalX, canalEndY, canalHalfWidth] = HARBOUR_CANAL_BANKS.at(-1);
+const basinQuayY = -1560;
+const basinTurningY = -1830;
+const fingerHalfWidth = 3;
+const basinFingers = [[-246, -1730], [-204, -1730], [-175, -1660]];
+const basinBerths = [
+  { name: 'Large basin berth', west: basinFingers[0], east: basinFingers[1] },
+  { name: 'Compact basin berth', west: basinFingers[1], east: basinFingers[2] }
+];
+const berthX = ({ west, east }) => (west[0] + east[0]) / 2;
+
+export const CANAL_BASIN_NAVIGATION = [
+  [canalX, basinTurningY],
+  ...basinBerths.map(berth => [berthX(berth), basinTurningY])
+];
+export const CANAL_BASIN_BERTH_CENTRES = basinBerths.map(berth => [
+  berthX(berth), (basinQuayY + Math.max(berth.west[1], berth.east[1])) / 2
+]);
+
+export function buildCanalBasin(o) {
+  // The quay continues the canal's east bank. Both slips open to the turning water.
+  o.land(canalX + canalHalfWidth, basinQuayY, 35, canalEndY);
+  for (const [x, endY] of basinFingers) {
+    o.pier(x - fingerHalfWidth, endY, x + fingerHalfWidth, basinQuayY);
+  }
+}
+
+export function canalBasinLayout(length, beam) {
+  const berth = basinBerths[length <= 74 ? 1 : 0];
+  const x = berthX(berth), y = basinQuayY - length / 2 - 3.2;
+  const approach = [[canalX, basinTurningY], [x, basinTurningY]];
+  return {
+    slip: { name: berth.name, x, y, h: -Math.PI / 2, len: length + 6, wid: beam + 5.5 },
+    basinHalfWidth: (berth.east[0] - berth.west[0]) / 2 - fingerHalfWidth,
+    approach,
+    basinDistance: gates.at(-1)[0] - basinTurningY + x - canalX + y - basinTurningY
+  };
+}
+
 const stagger = [[-1003, 11], [-1424, -11]];
 const staggerReach = 58;
 const MIN_LENGTH = 50, MAX_LENGTH = 138.8;
@@ -86,7 +125,7 @@ export function harbourCanalRun(length = MAX_LENGTH) {
   const factor = smallYachtFactor(length);
   return {
     name: 'Canal run',
-    sub: 'Follow the two bends and pass each gate at six knots or less. Leave room for the stern to swing.',
+    sub: 'Follow the canal gates at six knots or less, then turn in the inner basin and berth stern-to.',
     start: START,
     gates: gates.map(([y, wide, narrow]) => {
       const { x, heading } = harbourCanalCourse(y, length);

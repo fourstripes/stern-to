@@ -1,6 +1,6 @@
 import { SHIPS } from './levels.js?v=20261211-17';
-import { HARBOUR_CANAL_BANKS } from './harbour-canal-run.js?v=20261211-11';
-import { buildChallengeBerths, CHALLENGE_NAVIGATION } from './harbour-challenges.js?v=20261212-perf';
+import { HARBOUR_CANAL_BANKS, CANAL_BASIN_NAVIGATION, buildCanalBasin } from './harbour-canal-run.js?v=20261212-canal-basin';
+import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-canal-basin';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261211-7';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
   from './fort-lauderdale-districts.js?v=20261211-10';
@@ -8,13 +8,9 @@ import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERD
 // All positions are metres east and south of the 17th Street Bridge opening.
 // The original Pier North basin stays intact. The other districts are fictional.
 const yardWaypoints = [[95, 658], [205, 657], [285, 653], [350, 634]];
-const fuelShoreEdge = [[-166, 430], [-195, 780]];
-const fuelHeading = Math.atan2(fuelShoreEdge[1][1] - fuelShoreEdge[0][1],
-  fuelShoreEdge[1][0] - fuelShoreEdge[0][0]) * 180 / Math.PI;
-const fuelDock = fuelShoreEdge[0].map((value, axis) => (value + fuelShoreEdge[1][axis]) / 2);
 const berths = {
   super: { name: 'Inner basin · A1', dock: [119, -1039], heading: -90, length: 64, side: 1 },
-  ls: { name: 'Fuel quay · B2', dock: fuelDock, heading: fuelHeading, length: 94, side: 1 },
+  ls: { name: 'Fuel quay · B2', ...FUEL_QUAY_BERTHS[1] },
   standard102: { name: 'Shipyard · C3', dock: [348, 580], heading: 180, length: 120, side: 1 },
   gow: { name: 'Pier 66 · Outside face', dock: [PIER_66.outerDock.x, PIER_66.outerDock.y],
     heading: PIER_66.outerDock.heading, length: 100, side: 1 },
@@ -52,7 +48,7 @@ export const SHARED_HARBOUR = {
     ...PIER_66.bridgeApproach, [38, 355], [12, 474], [-37, 609], [25, 675],
     [0, -306], [10, -535], [15, -780], [75, -891], [91, -984], [104, -1136],
     [107, -1370], [102, -1574], ...yardWaypoints,
-    ...HARBOUR_CANAL_BANKS.map(([x, y]) => [x, y]), [0, 796], [0, 1607], [50, 1731],
+    ...HARBOUR_CANAL_BANKS.map(([x, y]) => [x, y]), ...CANAL_BASIN_NAVIGATION, [0, 796], [0, 1607], [50, 1731],
     ...FORT_LAUDERDALE_NAVIGATION, ...CHALLENGE_NAVIGATION
   ],
   // Guide yachts through the bascule opening, clear of the approach spans.
@@ -118,6 +114,7 @@ function addCanalDistrict(o) {
     o.bank([[-620, y1], [x1 - w1, y1], [x0 - w0, y0], [-620, y0]]);
     o.bank([[x1 + w1, y1], [35, y1], [35, y0], [x0 + w0, y0]]);
   }
+  buildCanalBasin(o);
   o.boat(-189, -930, -90, 26, 6.5);
   o.boat(-119, -1004, 90, 28, 6.8);
   o.boat(-334, -1421, -90, 28, 6.8);

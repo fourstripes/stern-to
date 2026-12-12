@@ -178,6 +178,55 @@ test('guest berths fit the available yachts and have an approach from their Expl
   }
 });
 
+test('the fuel quay and Mission use the same occupied quay, with a clear slot for every hull', async t => {
+  const gow = await localGowModel();
+  const luminance = await withLocalModelEnvironment(loadLuminanceModel);
+  const game = createGameHarness({ loadGowModel: async () => gow, loadLuminanceModel: async () => luminance });
+  t.after(() => game.close());
+  for (const id of ['super', 'ls', 'gow', 'standard102', 'luminance']) {
+    game.select('shipSel', id);
+    await new Promise(resolve => setImmediate(resolve));
+    game.select('challengeSel', '0');
+    const fuelBerth = game.read('[slip.x,slip.y,slip.h,slip.len]');
+    game.click('missionMode');
+    assert.deepEqual(game.read('[slip.x,slip.y,slip.h,slip.len]'), fuelBerth, id + ' uses the same slot in Mission');
+    if (id === 'gow' || id === 'luminance') assert.equal(game.read('ownModelImported'), true);
+
+    const result = game.read(`(() => {
+      const {x,y,h}=slip, cs=Math.cos(h), sn=Math.sin(h);
+      const along=([px,py])=>(px-x)*cs+(py-y)*sn;
+      const neighbours=obstacles.filter(o=>o.kind==='boat'&&!o.tr&&o.x<-145&&o.x>-220&&o.y>380&&o.y<820);
+      const limits=neighbours.map(o=>[Math.min(...o.p.map(along)),Math.max(...o.p.map(along))]);
+      const moves=[h,h+Math.PI].map(psi=>{
+        Object.assign(S,{x,y,psi});
+        const stations=ownPoly(false).map(along);
+        const first=Math.min(...stations), last=Math.max(...stations);
+        const ahead=Math.min(...limits.filter(([a])=>a>last).map(([a])=>a-last));
+        const astern=Math.min(...limits.filter(([,b])=>b<first).map(([,b])=>first-b));
+        let clear=true;
+        for(let offset=0;offset<=50;offset+=2){
+          Object.assign(S,{x:x+offset*sn,y:y-offset*cs});
+          const outline=ownPoly(false);
+          if(obstacles.some(o=>sat(outline,o.p))||outline.some(p=>reefD(...p)>0)) clear=false;
+        }
+        for(const line of lines) Object.assign(line,{state:'idle',bol:null});
+        Object.assign(S,{x,y,psi});
+        mooredStart();
+        return {ahead,astern,clear,lines:lines.filter(line=>line.state==='fast').length};
+      });
+      return {lines:neighbours.map(o=>o.lines.length),moves};
+    })()`);
+    assert.equal(result.lines.length, 4);
+    assert.ok(result.lines.every(count => count >= 2), 'neighbours visibly moor to the shore');
+    for (const {ahead,astern,clear,lines} of result.moves) {
+      assert.ok(ahead >= 7 && ahead <= 40 && astern >= 7 && astern <= 40, id + ' has boats close by at both ends');
+      assert.ok(clear, id + ' can move sideways into the slot heading either way');
+      assert.ok(lines >= 2, id + ' can make fast heading either way');
+    }
+  }
+  assert.deepEqual(game.errors, []);
+});
+
 test('changing Explore destination in the menu preserves the run and gives the guest quay working lines', t => {
   const game = createGameHarness();
   t.after(() => game.close());
