@@ -11,7 +11,7 @@ test('SOG shows combined surge, sway and tide in knots, including when drifting 
     h.run(`${statement}; hudLast=-Infinity; hud();`);
     return speed.firstChild.nodeValue;
   }
-  assert.equal(update('worldEdge=true; tideV=1; Object.assign(S,{x:0,y:920,u:3,v:3,psi:0})'), '9.7');
+  assert.equal(update('worldEdge=true; tideV=1; Object.assign(S,{x:0,y:southY(920),u:3,v:3,psi:0})'), '9.7');
   assert.equal(update('S.u=S.v=0'), '1.9');
   assert.equal(update('tideV=0; S.u=-2'), '3.9');
   assert.equal(speed.lastChild.textContent, 'kn');

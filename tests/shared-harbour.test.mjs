@@ -127,12 +127,12 @@ test('the fleet fuels alongside one continuous dock face', () => {
   assert.ok(fuel.some(([,y]) => y < 430) && fuel.some(([,y]) => y >= 780), 'the face reaches both ends of the working quay');
 });
 
-test('moving harbour launches keep their planned metre dimensions and low working bridge', t => {
+test('both moving motor yachts match their collision size and fit beneath the closed bridge', t => {
   const game = createGameHarness({width:393,height:760,coarse:true});
   t.after(() => game.close());
   game.click('exploreMode');
   game.click('go');
-  const launches = game.read(`obstacles.filter(boat=>boat.tr).map(boat=>{
+  const traffic = game.read(`obstacles.filter(boat=>boat.tr).map(boat=>{
     const local = boat.mesh.clone();
     local.position.set(0,0,0);
     local.rotation.set(0,0,0);
@@ -141,14 +141,50 @@ test('moving harbour launches keep their planned metre dimensions and low workin
       airDraft:new T3.Box3().setFromObject(local,true).max.y,
       hull:local.children[0].name,drawables:local.children.length};
   })`);
-  assert.deepEqual(launches.map(boat => boat.name), ['Harbour pilot launch','Harbour patrol launch']);
-  for (const boat of launches) {
+  assert.deepEqual(traffic.map(boat => boat.length), [38, 42]);
+  assert.deepEqual(traffic.map(boat => boat.name), ['Ivory motor yacht', 'Midnight motor yacht']);
+  for (const boat of traffic) {
     assert.ok(Math.abs(boat.dimensions[0] - boat.length) < .001, 'rendered length matches the collision length');
     assert.ok(Math.abs(boat.dimensions[2] - boat.beam) < .001, 'rendered beam matches the collision beam');
-    assert.ok(boat.airDraft < 4.5, 'working launches have a low single wheelhouse');
-    assert.equal(boat.hull, 'Deep-V workboat hull');
+    assert.ok(boat.airDraft > 6 && boat.airDraft < PIER_66.bridge.closedClearance);
+    assert.equal(boat.hull, 'Raked motor yacht hull');
     assert.ok(boat.drawables <= 4, 'traffic shares a small draw-call budget');
   }
+});
+
+test('one yacht sails each way and both wait clear when the player occupies the bridge', t => {
+  const game = createGameHarness({autoFrame:false});
+  t.after(() => game.close());
+  game.run("setShip('luminance')");
+  game.click('exploreMode');
+  game.click('go');
+  const traffic = game.read(`(() => {
+    Object.assign(S,{x:0,y:0,psi:-Math.PI/2,u:0,v:0,r:0});
+    tideV=env.wk=env.sh=0;
+    const yachts=obstacles.filter(o=>o.tr);
+    const crossings=yachts.map(()=>[]);
+    const shore=obstacles.filter(o=>!o.tr);
+    const dt=.125;
+    let bridgesClear=true,contact=false;
+    for(let time=0;time<500;time+=dt){
+      S.t=time;
+      if(time===120)S.y=500;
+      const before=yachts.map(o=>bridgeAcross(o.x,o.y));
+      updateTraffic(dt);
+      const own=ownPoly();
+      for(const [i,o] of yachts.entries()){
+        const across=bridgeAcross(o.x,o.y);
+        if(across*before[i]<0)crossings[i].push(Math.sign(across));
+        if(time<120&&Math.abs(across)<90)bridgesClear=false;
+        if(sat(own,o.p)||shore.some(q=>Math.hypot(o.x-q.cx,o.y-q.cy)<o.r+q.r&&sat(q.p,o.p)))contact=true;
+      }
+      if(sat(yachts[0].p,yachts[1].p))contact=true;
+    }
+    return {crossings,bridgesClear,contact};
+  })()`);
+  assert.equal(traffic.bridgesClear, true, 'yachts wait in open water while Big Bertha is in the opening');
+  assert.equal(traffic.contact, false, 'neither yacht overlaps shore, the player, or the other yacht');
+  assert.deepEqual(traffic.crossings, [[-1, 1], [1, -1]], 'both cross and turn back under their own steering');
 });
 
 test('smaller marina yachts have lower profiles and keep their berth dimensions', t => {
@@ -367,9 +403,9 @@ test('every harbour choice shares one map and the fleet gets five working Explor
   const names = new Set();
   game.click('exploreMode');
   const common = game.read(layout);
-  assert.equal(game.read('oceanExposure(waterSettings,0,-1300).value'),0);
-  assert.equal(game.read('oceanExposure(waterSettings,0,-1770).value'),1);
-  assert.ok(game.read('oceanExposure(waterSettings,0,1485).value')>.9);
+  assert.equal(game.read('oceanExposure(waterSettings,0,northY(-1300)).value'),0);
+  assert.equal(game.read('oceanExposure(waterSettings,0,northY(-1770)).value'),1);
+  assert.ok(game.read('oceanExposure(waterSettings,0,southY(1485)).value')>.9);
   const ids = ['super', 'ls', 'standard102', 'gow', 'luminance'];
   for (const id of ids) {
     game.select('shipSel', id);

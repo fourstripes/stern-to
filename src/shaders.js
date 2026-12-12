@@ -1,7 +1,8 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
 import { WATER_GLSL } from './water.js?v=20261212-compact-harbour';
-import { NORTH_REEF_GLSL } from './north-reef.js?v=20261212-island-anchorage';
-import { REEF_LAYOUT_GLSL } from './reef-layout.js?v=20261212-enclosed-harbour';
+import { NORTH_REEF_GLSL } from './north-reef.js?v=20261212-short-harbour';
+import { REEF_LAYOUT_GLSL } from './reef-layout.js?v=20261212-short-harbour';
+import { SOUTH_SHIFT } from './harbour-stations.js?v=20261212-short-harbour';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -159,9 +160,9 @@ uniform float uReefWidth;
     }
     return sqrt(nearest2);
   }
-  float reefPassWidth(float y){return uReefWidth+34.*exp(-SQ((y-1330.)/85.));}
+  float reefPassWidth(float y){return uReefWidth+34.*exp(-SQ((y-${1330-SOUTH_SHIFT}.)/85.));}
   /* how far onto the reef a point is, in metres (the same sum as reefD() in game.js): positive on the reef */
-  float southReefRagged(vec2 p){return 6.*sin(p.x*.05+p.y*.031)+4.*sin(p.x*.13-p.y*.09);}
+  float southReefRagged(vec2 p){float station=p.y+${SOUTH_SHIFT}.;return 6.*sin(p.x*.05+station*.031)+4.*sin(p.x*.13-station*.09);}
   float reefD(vec2 p){
     float w=southReefRagged(p);
     float pass=reefPassDistance(p)-reefPassWidth(p.y)-w;

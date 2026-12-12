@@ -3,6 +3,7 @@ import test from 'node:test';
 import { northReefShelfDepth, reefShelfSeawardY, southReefShelfDepth } from '../src/reef-layout.js';
 import { NORTH_REEF_MARKS, NORTH_REEF_PASS, northReefDepth } from '../src/north-reef.js';
 import { ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE } from '../src/mission-anchorage.js';
+import { northY } from '../src/harbour-stations.js';
 import { SHIPS } from '../src/levels.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { loadZiggyModel } from '../src/ziggy-model.js';
@@ -11,11 +12,11 @@ import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-mo
 
 test('the northern shelf leaves open water at the town and beyond the outer reef', () => {
   for (const side of [-1, 1]) {
-    assert.ok(northReefDepth(side * 180, -1650) > 35, 'the main pass and the shortcut stay separate farther out');
-    assert.ok(northReefDepth(side * 270, -1350) < -30);
-    assert.ok(northReefDepth(side * 270, -1740) < -20);
-    assert.ok(northReefDepth(side * 850, -1520) < -45);
-    assert.ok(northReefDepth(side * 720, -1050) < -45);
+    assert.ok(northReefDepth(side * 180, northY(-1650)) > 35, 'the main pass and the shortcut stay separate farther out');
+    assert.ok(northReefDepth(side * 270, northY(-1350)) < -30);
+    assert.ok(northReefDepth(side * 270, northY(-1740)) < -20);
+    assert.ok(northReefDepth(side * 850, northY(-1520)) < -45);
+    assert.ok(northReefDepth(side * 720, northY(-1050)) < -45);
   }
   for (let i = 0; i < NORTH_REEF_MARKS.length; i += 2) {
     const [red, green] = NORTH_REEF_MARKS.slice(i, i + 2);
@@ -34,7 +35,7 @@ test('both coasts use the same wing shape and overlap the four headlands', () =>
     const southRelative = (southEdge - reefShelfSeawardY(0, false)) / 385;
     assert.ok(Math.abs(northRelative + southRelative) < 1e-9);
   }
-  for (const x of [-620, 650]) assert.ok(northReefDepth(x, -1480) > 25);
+  for (const x of [-620, 650]) assert.ok(northReefDepth(x, northY(-1480)) > 25);
   for (const x of [-550, 650]) assert.ok(southReefShelfDepth(x, 1080) > 25);
 });
 

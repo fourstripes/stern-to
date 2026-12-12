@@ -1,14 +1,15 @@
-import { nearNorthReef, northReefShelfDepth } from './reef-layout.js?v=20261212-enclosed-harbour';
+import { nearNorthReef, northReefShelfDepth } from './reef-layout.js?v=20261212-short-harbour';
 import { ANCHORAGE_BAY_WIDTH, ANCHORAGE_FAIRWAY_WIDTHS, ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE }
-  from './mission-anchorage.js?v=20261212-island-anchorage';
+  from './mission-anchorage.js?v=20261212-short-harbour';
+import { NORTH_SHIFT, northY } from './harbour-stations.js?v=20261212-short-harbour';
 
 // World y increases southward. These stations run from the town to open water.
 export const NORTH_REEF_PASS = [
   [0, -1250], [0, -1370], [13, -1440], [34, -1507],
   [32, -1571], [13, -1631], [0, -1740]
-];
+].map(([x, y]) => [x, northY(y)]);
 export const NORTH_REEF_HALF_WIDTH = 50;
-export const NORTH_REEF_AHEAD_Y = -1320;
+export const NORTH_REEF_AHEAD_Y = northY(-1320);
 export const NORTH_REEF_OFFSHORE_Y = NORTH_REEF_PASS.at(-1)[1];
 
 const clampUnit = t => Math.max(0, Math.min(1, t));
@@ -39,7 +40,8 @@ export function northReefChannelEdge(x, y) {
     const t = clampUnit((px * dx + py * dy) * inverseLengthSq);
     nearestSq = Math.min(nearestSq, (px - t * dx) ** 2 + (py - t * dy) ** 2);
   }
-  const ragged = 4 * Math.sin(x * .051 + y * .029) + 4 * Math.sin(x * .119 - y * .083);
+  const originalY = y - NORTH_SHIFT;
+  const ragged = 4 * Math.sin(x * .051 + originalY * .029) + 4 * Math.sin(x * .119 - originalY * .083);
   let distance = Math.sqrt(nearestSq) - NORTH_REEF_HALF_WIDTH - ragged;
   if (x < -35 || x > MISSION_ANCHORAGE.x + ANCHORAGE_BAY_WIDTH + 8) return distance;
   for (const { x: ax, y: ay, dx, dy, inverseLengthSq, width, growth } of shortcut) {
@@ -74,7 +76,8 @@ float northReefChannelEdge(vec2 p){
   ${NORTH_REEF_PASS.slice(1).map((point,index)=>
     `nearestSq=min(nearestSq,northPassLegSq(p,vec2(${NORTH_REEF_PASS[index].map(glslNumber).join(',')}),vec2(${point.map(glslNumber).join(',')})));`
   ).join('\n  ')}
-  float ragged=4.*sin(p.x*.051+p.y*.029)+4.*sin(p.x*.119-p.y*.083);
+  float originalY=p.y-${glslNumber(NORTH_SHIFT)};
+  float ragged=4.*sin(p.x*.051+originalY*.029)+4.*sin(p.x*.119-originalY*.083);
   float distance=sqrt(nearestSq)-${glslNumber(NORTH_REEF_HALF_WIDTH)}-ragged;
   if(p.x< -35.||p.x>${glslNumber(MISSION_ANCHORAGE.x + ANCHORAGE_BAY_WIDTH + 8)})return distance;
   ${ANCHORAGE_SHORTCUT.slice(1).map(([bx, by], i) => {

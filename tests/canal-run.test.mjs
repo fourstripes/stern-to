@@ -3,6 +3,7 @@ import test from 'node:test';
 import { harbourCanalRun } from '../src/harbour-canal-run.js';
 import { coursePose, courseProgress, measureCourse } from '../src/harbour-course.js';
 import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, WEST_CUT_COURSE, BASIN_TURN, INNER_BASIN_START, basinBerth, townBerth } from '../src/harbour-inlets.js';
+import { northBasinY, northRiverY } from '../src/harbour-stations.js';
 import { SHIPS } from '../src/levels.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { loadZiggyModel } from '../src/ziggy-model.js';
@@ -99,7 +100,7 @@ test('Town Landing guides down the straight inlet and only requires making fast 
   assert.ok(game.read('target()[0]') < x, 'guidance still points west towards Town Landing');
   assertBerthGuidance(game, route.slip);
 
-  const rows = game.read(`[-1098.5,-948,-1001].map(shore=>obstacles.filter(o=>o.kind==='boat'&&!o.tr&&
+  const rows = game.read(`${JSON.stringify([-1098.5,-948,-1001].map(northBasinY))}.map(shore=>obstacles.filter(o=>o.kind==='boat'&&!o.tr&&
     o.x>-550&&o.x<-150&&Math.abs(o.y-shore)<3&&Math.abs(Math.sin(o.psi))<.05)
     .map(o=>[o.l,o.lines.length]))`);
   assert.deepEqual(rows.map(row => row.length), [3, 2, 2], 'visiting yachts line the quay and both opposite banks');
@@ -122,21 +123,21 @@ test('Inner Basin always marks the assigned slip even if the yacht misses the en
   const [x, y] = game.read('[S.x,S.y]');
   assert.ok(Math.hypot(x - INNER_BASIN_START[0], y - INNER_BASIN_START[1]) < .01);
   assertBerthGuidance(game, slip);
-  assert.equal(game.read("obstacles.some(o=>o.kind==='land'&&inside([459,-945],o.p))"), true,
+  assert.equal(game.read(`obstacles.some(o=>o.kind==='land'&&inside([459,${northBasinY(-945)}],o.p))`), true,
     'the marina is sheltered by a real breakwater');
-  assert.equal(game.read("obstacles.some(o=>o.kind==='land'&&inside([459,-796.5],o.p)&&inside([459,-791],o.p))"), true,
+  assert.equal(game.read(`obstacles.some(o=>o.kind==='land'&&inside([459,${northBasinY(-796.5)}],o.p)&&inside([459,${northBasinY(-791)}],o.p))`), true,
     'the breakwater root meets the dry marina apron');
-  assert.equal(game.read("obstacles.some(o=>o.kind==='pier'&&inside([294,-795],o.p)&&inside([453,-795],o.p))"), true,
+  assert.equal(game.read(`obstacles.some(o=>o.kind==='pier'&&inside([294,${northBasinY(-795)}],o.p)&&inside([453,${northBasinY(-795)}],o.p))`), true,
     'the inner fingers share a continuous headwalk on the shore line');
 
   const [turnX, turnY] = approach[0];
   const neighbours = game.read(`(()=>{
-    const headwalk=obstacles.find(o=>o.kind==='pier'&&inside([330,-1167],o.p)&&inside([510,-1167],o.p));
-    return obstacles.filter(o=>o.kind==='boat'&&!o.tr&&o.x>290&&o.x<560&&o.y>-1190&&o.y<-820)
+    const headwalk=obstacles.find(o=>o.kind==='pier'&&inside([330,${northBasinY(-1167)}],o.p)&&inside([510,${northBasinY(-1167)}],o.p));
+    return obstacles.filter(o=>o.kind==='boat'&&!o.tr&&o.x>290&&o.x<560&&o.y>${northBasinY(-1190)}&&o.y<${northBasinY(-820)})
       .map(o=>({x:o.x,y:o.y,length:o.l,heading:o.psi,lines:o.lines.length,
         headwalkLines:o.lines.filter(([,post])=>post.dock===headwalk).length}));
   })()`);
-  const headwalk = neighbours.filter(o => Math.abs(o.y + 1158) < 4 && Math.abs(Math.sin(o.heading)) < .05);
+  const headwalk = neighbours.filter(o => Math.abs(o.y - northBasinY(-1158)) < 4 && Math.abs(Math.sin(o.heading)) < .05);
   assert.equal(headwalk.length, 2, 'the north headwalk holds a paired alongside group');
   assert.ok(headwalk.every(o => o.length >= 55 && o.headwalkLines >= 2));
   const west = neighbours.filter(o => Math.abs(o.x - 301) < 6 && Math.abs(Math.cos(o.heading)) < .05);
@@ -163,7 +164,7 @@ test('the east cut bends, the west cut is straight, and the marina has two berth
   assert.deepEqual(EAST_CUT_COURSE.at(-1), BASIN_TURN);
   assert.deepEqual(EAST_OUTBOUND_COURSE[0], BASIN_TURN);
   assert.ok(Math.max(...EAST_CUT_COURSE.map(([x]) => x)) > BASIN_TURN[0] + 70);
-  assert.ok(BASIN_TURN[1] < EAST_CUT_COURSE[0][1] - 900);
+  assert.ok(BASIN_TURN[1] > EAST_CUT_COURSE[0][1] - 750, 'the inland marina is closer to the inlet launch');
   assert.ok(WEST_CUT_COURSE.at(-1)[0] < -300);
   assert.equal(new Set(WEST_CUT_COURSE.map(([, y]) => y)).size, 1);
   assert.notEqual(small.slip.x, large.slip.x, 'the two fleet sizes have different assigned slips');
@@ -189,7 +190,7 @@ test('every hull clears both cuts and can turn and moor between neighbours in th
   game.window.canalLuminance = await withLocalModelEnvironment(loadLuminanceModel);
   game.window.canalZiggy = await withLocalModelEnvironment(loadZiggyModel);
   game.run("importedModels.set('gow',canalGow);importedModels.set('luminance',canalLuminance);importedModels.set('ziggy',canalZiggy)");
-  game.window.canalSections = [[270, -370], [498, -845]].map(point =>
+  game.window.canalSections = [[270, northRiverY(-370)], [498, northBasinY(-845)]].map(point =>
     coursePose(eastCourse, courseProgress(eastCourse, ...point)));
   const reaches = game.read(`canalSections.map(([x,y,heading])=>[-1,1].map(side=>{
     const dx=side*Math.sin(heading),dy=-side*Math.cos(heading);

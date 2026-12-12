@@ -1,5 +1,5 @@
 import { PIER_66, PIER_66_BRIDGE_FENDERS } from './pier66.js?v=20261212-fort-lauderdale-docks';
-import { clearCanalLot } from './harbour-inlets.js?v=20261212-compact-canal';
+import { clearCanalLot } from './harbour-inlets.js?v=20261212-short-harbour';
 
 const concrete = '#d5d7d1';
 const sidewalk = '#b2b7b3';

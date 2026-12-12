@@ -1,7 +1,8 @@
 // A condensed Fort Lauderdale setting. Coordinates are metres east and south
 // of the bridge, shared by the renderer, berth assignment and navigation.
-import { NORTH_QUAY, SEABREEZE_QUAY, TOWN_LANDING, INSET_GUEST_BERTHS, clearCanalLot, isCanalWater } from './harbour-inlets.js?v=20261212-compact-canal';
+import { NORTH_QUAY, SEABREEZE_QUAY, TOWN_LANDING, INSET_GUEST_BERTHS, clearCanalLot, isCanalWater } from './harbour-inlets.js?v=20261212-short-harbour';
 import { roundedShore } from './harbour-shoreline.js?v=20261212-enclosed-harbour';
+import { NORTH_SHIFT, NORTH_BASIN_SHIFT, northBasinY, northRiverY } from './harbour-stations.js?v=20261212-short-harbour';
 
 const road = (width, points, main = false) => ({ points, width, main });
 const parking = (x, z, w, d) => ({ x, z, w, d, type: 'parking', color: '#767b76' });
@@ -18,24 +19,38 @@ export const FORT_LAUDERDALE_GUEST_DOCKS = [
 ];
 
 export const FORT_LAUDERDALE_NAVIGATION = [
-  [55, SEABREEZE_QUAY.dock[1]], [TOWN_LANDING.dock[0], -1050], [55, NORTH_QUAY.dock[1]],
+  [55, SEABREEZE_QUAY.dock[1]], [TOWN_LANDING.dock[0], northBasinY(-1050)], [55, NORTH_QUAY.dock[1]],
   [117, 762], [108, 815], [105, 866],
   [66, -239], [162, -239], [351, -239], [503, -239]
 ];
 
 export const FORT_LAUDERDALE_ZONES = [
-  [98, 735, 451, 951],
+  [98, 735, 451, 910],
   [54, -257, 549, -218]
 ];
 
+function relocateDistrict(district, station) {
+  const point = ([x, y, ...rest]) => [x, station(y), ...rest];
+  return {
+    ...district,
+    plots: district.plots.map(point),
+    roads: district.roads.map(street => ({ ...street, points: street.points.map(point) })),
+    palms: district.palms.map(point),
+    pads: district.pads?.map(pad => ({ ...pad, z: station(pad.z) }))
+  };
+}
+
+const northMarinaY = y => northBasinY(y) +
+  (NORTH_SHIFT - NORTH_BASIN_SHIFT) * Math.max(0, Math.min(1, (-1190 - y) / 100));
+
 const districts = [
-  {
+  relocateDistrict({
     name: 'Stranahan River parks and promenade', kind: 'park',
     plots: [
-      [-127, -734, 49, 65, .04], [-247, -662, 66, 82, .09], [-235, -551, 76, 102, .08], [-206, -428, 49, 97, .13],
+      [-124, -734, 38, 44, .04], [-247, -662, 58, 54, .09], [-235, -551, 64, 65, .08], [-206, -428, 43, 57, .13],
       [-299, -26, 83, 39, -.06], [-167, 59, 56, 38, -.18],
       [-170, 219, 33, 58, -.05], [-195, 326, 64, 88, .10], [-211, 433, 62, 59, .15],
-      [116, -698, 33, 84], [116, -565, 41, 114], [117, -439, 42, 94],
+      [116, -698, 29, 49], [116, -565, 31, 53], [117, -439, 35, 47],
       [104, -378, 24, 23], [118, 134, 37, 52, -.22], [155, 215, 36, 44, -.43],
       [254, 278, 72, 35, -.32], [360, 337, 76, 38, -.43]
     ],
@@ -54,15 +69,15 @@ const districts = [
       [-151,-49],[-122,-19],[-116,16],[-139,66],[-161,194],[-150,246],[-155,288],[-172,347],[-179,395],
       [100,-734],[102,-648],[101,-610],[100,-490],[96,-383],[100,-351],
       [88,57],[89,83],[94,119],[98,156],[116,191],[130,215],[177,257],[232,291],[305,344],[369,378]]
-  },
-  {
+  }, northRiverY),
+  relocateDistrict({
     name: 'Lauderdale Harbours', kind: 'residential',
-    plots: homes([-515, -465, -366, -317, -269], [-732, -683, -630, -545, -490, -438, -375]),
+    plots: homes([-515, -465, -366, -317, -269], [-735, -632, -541, -446, -352]),
     roads: [road(12, [[-414, -770], [-414, -590], [-405, -347]], true),
       road(8, [[-550, -587], [-256, -587]]), road(8, [[-550, -407], [-254, -407]])],
     palms: [[-539, -587], [-385, -578], [-398, -512], [-230, -449], [-227, -634]],
     pads: [green(-242, -533, 25, 46), green(-329, -760, 56, 17)]
-  },
+  }, northRiverY),
   {
     name: 'Harbordale commercial district', kind: 'commercial',
     plots: [
@@ -84,23 +99,23 @@ const districts = [
       [-494, 386, 87, 65], [-356, 371, 89, 58], [-261, 408, 73, 59],
       [-493, 500, 90, 71], [-358, 516, 74, 66], [-269, 557, 77, 64],
       [-496, 644, 90, 80], [-351, 656, 88, 76], [-272, 702, 64, 60],
-      [-496, 812, 88, 62], [-308, 818, 97, 64], [-405, 906, 134, 55]
+      [-496, 812, 88, 62], [-308, 818, 97, 64], [-405, 875, 134, 48]
     ],
     roads: [road(13, [[-425, 342], [-425, 788], [-397, 868]], true),
       road(10, [[-545, 447], [-225, 447]]), road(12, [[-544, 594], [-244, 594]], true),
       road(10, [[-548, 755], [-231, 755]]), road(10, [[-542, 861], [-246, 861]])],
-    palms: [[-250, 466], [-224, 472], [-242, 640], [-232, 670], [-537, 922]],
-    pads: [parking(-502, 717, 81, 39), parking(-317, 466, 60, 24), parking(-281, 912, 77, 44)]
+    palms: [[-250, 466], [-224, 472], [-242, 640], [-232, 670], [-537, 883]],
+    pads: [parking(-502, 717, 81, 39), parking(-317, 466, 60, 24), parking(-281, 879, 77, 38)]
   },
-  {
+  relocateDistrict({
     name: 'Harbor Beach', kind: 'residential',
-    plots: homes([164, 218, 280, 420, 473, 528, 627], [-743, -696, -641, -566, -508, -451, -378]),
+    plots: homes([164, 218, 280, 420, 473, 528, 627], [-743, -641, -546, -451, -355]),
     roads: [road(14, [[594, -758], [584, -609], [584, -263], [587, -215]], true),
       road(10, [[122, -607], [658, -607]]), road(9, [[119, -418], [655, -418]]),
       road(10, [[347, -748], [347, -460], [358, -331]])],
     palms: [[142, -592], [238, -591], [375, -593], [554, -423], [616, -420], [346, -355], [328, -316]],
     pads: [green(331, -699, 31, 43), green(547, -299, 55, 46)]
-  },
+  }, northRiverY),
   {
     name: 'Causeway hotels and shops', kind: 'commercial',
     plots: [
@@ -131,14 +146,14 @@ const districts = [
       [539, 591, 81, 64], [542, 695, 61, 56],
       [327, 823, 95, 62], [464, 850, 114, 71], [560, 843, 66, 77]
     ],
-    roads: [road(15, [[588, 457], [588, 746], [549, 790], [549, 925]], true),
+    roads: [road(15, [[588, 457], [588, 746], [549, 790], [549, 895]], true),
       road(10, [[245, 438], [486, 438], [571, 461]]),
       road(11, [[499, 643], [602, 643]]), road(13, [[282, 773], [574, 773], [603, 774]], true),
-      road(11, [[291, 923], [585, 923]])],
+      road(11, [[291, 895], [585, 895]])],
     palms: [[218, 441], [272, 443], [329, 440], [482, 722], [604, 740], [272, 792], [258, 836]],
-    pads: [parking(524, 538, 47, 38), parking(459, 791, 109, 27), parking(400, 904, 78, 24)]
+    pads: [parking(524, 538, 47, 38), parking(459, 791, 109, 27), parking(400, 890, 78, 24)]
   },
-  {
+  relocateDistrict({
     name: 'Harbour Isles and West Cut', kind: 'residential',
     plots: [
       ...homes([-522, -462, -399, -336, -272, -213, -158], [-1317, -1265, -1197, -1145]),
@@ -155,8 +170,8 @@ const districts = [
     palms: [[-552, -1117], [-528, -1119], [-477, -1118], [-449, -1117],
       [-220, -1117], [-141, -1150], [-144, -1285], [-545, -978], [-422, -979], [-155, -973]],
     pads: [green(-297, -866, 32, 45), green(-147, -1289, 25, 34)]
-  },
-  {
+  }, northBasinY),
+  relocateDistrict({
     name: 'North Quay and Seabreeze Marina', kind: 'marina',
     plots: [[160,-1268,46,54],[239,-1288,72,61],[336,-1290,66,64],[425,-1280,68,58],
       [521,-1277,67,58],[615,-1269,74,71],[237,-1200,60,35],[174,-1163,70,35],
@@ -171,7 +186,7 @@ const districts = [
     palms: [[126,-1299],[129,-1256],[131,-1216],[131,-1176],[126,-948],[126,-898],[126,-856],
       [272,-957],[278,-904],[563,-925],[567,-864],[666,-971]],
     pads: [parking(325,-1210,45,35),green(234,-933,38,29),green(599,-814,38,25)]
-  }
+  }, northMarinaY)
 ];
 
 function roadBanks(street) {
@@ -218,8 +233,8 @@ function addSouthMarina(o) {
   o.land(549, -257, 680, -218);
   o.bank([[489, 414], [680, 414], [616, 542], [489, 542]]);
   o.land(489, 542, 616, 774);
-  o.bank(roundedShore([[245,770],[616,770],[616,955],[245,955]], 28));
-  o.bank(roundedShore([[-560,780],[-235,780],[-235,950],[-560,950]], 28));
+  o.bank(roundedShore([[245,770],[616,770],[616,912],[245,912]], 28));
+  o.bank(roundedShore([[-560,780],[-235,780],[-235,909],[-560,909]], 28));
   o.bank([[-235, 780], [-195, 780], [-224, 822], [-235, 822]]);
   // A through face for larger yachts and an inside leisure-boat basin.
   // Feed the small-craft slips from the shoreward headwalk. The entrance

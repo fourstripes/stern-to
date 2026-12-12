@@ -1,10 +1,11 @@
 import { roundedShore } from './harbour-shoreline.js?v=20261212-enclosed-harbour';
+import { northY } from './harbour-stations.js?v=20261212-short-harbour';
 
 // The bay opens towards the west. An easterly blows straight out of it.
-export const MISSION_ANCHORAGE = { x: 370, y: -1562, radius: 100, windFrom: 90 };
+export const MISSION_ANCHORAGE = { x: 370, y: northY(-1562), radius: 100, windFrom: 90 };
 const { x, y } = MISSION_ANCHORAGE;
 export const ANCHORAGE_SHORTCUT = [
-  [0, -1325], [23, -1390], [83, -1465], [160, -1519], [251, -1553], [x, y]
+  ...[[0, -1325], [23, -1390], [83, -1465], [160, -1519], [251, -1553]].map(([east, station]) => [east, northY(station)]), [x, y]
 ];
 export const ANCHORAGE_FAIRWAY_WIDTHS = [28, 31, 44, 53, 71, 82];
 export const ANCHORAGE_BAY_WIDTH = 140;
@@ -19,7 +20,7 @@ export const ANCHORAGE_ISLAND_OUTLINE = roundedShore([
   [321, -1806], [280, -1770], [249, -1720], [298, -1701], [397, -1704],
   [460, -1691], [507, -1640], [517, -1560], [501, -1500], [453, -1461],
   [364, -1436], [286, -1431]
-], [21, 12, 18, 0, 16, 12, 12, 16, 17, 20, 0, 0, 0, 16, 0, 0, 0, 0, 14, 0, 0, 0,
+].map(([east, station]) => [east, northY(station)]), [21, 12, 18, 0, 16, 12, 12, 16, 17, 20, 0, 0, 0, 16, 0, 0, 0, 0, 14, 0, 0, 0,
   16, 0, 0, 0, 0, 22, 0, 0, 0, 0]);
 
 // Split the inlet's concave perimeter into convex strips for the hull's SAT.

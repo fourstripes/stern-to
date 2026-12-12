@@ -1,14 +1,16 @@
+import { NORTH_SHIFT, southY } from './harbour-stations.js?v=20261212-short-harbour';
+
 // Both shelves are placed from the same round-ended cross section. Origins
 // and lengths are world metres; north and south increase towards open water.
-const NORTH_ORIGIN = 1390;
+const NORTH_ORIGIN = 1390 - NORTH_SHIFT;
 const NORTH_SPAN = 320;
-const SOUTH_ORIGIN = 1003;
+const SOUTH_ORIGIN = southY(1003);
 const SOUTH_SPAN = 385;
 const SHOULDER_X = 590;
 const OUTER_X = 825;
 const REEF_VIEW_X = 905;
-const NORTH_VIEW = [1300, 1850];
-const SOUTH_VIEW = [850, 1515];
+const NORTH_VIEW = [1300 - NORTH_SHIFT, 1850 - NORTH_SHIFT];
+const SOUTH_VIEW = [southY(850), southY(1515)];
 
 const square = x => x * x;
 function reefInshore(x) {

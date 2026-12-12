@@ -11,6 +11,7 @@ import * as levels from '../../src/levels.js';
 import * as harbourCanal from '../../src/harbour-canal-run.js';
 import * as harbourCourse from '../../src/harbour-course.js';
 import * as harbourInlets from '../../src/harbour-inlets.js';
+import * as harbourStations from '../../src/harbour-stations.js';
 import * as reefLayout from '../../src/reef-layout.js';
 import * as harbourBathymetry from '../../src/harbour-bathymetry.js';
 import * as northReef from '../../src/north-reef.js';
@@ -21,7 +22,7 @@ import * as pier66 from '../../src/pier66.js';
 import * as sharedHarbour from '../../src/shared-harbour.js';
 import { createPier66Scene } from '../../src/pier66-scene.js';
 import * as fortLauderdale from '../../src/fort-lauderdale-districts.js';
-import { createFortLauderdaleScenery, createHarbourLaunch } from '../../src/fort-lauderdale-scenery.js';
+import { createFortLauderdaleScenery, createHarbourTrafficYacht } from '../../src/fort-lauderdale-scenery.js';
 import * as yachtLighting from '../../src/yacht-lighting.js';
 import { hullSections } from '../../src/yacht-geometry.js';
 
@@ -191,9 +192,9 @@ export function createGameHarness(options = {}) {
     }
   }
 
-  Object.assign(window, runtime, physics, navigation, water, shaders, levels, harbourCanal, harbourCourse, harbourInlets, reefLayout, harbourBathymetry, northReef,
+  Object.assign(window, runtime, physics, navigation, water, shaders, levels, harbourCanal, harbourCourse, harbourInlets, harbourStations, reefLayout, harbourBathymetry, northReef,
     harbourChallenges, missionAnchorage, standardYacht, pier66, sharedHarbour, fortLauderdale, yachtLighting,
-    { createPier66Scene, createFortLauderdaleScenery, createHarbourLaunch, hullSections, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
+    { createPier66Scene, createFortLauderdaleScenery, createHarbourTrafficYacht, hullSections, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
   const source = readFileSync(new URL('../../src/game.js', import.meta.url), 'utf8')
     .replace(/^import\s[^;]+;\s*$/gm, '').replace('export function startGame', 'function startGame');
   const lastBrace = source.lastIndexOf('}');

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { BASIN_TURN, INSET_GUEST_BERTHS, WEST_CUT_COURSE } from '../src/harbour-inlets.js';
+import { northY, southY } from '../src/harbour-stations.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { segmentClear } from '../src/navigation.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
@@ -12,17 +14,19 @@ const rows = 1 + (bounds.south - bounds.north) / spacing;
 const indexAt = ([x, y]) => Math.round((y - bounds.north) / spacing) * columns + Math.round((x - bounds.west) / spacing);
 const pointAt = index => [bounds.west + (index % columns) * spacing, bounds.north + Math.floor(index / columns) * spacing];
 const centre = indexAt([0, -500]);
+const { dock: [westPocketX, westPocketY] } = INSET_GUEST_BERTHS.find(berth => berth.id === 'west-pocket');
 const inlets = [
-  ['Town Landing', [-474, -1050]],
-  ['West Pocket', [-420, -485]],
+  ['Town Landing', [-474, WEST_CUT_COURSE[0][1]]],
+  ['West Pocket', [westPocketX - 25, westPocketY + 50]],
   ['Southwest Inlet', [-467, 359]],
   ['Southeast Marina', [395, 344]],
-  ['Owner’s marina', [412, -1088]]
+  ['Owner’s marina', BASIN_TURN]
 ];
 
 // Seal just the navigable openings, halfway across each shelf. The remaining
 // barrier comes from the actual land and grounding geometry used in play.
-const sealReefPasses = (x, y) => Math.abs(x) < 100 && (y === -1560 || y === 1280);
+const reefRows = [northY(-1560), southY(1280)].map(y => pointAt(indexAt([0, y]))[1]);
+const sealReefPasses = (x, y) => Math.abs(x) < 100 && reefRows.includes(y);
 
 function surveyWater(polygons, reefDepth, sealed) {
   const reached = new Uint8Array(columns * rows);
@@ -63,8 +67,8 @@ test('only the north and south reef passes connect the shared harbour to open se
   for (const [name, point] of inlets) assert.equal(sealed.reached[indexAt(point)], 1, `${name} is reachable from the river`);
 
   const open = surveyWater(polygons, reefDepth, false);
-  assert.equal(open.reached[indexAt([0, -1800])], 1, 'the north pass reaches open sea');
-  assert.equal(open.reached[indexAt([0, 1656])], 1, 'the south pass reaches open sea');
+  assert.equal(open.reached[indexAt([0, northY(-1800)])], 1, 'the north pass reaches open sea');
+  assert.equal(open.reached[indexAt([0, southY(1656)])], 1, 'the south pass reaches open sea');
 });
 
 test('the widest yacht can follow the return cues from both coasts to Fuel quay', async t => {
@@ -72,7 +76,7 @@ test('the widest yacht can follow the return cues from both coasts to Fuel quay'
   t.after(() => game.close());
   game.window.largeHull = await withLocalModelEnvironment(loadLuminanceModel);
   game.run("importedModels.set('luminance',largeHull);setShip('luminance');pick(0)");
-  const routes = game.read(`[-1000,1000].flatMap(x=>[-1540,0,1056].map(y=>{
+  const routes = game.read(`[-1000,1000].flatMap(x=>[northY(-1540),0,southY(1056)].map(y=>{
     Object.assign(S,{x,y,psi:x<0?0:Math.PI,reefEntryAligned:false});
     resetNavigation();
     const phases=[];

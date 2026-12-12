@@ -707,7 +707,7 @@ test('the Mission keeps offshore swell and shelters the final anchorage', t => {
     close(h.read('U.uOceanFarGain.value'), stage===0 ? MISSION_FAR_OCEAN_GAIN : 0);
     close(h.read('U.uOceanFarGain.value'), h.read('waterSettings.ocean.farGain'));
     close(h.read('oceanExposure(waterSettings,0,4050).value'), stage===0 ? 2.32 : 1.32);
-    close(h.read('WV[6].amp*oceanExposure(waterSettings,0,1480).value'), .26, 1e-6);
+    close(h.read('WV[6].amp*oceanExposure(waterSettings,0,southY(1480)).value'), .26, 1e-6);
     if (stage < 3) assert.equal(h.read('oceanExposure(waterSettings,slip.x,slip.y).value'), 0,
       'the three inshore stops stay sheltered');
     if (stage === 0) {
@@ -724,7 +724,7 @@ test('the Mission keeps offshore swell and shelters the final anchorage', t => {
 
   h.run(`(() => {
     advanceMissionEnvironment(FIXED_STEP);
-    S.x=0; S.y=-1350;
+    S.x=0; S.y=northY(-1350);
     advanceMissionEnvironment(FIXED_STEP);
     setWaves();
   })()`);

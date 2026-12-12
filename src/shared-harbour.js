@@ -1,16 +1,17 @@
 import { SHIPS } from './levels.js?v=20261212-island-anchorage';
-import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-compact-canal';
-import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-compact-canal';
+import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-short-harbour';
+import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-short-harbour';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
-import { ANCHORAGE_ISLAND_LAND } from './mission-anchorage.js?v=20261212-island-anchorage';
+import { ANCHORAGE_ISLAND_LAND } from './mission-anchorage.js?v=20261212-short-harbour';
+import { northBasinY, northRiverY, southY } from './harbour-stations.js?v=20261212-short-harbour';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
-  from './fort-lauderdale-districts.js?v=20261212-compact-canal';
+  from './fort-lauderdale-districts.js?v=20261212-short-harbour';
 
 // All positions are metres east and south of the 17th Street Bridge opening.
 // The original Pier North basin stays intact. The other districts are fictional.
 const yardWaypoints = [[95, 658], [205, 657], [285, 653], [350, 634]];
 const berths = {
-  super: { name: 'Inner basin · West face', dock: [293, -855], heading: 90, length: 68, side: 1 },
+  super: { name: 'Inner basin · West face', dock: [293, northBasinY(-855)], heading: 90, length: 68, side: 1 },
   ls: { name: 'Fuel quay · B2', ...FUEL_QUAY_BERTHS[1] },
   standard102: { name: 'Shipyard · C3', dock: [348, 580], heading: 180, length: 120, side: 1 },
   gow: { name: 'Pier 66 · Outside face', dock: [PIER_66.outerDock.x, PIER_66.outerDock.y],
@@ -18,19 +19,19 @@ const berths = {
   luminance: { name: 'North quay · E5', ...NORTH_QUAY }
 };
 const arrivalPoints = {
-  super: [18, -739, -90], ls: [-24, 495, 96], standard102: [36, 666, 0],
-  gow: [29, 489, -96], luminance: [0, -1195, 90]
+  super: [18, northRiverY(-739), -90], ls: [-24, 495, 96], standard102: [36, 666, 0],
+  gow: [29, 489, -96], luminance: [0, northBasinY(-1195), 90]
 };
 
 const landmark = (x, z, w, h, d, color, base=1.6) => ({ x, z, w, h, d, color, base });
 export const SHARED_HARBOUR = {
   harbourZones: [
-    PIER_66.harbourZone, [-230, 425, 476, 780], [-650, NORTH_SHORE_Y, 715, -780], ...FORT_LAUDERDALE_ZONES
+    PIER_66.harbourZone, [-230, 425, 476, 780], [-650, NORTH_SHORE_Y, 715, northRiverY(-780)], ...FORT_LAUDERDALE_ZONES
   ],
   navigation: [
     ...PIER_66.bridgeApproach, [38, 355], [12, 474], [-37, 609], [25, 675],
-    [0, -306], [10, -535], [15, -780], ...yardWaypoints,
-    ...INLET_NAVIGATION, [0, 796], [0, 1510], [50, 1580],
+    ...[[0, -306], [10, -535], [15, -780]].map(([x,y])=>[x,northRiverY(y)]), ...yardWaypoints,
+    ...INLET_NAVIGATION, [0, 796], [0, southY(1510)], [50, southY(1580)],
     ...FORT_LAUDERDALE_NAVIGATION, ...CHALLENGE_NAVIGATION
   ],
   // Guide yachts through the bascule opening, clear of the approach spans.
@@ -53,10 +54,10 @@ export const SHARED_HARBOUR = {
     landmark(415, 563, 48, .5, 22, '#6f9195', 9.1),
     landmark(471, 652, 21, 12, 57, '#d7d8ca'),
     landmark(471, 652, 22, .5, 58, '#819f9f', 13.6),
-    landmark(621, -788, 52, 7.2, 12, '#e5d9c4'),
-    landmark(621, -788, 53, .6, 13, '#78a4a5', 8.8)
+    landmark(621, northBasinY(-788), 52, 7.2, 12, '#e5d9c4'),
+    landmark(621, northBasinY(-788), 53, .6, 13, '#78a4a5', 8.8)
   ],
-  anchorage: { x: 138, y: 1625, radius: 50 }
+  anchorage: { x: 138, y: southY(1625), radius: 50 }
 };
 
 const fleetKey = shipId => shipId === 'ziggy' ? 'standard102' : shipId;
@@ -85,7 +86,8 @@ export function sharedHarbourStart(shipId) {
 
 function addRiverBend(o) {
   // Close the oversized reach above West Pocket while keeping both inlet mouths open.
-  const westBank = [[-191, -565], [-138, -609], [-95, -670], [-88, -749], [-97, -801], [-123, -840]];
+  const westBank = [[-191, -565], [-138, -609], [-95, -670], [-88, -749], [-97, -801], [-123, -840]]
+    .map(([x,y])=>[x,northRiverY(y)]);
   for (let i = 1; i < westBank.length; i++) {
     const [x, y] = westBank[i - 1], [nextX, nextY] = westBank[i];
     o.bank([[-224, y], [x, y], [nextX, nextY], [-224, nextY]]);
@@ -110,21 +112,31 @@ function addYardAndMedQuay(o) {
 
 export function buildSharedHarbour(o) {
   const bank = bankWithInlets(o);
-  buildPier66Harbour(bank);
+  buildPier66Harbour({ ...bank, bank: (polygon, detail) =>
+    bank.bank(polygon.map(([x,y])=>[x,northRiverY(y)]), detail) });
   buildHarbourInlets(o);
   addRiverBend(o);
   addYardAndMedQuay(o);
   buildFortLauderdaleDistricts(bank);
   buildChallengeBerths(o);
   for (const polygon of ANCHORAGE_ISLAND_LAND) o.bank(polygon, { naturalIsland: true });
-  // Both launches use these lanes irrespective of the selected event.
-  o.mover?.(-86, 322, -80, 24, 5.5, {
-    launch:'pilot',spd:4,wp:[[-86,322],[-60,205],[24,141],[3,76],[0,0],[-6,-71],[-30,-249],[-32,-414]]
-  });
-  o.mover?.(58, -651, -88, 23, 5.4, {
-    launch:'patrol',spd:4,wp:[[58,-651],[60,-764],[52,-899],[72,-1120],[71,-1280]]
-  });
+  // Opposite starboard lanes share a loop with turns in the wider reaches.
+  const route = [[42,252],[30,194],[24,137],[16,92],[12,39],[9,-39],
+    [10,-82],[9,-137],[7,-198],[22,-253],[33,-294],[23,-323],[-12,-337],
+    [-45,-322],[-56,-289],[-48,-244],[-32,-174],[-24,-114],[-14,-69],
+    [-10,-30],[-9,31],[-13,70],[-25,117],[-41,171],[-58,228],[-58,268],
+    [-35,305],[0,322],[30,305],[46,278]];
+  for (const [start, length, beam, delay, name, hullPaint] of [
+    [0, 38, 7.6, 0, 'Ivory motor yacht', '#d9dfe0'],
+    [14, 42, 8.5, 16, 'Midnight motor yacht', '#263f58']
+  ]) {
+    const wp = [...route.slice(start), ...route.slice(0, start)];
+    const [[x, y], [nextX, nextY]] = wp;
+    const heading = Math.atan2(nextY - y, nextX - x) * 180 / Math.PI;
+    o.mover?.(x, y, heading, length, beam, { yacht: { name, hullPaint },
+      spd: 2.65, wp, loop: true, activationRange: 850, delay });
+  }
   // The original offshore pass and reef stay open south of the entrance.
-  o.isle(264, 1615, 42);
-  o.buoy(254, 1547, 'north');
+  o.isle(264, southY(1615), 42);
+  o.buoy(254, southY(1547), 'north');
 }

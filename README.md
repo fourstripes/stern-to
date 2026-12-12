@@ -49,6 +49,8 @@ The marked north and south reef passes are the harbour’s two routes to open se
 
 The destination arrow shows the bearing and straight-line distance to the current berth, anchorage or finish. Use the channel and its marks to pick your route. Town Landing, Canal Run and Inner Basin keep the assigned berth visible throughout the approach.
 
+Two motor yachts circulate in opposite lanes on the main river. They wait clear of the bridge opening while the player is lining up or passing through.
+
 **Shipyard** assigns one of four fixed slips by yacht length. Fuel, Med moor and marina berths also match the selected yacht. Moored boats bookend each fuel berth and flank the marina slips. **Pier 66 Arrival** and **Pier 66 Departure** use the same Pier North outside face for the whole fleet. **Reef Run** takes the south pass.
 
 The standard 50, 74 and 102 m yachts share a design. The larger hulls carry broader deckhouses with lower upperworks relative to their length. The crew, portholes and fixed-size harbour structures give a visual reference for scale.

@@ -1,6 +1,7 @@
 import { SHIPS } from './levels.js?v=20261212-island-anchorage';
-import { BASIN_BERTH_CENTRES, BASIN_MOORING_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-compact-canal';
-import { ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE } from './mission-anchorage.js?v=20261212-island-anchorage';
+import { BASIN_BERTH_CENTRES, BASIN_MOORING_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-short-harbour';
+import { ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE } from './mission-anchorage.js?v=20261212-short-harbour';
+import { northY } from './harbour-stations.js?v=20261212-short-harbour';
 
 const DEG = Math.PI / 180;
 const west = Math.PI;
@@ -63,7 +64,7 @@ export const CHALLENGE_NAVIGATION = [
   ...medStations.map(y => [-55, y]),
   [20, 467], [46, 544], [83, 620], [130, 656],
   [223, 604], [223, 621], [238, 651], [253, 690], [285, 690],
-  [0, -1745], [75, -1780], [135, -1770], ...ANCHORAGE_SHORTCUT
+  [0, northY(-1745)], [75, northY(-1780)], [135, northY(-1770)], ...ANCHORAGE_SHORTCUT
 ];
 
 function alongside(name, [x, y], h, len, beam, side = 1) {
@@ -122,6 +123,6 @@ export function buildChallengeBerths(o) {
   o.pier(274, 633, 454, 640);
   o.pier(349, 676, 454, 682);
 
-  o.isle(235, -1763, 32);
-  o.buoy(230, -1810, 'north');
+  o.isle(235, northY(-1763), 32);
+  o.buoy(230, northY(-1810), 'north');
 }

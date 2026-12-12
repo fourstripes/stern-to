@@ -1,8 +1,9 @@
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
-import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE } from './harbour-inlets.js?v=20261212-compact-canal';
-import { NORTH_REEF_PASS, NORTH_REEF_HALF_WIDTH } from './north-reef.js?v=20261212-island-anchorage';
+import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE } from './harbour-inlets.js?v=20261212-short-harbour';
+import { NORTH_REEF_PASS, NORTH_REEF_HALF_WIDTH } from './north-reef.js?v=20261212-short-harbour';
 import { ANCHORAGE_BAY_WIDTH, ANCHORAGE_FAIRWAY_WIDTHS, ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE }
-  from './mission-anchorage.js?v=20261212-island-anchorage';
+  from './mission-anchorage.js?v=20261212-short-harbour';
+import { northBasinY, northRiverY, northY, southY } from './harbour-stations.js?v=20261212-short-harbour';
 
 const texel = 4;
 const shoreFade = 12;
@@ -17,17 +18,17 @@ const bridge = station => [...pier66BridgePoint(0, station), bridgeWidth];
 // The bridge opening is the narrowest part of the river. These stations are
 // paint widths in metres, not additional collision bounds.
 const river = [
-  [-12, -1170, 49], [0, -1050, 51], [-15, -939, 48],
-  [-21, -840, 48], [15, -780, 52], [10, -535, 45], [-24, -290, 46],
+  ...[[-12, -1170, 49], [0, -1050, 51], [-15, -939, 48]].map(([x,y,width])=>[x,northBasinY(y),width]),
+  ...[[-21, -840, 48], [15, -780, 52], [10, -535, 45]].map(([x,y,width])=>[x,northRiverY(y),width]), [-24, -290, 46],
   [-12, -175, 36], [-6, -71, 24], bridge(-45), bridge(0), bridge(45),
   [3, 76, 24], [24, 185, 37], [38, 355, 44], [30, 520, 51],
-  [6, 710, 52], [0, 823, 45]
+  [6, 608, 52], [0, southY(800), 45]
 ];
 const yard = [[35, 639, 31], [134, 647, 31], [218, 657, 24], [270, 659, 18], [315, 661, 11]];
 const pierNorth = [[-8, -85, 23], [0, -111, 26], [29, -146, 23], [33, -167, 13]];
 const basinApproaches = BASIN_BERTH_CENTRES.map(([x, y], i) => [
-  [...EAST_CUT_COURSE.at(-3), 26], [x + (i === 0 ? 14 : 7), -1080, 21],
-  [x, -1042, 16], [x, y - 48, 12]
+  [...EAST_CUT_COURSE.at(-3), 26], [x + (i === 0 ? 14 : 7), northBasinY(-1080), 21],
+  [x, northBasinY(-1042), 16], [x, y - 48, 12]
 ]);
 
 function routeSegments(route) {
@@ -120,12 +121,12 @@ function clipAtShore(grid, outline) {
 
 export function rasterHarbourBathymetry({ land, inlets, reefDepth, southPass, southWidth }) {
   const north = [...NORTH_REEF_PASS].reverse().map(([x, y]) => [x, y, NORTH_REEF_HALF_WIDTH + 4]);
-  const fairway = [...north, ...river, ...southPass.slice(1).map(([x, y]) => [x, y, southWidth(y)]), [0, 1600, 43]];
+  const fairway = [...north, ...river, ...southPass.slice(1).map(([x, y]) => [x, y, southWidth(y)]), [0, southY(1600), 43]];
   // Retain a continuous deeper route on both sides of the south pass's outer coral.
   const outerCoral = [-1, 1].map(side => [
     [0, 1230, 39], [side * 22, 1268, 43], [side * 32, 1330, 35],
     [side * 22, 1390, 38], [0, 1445, 40]
-  ]);
+  ].map(([x,y,width])=>[x,southY(y),width]));
   const branches = [yard, pierNorth, ...inlets].map(route => {
     const [mouthX, mouthY, mouthWidth] = route[0];
     const i = fairway.findIndex(([, y]) => y >= mouthY);
@@ -150,7 +151,7 @@ export function rasterHarbourBathymetry({ land, inlets, reefDepth, southPass, so
   // Taper towards actual shoals rather than drawing colour across a coral head.
   for (let j = 0; j < height; j++) {
     const y = minY + (j + .5) * texel;
-    if (y > -1290 && y < 820) continue;
+    if (y > northY(-1290) && y < southY(820)) continue;
     for (let i = 0; i < width; i++) {
       const index = j * width + i;
       if (!data[index]) continue;

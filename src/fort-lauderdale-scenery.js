@@ -324,20 +324,18 @@ export function createFortLauderdaleScenery(THREE, districts) {
   return group;
 }
 
-// Harbour traffic is a working launch. Its local coordinates are already metres,
-// so the scene can use the same length and beam as traffic planning and collision.
-export function createHarbourLaunch(THREE, length, beam, type = 'pilot') {
+// The traffic yacht shares its metre dimensions with planning and collision.
+export function createHarbourTrafficYacht(THREE, length, beam, { name, hullPaint }) {
   const group = new THREE.Group();
-  const patrol = type === 'patrol';
-  group.name = patrol ? 'Harbour patrol launch' : 'Harbour pilot launch';
-  const hullPaint = patrol ? '#b9c6c6' : '#253d4d';
-  const deckPaint = '#a8afab';
-  const cabinPaint = patrol ? '#e9e9e0' : '#db7b41';
-  const trim = '#273843';
+  group.name = name;
+  const deckPaint = '#b79368';
+  const cabinPaint = '#f4f0e6';
+  const glassPaint = '#23394b';
+  const trim = '#536373';
   const half = beam / 2;
   const shape = [
-    [-.5,.78,1.13], [-.46,.93,1.18], [-.27,1,1.21], [.06,.98,1.28],
-    [.23,.91,1.38], [.36,.66,1.53], [.45,.37,1.66], [.49,.13,1.72], [.5,0,1.74]
+    [-.5,.75,1.62], [-.46,.91,1.79], [-.28,.99,1.91], [-.09,1,1.97],
+    [.12,.96,2.10], [.28,.80,2.32], [.40,.51,2.52], [.47,.23,2.63], [.5,0,2.69]
   ];
   const positions = [], colors = [], indices = [];
   const color = new THREE.Color();
@@ -350,13 +348,13 @@ export function createHarbourLaunch(THREE, length, beam, type = 'pilot') {
   for (const [station, width, sheer] of shape) {
     const w = width * half, x = station * length;
     vertex(x, sheer, -w, deckPaint);
-    vertex(x, sheer - .15, -w, '#272e33');
-    vertex(x, sheer - .29, -w * .983, hullPaint);
-    vertex(x, -.16, -w * .83, hullPaint);
-    vertex(x, -.99 + (1 - width) * .94, 0, '#212b31');
-    vertex(x, -.16, w * .83, hullPaint);
-    vertex(x, sheer - .29, w * .983, hullPaint);
-    vertex(x, sheer - .15, w, '#272e33');
+    vertex(x, sheer - .11, -w, trim);
+    vertex(x, sheer - .26, -w * .993, hullPaint);
+    vertex(x, -.12, -w * .85, hullPaint);
+    vertex(x, -1.48 + (1 - width) * 1.25, 0, '#24303a');
+    vertex(x, -.12, w * .85, hullPaint);
+    vertex(x, sheer - .26, w * .993, hullPaint);
+    vertex(x, sheer - .11, w, trim);
     vertex(x, sheer, w, deckPaint);
   }
   const ring = 9;
@@ -373,22 +371,23 @@ export function createHarbourLaunch(THREE, length, beam, type = 'pilot') {
   hull.setIndex(indices);
   hull.computeVertexNormals();
   const hullMesh = new THREE.Mesh(hull,
-    new THREE.MeshStandardMaterial({vertexColors:true, roughness:.48}));
-  hullMesh.name = 'Deep-V workboat hull';
+    new THREE.MeshStandardMaterial({vertexColors:true, roughness:.39}));
+  hullMesh.name = 'Raked motor yacht hull';
   group.add(hullMesh);
 
   const cabin = new THREE.Shape();
-  const afterEnd = -.31 * length, frontEnd = (patrol ? .13 : .2) * length;
-  const cabinWidth = beam * .65;
-  cabin.moveTo(afterEnd,1.12);
-  cabin.lineTo(frontEnd,1.19);
-  cabin.lineTo(frontEnd - .38,2.32);
-  cabin.lineTo(afterEnd + .24,2.32);
+  const afterEnd = -.29 * length, frontEnd = .26 * length;
+  const cabinWidth = beam * .76;
+  cabin.moveTo(afterEnd,1.88);
+  cabin.lineTo(frontEnd,2.20);
+  cabin.quadraticCurveTo(frontEnd - .34,3.65,frontEnd - 1.30,4.22);
+  cabin.lineTo(afterEnd + .80,4.22);
   const bridge = new THREE.Shape();
-  bridge.moveTo(afterEnd + .24,2.32);
-  bridge.lineTo(frontEnd - .38,2.32);
-  bridge.lineTo(frontEnd - 1.08,3.15);
-  bridge.lineTo(afterEnd + .34,3.15);
+  const bridgeAft = -.18 * length, bridgeFore = .16 * length;
+  bridge.moveTo(bridgeAft,4.20);
+  bridge.lineTo(bridgeFore,4.20);
+  bridge.quadraticCurveTo(bridgeFore - .35,5.10,bridgeFore - .90,5.38);
+  bridge.lineTo(bridgeAft + .55,5.38);
   const shell = (outline, paint, roughness, width, name) => {
     const geometry = new THREE.ExtrudeGeometry(outline, {depth:width,bevelEnabled:false});
     geometry.translate(0, 0, -width / 2);
@@ -396,27 +395,34 @@ export function createHarbourLaunch(THREE, length, beam, type = 'pilot') {
     mesh.name = name;
     group.add(mesh);
   };
-  shell(cabin,cabinPaint,.42,cabinWidth,'Wheelhouse structure');
-  shell(bridge,'#324b54',.23,cabinWidth - .08,'Raked wheelhouse glazing');
+  shell(cabin,cabinPaint,.35,cabinWidth,'Main cabin');
+  shell(bridge,glassPaint,.18,cabinWidth*.76,'Raked bridge glazing');
 
-  const roofLength = frontEnd - afterEnd - .59;
-  const roofX = (afterEnd + frontEnd) / 2 - .39;
+  const cabinRoof = frontEnd - afterEnd - 1.55;
+  const roofLength = bridgeFore - bridgeAft - .35;
+  const roofX = (bridgeFore + bridgeAft) / 2 - .32;
   const pieces = [
-    [roofX,3.24,0,roofLength,.19,cabinWidth + .18,cabinPaint],
-    [roofX,3.43,0,1.12,.18,.68,trim],
-    [roofX,3.89,0,.085,.77,.085,trim],
-    [roofX,4.28,0,.54,.11,.18,'#e6e4d7']
+    [(afterEnd + frontEnd) / 2 - .20,4.22,0,cabinRoof,.22,cabinWidth + .30,cabinPaint],
+    [roofX,5.43,0,roofLength,.20,cabinWidth*.84,cabinPaint],
+    [roofX - .9,5.66,0,1.25,.28,.74,cabinPaint],
+    [roofX - .9,6.12,0,.12,.75,.12,trim],
+    [roofX - .9,6.52,0,.62,.10,.17,cabinPaint]
   ];
   for (const side of [-1,1]) {
-    const outer = side * cabinWidth / 2;
-    for (const at of [.19,.44,.70,.91]) {
-      pieces.push([afterEnd + at*(frontEnd-afterEnd-1.05),2.74,outer,.11,.83,.065,cabinPaint]);
+    const cafeWindowLength = (frontEnd - afterEnd - 3.7) / 5;
+    for (let pane = 0; pane < 5; pane++) {
+      pieces.push([afterEnd + 1.85 + cafeWindowLength * (pane + .5),3.31,side*cabinWidth/2,
+        cafeWindowLength-.12,.75,.08,glassPaint]);
     }
-    pieces.push([(frontEnd + afterEnd) / 2,2.38,outer,.94,.12,.07,cabinPaint]);
-    // The end stanchions are kept inside the sheer, with a low open profile.
-    for (const station of [-.43,-.36,.265,.34]) {
-      const z = (station > .3 ? .58 : .79) * half * side;
-      pieces.push([station*length,station > 0 ? 1.88 : 1.53,z,.065,.72,.065,trim]);
+    for (const at of [.22,.48,.74]) {
+      pieces.push([bridgeAft + at*roofLength,4.80,side*cabinWidth*.38,.085,1.03,.065,cabinPaint]);
+    }
+    // Leave the teak foredeck and stern terrace visible in the silhouette.
+    pieces.push([-.395*length,2.34,side*half*.79,.16*length,.055,.055,trim]);
+    for (const station of [-.455,-.395,-.335,.308,.373]) {
+      const forward = station > 0;
+      const z = (station > .32 ? .47 : .73) * half * side;
+      pieces.push([station*length,forward ? 2.70 : 2.10,z,.058,.56,.058,trim]);
     }
   }
   const detail = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
@@ -426,7 +432,7 @@ export function createHarbourLaunch(THREE, length, beam, type = 'pilot') {
     detail.setMatrixAt(i,matrix.makeScale(w,h,d).setPosition(x,y,z));
     detail.setColorAt(i,color.set(paint));
   }
-  detail.name = 'Wheelhouse framing and working deck fittings';
+  detail.name = 'Yacht capping, glazing and deck fittings';
   detail.computeBoundingSphere();
   group.add(detail);
   return group;
