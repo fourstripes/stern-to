@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { harbourCanalRun } from '../src/harbour-canal-run.js';
 import { coursePose, measureCourse } from '../src/harbour-course.js';
-import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, WEST_CUT_COURSE, BASIN_TURN, basinBerth, townBerth } from '../src/harbour-inlets.js';
+import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, WEST_CUT_COURSE, BASIN_TURN, INNER_BASIN_MOUTH, INNER_BASIN_START, basinBerth, townBerth } from '../src/harbour-inlets.js';
 import { SHIPS } from '../src/levels.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { loadZiggyModel } from '../src/ziggy-model.js';
@@ -109,6 +109,40 @@ test('Town Landing stays straight and concludes by making fast alongside', t => 
   assert.match(game.element('rText').textContent, /All 4 gates cleared/);
   game.click('rRetry');
   assert.equal(game.read('S.canalGate'), 0);
+  assert.deepEqual(game.errors, []);
+});
+
+test('Inner Basin starts outside the marina and leads from the entrance to the turning area and the assigned slip', t => {
+  const game = createGameHarness({ width:393,height:760,coarse:true });
+  t.after(() => game.close());
+  game.select('challengeSel', '2');
+  game.click('go');
+  game.frame();
+  const [x, y] = game.read('[S.x,S.y]');
+  assert.ok(Math.hypot(x - INNER_BASIN_START[0], y - INNER_BASIN_START[1]) < .01);
+  assert.equal(game.element('navL').textContent, 'Harbour entrance');
+  assert.equal(game.element('navL').dataset.compact, 'Inlet');
+  assert.equal(game.read('slipG.visible'), false);
+  assert.equal(game.read('basinGuide.visible'), true);
+  assert.deepEqual(game.read('[basinGuide.position.x,basinGuide.position.z]'), INNER_BASIN_MOUTH);
+  assert.equal(game.read("obstacles.some(o=>o.kind==='land'&&inside([459,-945],o.p))"), true,
+    'the marina is sheltered by a real breakwater');
+
+  const { approach, slip } = basinBerth(SHIPS.super.L, SHIPS.super.B);
+  game.run(`Object.assign(S,{x:${INNER_BASIN_MOUTH[0]},y:${INNER_BASIN_MOUTH[1]}});updateNavigation()`);
+  game.frame(150);
+  assert.equal(game.element('navL').dataset.compact, 'Turn');
+  assert.equal(game.element('navL').textContent, 'Turning basin', 'the turn instruction waits until clear of the entrance');
+  assert.equal(game.read('basinGuide.visible'), true);
+  assert.equal(game.read('slipG.visible'), false);
+  assert.deepEqual(game.read('[basinGuide.position.x,basinGuide.position.z]'), approach[0]);
+
+  game.run(`Object.assign(S,{x:${approach[0][0]},y:${approach[0][1]},psi:slip.h});updateNavigation()`);
+  game.frame(100);
+  assert.equal(game.element('navL').dataset.compact, 'Slip');
+  assert.equal(game.read('basinGuide.visible'), false);
+  assert.equal(game.read('slipG.visible'), true);
+  assert.deepEqual(game.read('target()'), [slip.x, slip.y]);
   assert.deepEqual(game.errors, []);
 });
 

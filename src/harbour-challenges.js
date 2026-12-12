@@ -1,5 +1,5 @@
-import { SHIPS } from './levels.js?v=20261212-enclosed-harbour';
-import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-enclosed-harbour';
+import { SHIPS } from './levels.js?v=20261212-basin-entry';
+import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-basin-entry';
 
 const DEG = Math.PI / 180;
 const west = Math.PI;
@@ -87,7 +87,11 @@ export function challengeLayout(role, shipId) {
     return { slip, start: [65, slip.y, 0], yardExit: { x: 220, y: slip.y, heading: west, halfWidth: 19 },
       service:{x:edge[0],y:edge[1]-2*side,rails} };
   }
-  if (role === 'inner' || role === 'owner') return { ...basinBerth(L, B), start: eastStart };
+  if (role === 'inner') {
+    const [x, y, heading] = INNER_BASIN_START;
+    return { ...basinBerth(L, B), start: [x, y, heading / DEG] };
+  }
+  if (role === 'owner') return { ...basinBerth(L, B), start: eastStart };
   if (role === 'anchor') {
     const [x, y, radius] = anchoragePositions[tier];
     const slip = { name: 'Anchorage', x, y, h: 0, len: radius * 2, wid: radius * 2, circle: true, either: true };

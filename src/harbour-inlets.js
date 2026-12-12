@@ -1,4 +1,5 @@
 // North waterway coordinates are metres east and south of the bridge.
+import { coursePoint, coursePose, measureCourse } from './harbour-course.js?v=20261212-compact-harbour';
 import { clipBankToCanals, roundedShore, waterMask } from './harbour-shoreline.js?v=20261212-enclosed-harbour';
 
 export const NORTH_SHORE_Y = -1350;
@@ -39,6 +40,10 @@ export const EAST_CUT_COURSE = [...eastInbound, ...eastArm.slice(1)];
 export const EAST_OUTBOUND_COURSE = [...eastArm.slice().reverse(), ...eastExit.slice(1)];
 export const BASIN_TURN = eastArm.at(-1);
 export const BASIN_TURN_X = BASIN_TURN[0];
+
+const marinaApproach = measureCourse(EAST_CUT_COURSE);
+export const INNER_BASIN_START = coursePose(marinaApproach, marinaApproach.length - 296);
+export const INNER_BASIN_MOUTH = coursePoint(marinaApproach, marinaApproach.length - 140);
 
 export const WEST_CUT_COURSE = Array.from({ length: 17 }, (_, i) => [-35 - i * 19, WEST_CUT_Y]);
 
@@ -109,6 +114,9 @@ export function clearCanalLot(x, y, w, d, angle = 0) {
 }
 
 const quayY = -797;
+const breakwaterTipY = -960;
+const shelteredEdgeX = 455;
+export const inBasinTurningWater = (x, y) => x >= 293 && x < shelteredEdgeX && y >= -1170 && y < breakwaterTipY;
 const fingerHalfWidth = 3;
 const fingers = [[353, -969], [397, -969], [427, -903]];
 const pens = [
@@ -163,6 +171,8 @@ export const NORTH_QUAY = { dock: [EAST_BANK_X, -892], heading: -90, length: 164
 export const SEABREEZE_QUAY = { dock: [EAST_BANK_X, -1238], heading: -90, length: 188, side: 1 };
 
 function addMarina(o) {
+  // The breakwater shelters the slips and leaves the turning water open at its head.
+  o.bank(roundedShore([[shelteredEdgeX, quayY + 1], [shelteredEdgeX, breakwaterTipY], [463, breakwaterTipY], [463, quayY + 1]], [0, 3.5, 3.5, 0]));
   for (const [x, endY] of fingers) o.pier(x - fingerHalfWidth, endY, x + fingerHalfWidth, quayY);
   o.boat(343, -914, -90, 44, 8);
   o.boat(436, -858, 90, 36, 7);
@@ -170,7 +180,8 @@ function addMarina(o) {
 }
 
 export function buildHarbourInlets(o) {
-  const sculpted = (points, radius) => o.bank(roundedShore(points, radius));
+  const { bank, land } = bankWithInlets(o);
+  const sculpted = (points, radius) => bank(roundedShore(points, radius));
   // A continuous back shore keeps both branches inshore. Short natural
   // headlands meet the reef shelf so the end passes are the sea entrances.
   sculpted([[WEST_EDGE,NORTH_SHORE_Y],[WEST_BANK_X,NORTH_SHORE_Y],
@@ -182,13 +193,13 @@ export function buildHarbourInlets(o) {
   sculpted([[635,-1497],[679,-1512],[699,-1446],[686,-1306],[628,-1313],[625,-1417]], 27);
   sculpted([[-577,905],[-532,919],[-513,1038],[-540,1130],[-577,1123],[-590,1055]], 24);
   sculpted([[634,914],[679,904],[699,1049],[674,1131],[637,1122],[617,1057]], 27);
-  o.bank([[88,CITY_SHORE_Y],[EAST_BANK_X,-808],[EAST_BANK_X,CITY_SHORE_Y]]);
+  bank([[88,CITY_SHORE_Y],[EAST_BANK_X,-808],[EAST_BANK_X,CITY_SHORE_Y]]);
   sculpted([[EAST_BANK_X,NORTH_SHORE_Y],[EAST_EDGE,NORTH_SHORE_Y],[EAST_EDGE,-1170],[EAST_BANK_X,-1170]],
     [38,0,0,0]);
-  o.land(EAST_BANK_X, -1182, 293, CITY_SHORE_Y);
-  o.land(293, quayY, 556, CITY_SHORE_Y);
+  land(EAST_BANK_X, -1182, 293, CITY_SHORE_Y);
+  land(293, quayY, 556, CITY_SHORE_Y);
   sculpted([[616,-1354],[681,-1355],[703,-1264],[703,-935],[668,-822],[618,-840]], 33);
-  o.land(556, -1180, 680, CITY_SHORE_Y);
+  land(556, -1180, 680, CITY_SHORE_Y);
   addMarina(o);
 
   // Leave the landing faces free, with short boats at adjacent ends.
@@ -201,8 +212,6 @@ export function buildHarbourInlets(o) {
   o.boat(-514,273,90,23,6.1);
   o.boat(451,282,-90,29,6.9);
 
-  o.buoy(-149, WEST_CUT_Y - 38, 'red');
-  o.buoy(-149, WEST_CUT_Y + 38, 'green');
-  o.buoy(195, -333, 'green');
-  o.buoy(195, -231, 'red');
+  o.buoy(195, -346, 'green');
+  o.buoy(195, -224, 'red');
 }

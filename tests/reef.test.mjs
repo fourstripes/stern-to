@@ -47,10 +47,9 @@ test('the shared chart places Region B lateral marks and cardinals in clear wate
       sameMarks,
       blocked: buoys.filter(({x,y}) => reefD(x,y) >= 0 || obstacles.some(o => inside([x,y],o.p))),
       reefLateral: [860,1450].every(y => marker(-30,y,'green') && marker(30,y,'red')),
-      canalLateral: [-149,195].every(x=>{
-        const pair=buoys.filter(b=>b.x===x&&['green','red'].includes(b.t));
-        return pair.length===2&&(pair.find(b=>b.t==='red').y-pair.find(b=>b.t==='green').y)*Math.sign(x)>0;
-      }),
+      canalLateral: marker(195,-346,'green') && marker(195,-224,'red'),
+      sparseInshore: buoys.filter(({y})=>y>-1300&&y<850).map(({x,y})=>[x,y]),
+      openSouthernApproach: buoys.every(({x,y})=>y<1451||Math.abs(x)>50),
       noSideEntranceMarks: buoys.every(({x,t})=>Math.abs(x)<550||!['red','green'].includes(t)),
       yardLateral: marker(212,605,'green') && marker(212,712,'red'),
       reefCardinals: marker(MID_REEF[0]-15,MID_Y,'west') && marker(MID_REEF[0]+15,MID_Y,'east'),
@@ -60,7 +59,9 @@ test('the shared chart places Region B lateral marks and cardinals in clear wate
   assert.equal(survey.sameMarks, true);
   assert.deepEqual(survey.blocked, [], 'marks remain outside reef, docks and shore');
   assert.equal(survey.reefLateral, true, 'red marks are to starboard inbound through the reef');
-  assert.equal(survey.canalLateral, true, 'red marks are to starboard entering both inlets from the river');
+  assert.equal(survey.canalLateral, true, 'the east inlet is marked at its banks, with red to starboard');
+  assert.deepEqual(survey.sparseInshore, [[195,-346],[195,-224],[212,712],[212,605]], 'only working inlet and yard mouths are marked in town');
+  assert.equal(survey.openSouthernApproach, true, 'the southern offshore approach stays clear of markers');
   assert.equal(survey.noSideEntranceMarks, true, 'closed shore has no offshore entrance marks');
   assert.equal(survey.yardLateral, true, 'red is to starboard entering the yard from the west');
   assert.equal(survey.reefCardinals, true, 'east and west cardinals straddle the central coral head');

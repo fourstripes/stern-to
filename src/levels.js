@@ -36,7 +36,7 @@ export const LEVELS=[
     wind:[5,270],swell:[.2,180],par:140},
   {name:'The row',role:'med',med:true,sub:'Drop both anchors in the ring, then back stern-to between the neighbouring yachts.',
     wind:[10,0],swell:[.2,160],par:230},
-  {name:'Inner basin',role:'inner',sub:'Follow the east S-bend into the sheltered marina. Turn in the basin, then back into your berth.',
+  {name:'Inner basin',role:'inner',sub:'Enter past the breakwater, swing to starboard in the sheltered basin, then back into your slip.',
     wind:[15,315],swell:[.4,180],par:320},
   {name:'Mission',mission:true,sub:'Enter through the south reef, take fuel, visit the shipyard, collect the owner at the east marina, then take the north reef pass to the anchorage.',
     wind:[10,250],swell:[.3,200],par:1600,

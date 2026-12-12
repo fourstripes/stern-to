@@ -1,9 +1,9 @@
-import { SHIPS } from './levels.js?v=20261212-enclosed-harbour';
-import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-enclosed-harbour';
-import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-enclosed-harbour';
+import { SHIPS } from './levels.js?v=20261212-basin-entry';
+import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-basin-entry';
+import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-basin-entry';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261211-7';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
-  from './fort-lauderdale-districts.js?v=20261212-enclosed-harbour';
+  from './fort-lauderdale-districts.js?v=20261212-basin-entry';
 
 // All positions are metres east and south of the 17th Street Bridge opening.
 // The original Pier North basin stays intact. The other districts are fictional.
@@ -101,7 +101,7 @@ function addYardAndMedQuay(o) {
 export function buildSharedHarbour(o) {
   const bank = bankWithInlets(o);
   buildPier66Harbour(bank);
-  buildHarbourInlets(bank);
+  buildHarbourInlets(o);
   addYardAndMedQuay(o);
   buildFortLauderdaleDistricts(bank);
   buildChallengeBerths(o);

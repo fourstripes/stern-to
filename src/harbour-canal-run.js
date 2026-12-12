@@ -1,4 +1,4 @@
-import { EAST_CUT_COURSE, WEST_CUT_COURSE, BASIN_TURN, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-enclosed-harbour';
+import { EAST_CUT_COURSE, WEST_CUT_COURSE, BASIN_TURN, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-basin-entry';
 import { measureCourse, coursePoint, coursePose, courseProgress } from './harbour-course.js?v=20261212-compact-harbour';
 
 const eastCourse = measureCourse(EAST_CUT_COURSE);
