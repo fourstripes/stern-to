@@ -43,7 +43,7 @@ The core simulation runs at 60 Hz. Vessel dynamics, water sampling and navigatio
 
 ## Shared Fort Lauderdale map
 
-Every vessel, challenge and Mission stop uses the same harbour. The 17th Street bridge links the canal neighbourhoods, resort waterfront and working quays. Choose **Explore** for a vessel-specific starting berth, or pick another destination while under way.
+Every vessel, challenge and Mission stop uses the same harbour. The 17th Street bridge links the canal neighbourhoods, resort waterfront and working quays. The fictional inlet mouths sit beyond the surveyed Pier 66 waterfront and the canal behind Pier North. Choose **Explore** for a vessel-specific starting berth, or pick another destination while under way.
 
 The marked north and south reef passes are the harbour’s two routes to open sea. Darker blue shows the fairway along the river and into the inlets. **Town Landing** follows the straight west inlet to a berth alongside. **Canal Run** follows the eastern S-bend to the owner’s marina, where you turn in the basin and back into the assigned slip. **Inner Basin** starts closer in and leads you around the marina breakwater to practise that turn and berth. The Mission enters through the south reef, visits the fuel quay and shipyard, collects the owner in that marina, and leaves through the north reef to anchor off the island.
 

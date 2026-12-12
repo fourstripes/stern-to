@@ -43,6 +43,19 @@ test('the shared map keeps the measured Pier 66 core, with open water between ev
   assert.deepEqual(docks.slice(0, original.docks.length), original.docks);
   assert.deepEqual(structures.slice(0, original.structures.length), original.structures);
   assert.deepEqual(boats.slice(0, original.boats.length), original.boats);
+  // Keep the old shore around the causeway and the smaller slips around it.
+  // Sample the entire protected stretch so a future inlet cut cannot remove it.
+  for (let y = -255; y <= 260; y += 5) {
+    for (let x = -400; x <= 530; x += 10) {
+      const point = [x, y];
+      if (!segmentClear(point, point, original.land)) {
+        assert.ok(!segmentClear(point, point, land), 'surveyed waterfront stays dry at ' + point);
+      }
+    }
+  }
+  for (const point of [[150,-242],[300,-242],[480,-242]]) {
+    assert.ok(segmentClear(point, point, land, 5), 'Mercedes Canal stays open behind Pier North');
+  }
   for (const polygon of obstacles) for (const [x, y] of polygon) {
     assert.ok(Math.abs(x) <= 2400 && Math.abs(y) <= 2400);
   }

@@ -47,7 +47,7 @@ test('the shared chart places Region B lateral marks and cardinals in clear wate
       sameMarks,
       blocked: buoys.filter(({x,y}) => reefD(x,y) >= 0 || obstacles.some(o => inside([x,y],o.p))),
       reefLateral: [860,1450].every(y => marker(-30,y,'green') && marker(30,y,'red')),
-      canalLateral: marker(195,-346,'green') && marker(195,-224,'red'),
+      canalLateral: marker(195,-435,'green') && marker(195,-312,'red'),
       sparseInshore: buoys.filter(({y})=>y>-1300&&y<850).map(({x,y})=>[x,y]),
       openSouthernApproach: buoys.every(({x,y})=>y<1451||Math.abs(x)>50),
       noSideEntranceMarks: buoys.every(({x,t})=>Math.abs(x)<550||!['red','green'].includes(t)),
@@ -60,7 +60,7 @@ test('the shared chart places Region B lateral marks and cardinals in clear wate
   assert.deepEqual(survey.blocked, [], 'marks remain outside reef, docks and shore');
   assert.equal(survey.reefLateral, true, 'red marks are to starboard inbound through the reef');
   assert.equal(survey.canalLateral, true, 'the east inlet is marked at its banks, with red to starboard');
-  assert.deepEqual(survey.sparseInshore, [[195,-346],[195,-224],[212,712],[212,605]], 'only working inlet and yard mouths are marked in town');
+  assert.deepEqual(survey.sparseInshore, [[195,-435],[195,-312],[212,712],[212,605]], 'only working inlet and yard mouths are marked in town');
   assert.equal(survey.openSouthernApproach, true, 'the southern offshore approach stays clear of markers');
   assert.equal(survey.noSideEntranceMarks, true, 'closed shore has no offshore entrance marks');
   assert.equal(survey.yardLateral, true, 'red is to starboard entering the yard from the west');
@@ -81,9 +81,9 @@ test('the deeper-water cue links both reef passes and the inset routes without c
     };
     return [
       [[30,-1565], [-3,-1405], [-50,-1050], [-220,-1050], [0,-640],
-        [0,-300], [350,-281], [456,-345], [469,-667], [375,-984], [412,-1000], [0,0],
+        [0,-300], [350,-371], [458,-424], [469,-667], [375,-984], [412,-1000], [0,0],
         [28,400], [5,690], [218,657], [40,1100], [30,MID_Y], [-33,MID_Y]].map(sample),
-      [MID_REEF, REEF_P[4], [-595,-1050], [135,-370], [397,-950], [-700,700]].map(sample),
+      [MID_REEF, REEF_P[4], [-595,-1050], [155,-275], [397,-950], [-700,700]].map(sample),
       [pier66BridgePoint(0, 0), pier66BridgePoint(22, 0)].map(sample)
     ];
   })()`);

@@ -25,17 +25,21 @@ function spline(start, curves) {
   return points;
 }
 
-const eastJunction = [133, -281];
-const eastInbound = spline([0, -125], [[[0, -212], [45, -281], eastJunction]]);
+// Join the river above Mercedes Canal, behind the shores of Pier North.
+const eastJunction = [133, -370];
+const eastInbound = spline([0, -125], [
+  [[0, -180], [-8, -252], [3, -281]],
+  [[19, -338], [73, -370], eastJunction]
+]);
 const eastArm = spline(eastJunction, [
-  [[232, -281], [315, -281], [348, -282]],
-  [[434, -285], [471, -338], [468, -408]],
-  [[465, -457], [429, -491], [432, -554]],
-  [[436, -627], [505, -674], [504, -752]],
+  [[232, -370], [315, -370], [348, -371]],
+  [[429, -374], [471, -425], [468, -475]],
+  [[465, -521], [429, -541], [432, -594]],
+  [[436, -650], [505, -681], [504, -752]],
   [[504, -817], [494, -862], [494, -927]],
   [[494, -1014], [463, -1088], [412, -1088]]
 ]);
-const eastExit = spline(eastJunction, [[[49, -281], [-13, -329], [-15, -440]]]);
+const eastExit = spline(eastJunction, [[[49, -370], [-13, -412], [-15, -521]]]);
 export const EAST_CUT_COURSE = [...eastInbound, ...eastArm.slice(1)];
 export const EAST_OUTBOUND_COURSE = [...eastArm.slice().reverse(), ...eastExit.slice(1)];
 export const BASIN_TURN = eastArm.at(-1);
@@ -47,20 +51,20 @@ export const INNER_BASIN_MOUTH = coursePoint(marinaApproach, marinaApproach.leng
 
 export const WEST_CUT_COURSE = Array.from({ length: 17 }, (_, i) => [-35 - i * 19, WEST_CUT_Y]);
 
-const westPocket = spline([-48, -284], [
-  [[-103, -284], [-190, -279], [-241, -294]],
-  [[-298, -311], [-311, -355], [-318, -406]],
+const westPocket = spline([-48, -337], [
+  [[-103, -337], [-190, -332], [-241, -350]],
+  [[-298, -365], [-311, -381], [-318, -420]],
   [[-322, -452], [-361, -482], [-420, -486]]
 ]);
-const southWestInlet = spline([-38, 234], [
-  [[-104, 234], [-173, 236], [-233, 232]],
-  [[-282, 231], [-304, 288], [-355, 288]],
-  [[-393, 288], [-435, 263], [-469, 266]]
+const southWestInlet = spline([-38, 320], [
+  [[-104, 320], [-173, 322], [-233, 318]],
+  [[-282, 317], [-304, 374], [-355, 374]],
+  [[-393, 374], [-435, 349], [-469, 352]]
 ]);
-const southEastInlet = spline([43, 213], [
-  [[111, 211], [181, 200], [247, 207]],
-  [[298, 213], [306, 247], [331, 270]],
-  [[343, 291], [366, 294], [398, 293]]
+const southEastInlet = spline([43, 314], [
+  [[111, 312], [181, 303], [247, 305]],
+  [[298, 307], [319, 325], [345, 337]],
+  [[363, 344], [380, 344], [398, 344]]
 ]);
 
 // Deep lanes are narrower than navigable water and taper at the back walls.
@@ -82,25 +86,25 @@ function channelOutline(track, width) {
   return [...sides[0], ...sides[1].reverse()];
 }
 
-function keepNorthOf(ring, limit) {
+function cutBeyondFrontage(ring, limit, direction) {
+  const beyond = y => (y - limit) * direction >= 0;
   return ring.flatMap(([x, y], i) => {
     const [nx, ny] = ring[(i + 1) % ring.length];
-    const crosses = (y <= limit) !== (ny <= limit);
-    return [...(y <= limit ? [[x, y]] : []),
-      ...(crosses ? [[x + (nx - x) * (limit - y) / (ny - y), limit]] : [])];
+    return [...(beyond(y) ? [[x, y]] : []),
+      ...(beyond(y) !== beyond(ny) ? [[x + (nx - x) * (limit - y) / (ny - y), limit]] : [])];
   });
 }
 
+// Keep fictional cuts off the surveyed waterfront and its southern approach.
 const canalWater = [
-  keepNorthOf(channelOutline(EAST_CUT_COURSE, 74), -222),
-  keepNorthOf(channelOutline(eastExit, 70), -230),
-  channelOutline(westPocket, 51),
-  channelOutline(southWestInlet, 48),
-  channelOutline(southEastInlet, 53),
-  roundedShore([[130,242],[253,242],[353,339],[352,371],[269,373],[128,281]], 15),
+  cutBeyondFrontage(channelOutline(EAST_CUT_COURSE, 74), -260, -1),
+  cutBeyondFrontage(channelOutline(eastExit, 70), -260, -1),
+  cutBeyondFrontage(channelOutline(westPocket, 51), -260, -1),
+  cutBeyondFrontage(channelOutline(southWestInlet, 48), 260, 1),
+  cutBeyondFrontage(channelOutline(southEastInlet, 48), 260, 1),
   roundedShore([[-485,-553],[-343,-553],[-281,-474],[-331,-417],[-477,-422]], 32),
-  roundedShore([[-527,217],[-414,216],[-387,290],[-425,336],[-517,329]], 38),
-  roundedShore([[324,234],[453,234],[467,326],[434,380],[317,379],[305,308]], 35),
+  roundedShore([[-527,303],[-414,302],[-387,376],[-425,422],[-517,415]], 38),
+  roundedShore([[327,293],[453,293],[469,351],[434,408],[320,405],[305,356]], 31),
   roundedShore([[-566,-1073],[-400,-1078],[-362,-1006],[-392,-946],[-562,-940]], 34)
 ];
 
@@ -155,8 +159,8 @@ export function townBerth(length, beam) {
 
 export const INSET_GUEST_BERTHS = [
   { id: 'west-pocket', name: 'West Pocket · Guest quay', dock: [-395,-535], heading: 0, length: 116, side: -1 },
-  { id: 'southwest-inlet', name: 'Southwest Inlet · Guest quay', dock: [-461,310], heading: 0, length: 88, side: 1 },
-  { id: 'southeast-marina', name: 'Southeast Marina · Guest quay', dock: [393,351], heading: 0, length: 99, side: 1 }
+  { id: 'southwest-inlet', name: 'Southwest Inlet · Guest quay', dock: [-461,396], heading: 0, length: 88, side: 1 },
+  { id: 'southeast-marina', name: 'Southeast Marina · Guest quay', dock: [393,383], heading: 0, length: 99, side: 1 }
 ];
 const sampleWaypoints = (track, step = 3) => [...track.filter((_, i) => i % step === 0), track.at(-1)];
 export const INLET_NAVIGATION = [
@@ -206,12 +210,12 @@ export function buildHarbourInlets(o) {
   o.boat(-353,-1099,0,26,6.8);
   o.boat(-559,-1099,0,24,6.2);
   o.pier(-454,-543,-336,-535);
-  o.pier(-506,310,-414,317);
-  o.pier(340,351,448,359);
+  o.pier(-506,396,-414,403);
+  o.pier(340,383,448,391);
   o.boat(-465,-469,90,30,6.5);
-  o.boat(-514,273,90,23,6.1);
-  o.boat(451,282,-90,29,6.9);
+  o.boat(-514,359,90,23,6.1);
+  o.boat(451,339,-90,29,6.9);
 
-  o.buoy(195, -346, 'green');
-  o.buoy(195, -224, 'red');
+  o.buoy(195, -435, 'green');
+  o.buoy(195, -312, 'red');
 }

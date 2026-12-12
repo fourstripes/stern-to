@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PIER_66, PIER_66_BRIDGE_FENDERS, pier66BridgePoint } from '../src/pier66.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
-import { localGowModel } from './helpers/local-gow-model.mjs';
+import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
+import { loadLuminanceModel } from '../src/luminance-model.js';
 
 async function pierGame(t) {
   const model = await localGowModel();
@@ -67,6 +68,47 @@ test('Pier 66 has one metre-scale harbour, a 125 ft bridge entrance and a clear 
   })()`);
   assert.equal(clear,true,'the selected yacht can clear the full span');
   assert.deepEqual(game.errors,[]);
+});
+
+test('Pier 66 guidance takes Gow and Big Bertha off the quay and through the opening without clipping the fenders', async t => {
+  const game = createGameHarness({ autoFrame: false });
+  t.after(() => game.close());
+  game.window.gow = await localGowModel();
+  game.window.bertha = await withLocalModelEnvironment(loadLuminanceModel);
+  game.run("importedModels.set('gow',gow);importedModels.set('luminance',bertha)");
+
+  for (const id of ['gow', 'luminance']) {
+    game.run(`setShip('${id}')`);
+    for (const event of ['arrival', 'departure']) {
+      game.select('challengeSel', 'pier66-' + event);
+      const result = game.read(`(() => {
+        const phases = [];
+        const stepDistance = 1.4, turnRadius = LEN * .38;
+        for(let i=0;i<1500;i++){
+          updateNavigation(.05);
+          const phase = navCache.key.split('|').at(-1);
+          if(phase!==phases.at(-1))phases.push(phase);
+          const [tx,ty] = target();
+          if(S.pierBridgeCleared&&phase==='b')return {phases,reached:true};
+          const bearing = Math.atan2(ty-S.y,tx-S.x);
+          const correction = Math.atan2(Math.sin(bearing-S.psi),Math.cos(bearing-S.psi));
+          if(phase!=='pier-off-dock')S.psi+=clamp(correction,-stepDistance/turnRadius,stepDistance/turnRadius);
+          const travelHeading = phase==='pier-off-dock'?bearing:S.psi;
+          const {x,y} = S;
+          S.x+=stepDistance*Math.cos(travelHeading);
+          S.y+=stepDistance*Math.sin(travelHeading);
+          checkPier66Bridge(x,y);
+          const hull = ownPoly();
+          const contact = obstacles.find(o=>!o.tr&&Math.hypot(o.cx-S.x,o.cy-S.y)<o.r+LEN/2+3&&sat(hull,o.p));
+          if(contact)return {phases,contact:[contact.kind,contact.cx,contact.cy],position:[S.x,S.y]};
+        }
+        return {phases,reached:false};
+      })()`);
+      assert.equal(result.reached, true, id + ' ' + event + ' ' + JSON.stringify(result));
+      if(event==='arrival')assert.deepEqual(result.phases,['bridge-align','bridge','b'],id+' arrival');
+      else assert.deepEqual(result.phases.filter(phase=>phase!=='bridge-align'),['pier-off-dock','bridge','b'],id+' departure');
+    }
+  }
 });
 
 test('Pier 66 Departure starts made fast and needs the bridge and released lines to finish', async t => {

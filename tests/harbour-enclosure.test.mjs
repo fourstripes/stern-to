@@ -15,8 +15,8 @@ const centre = indexAt([0, -500]);
 const inlets = [
   ['Town Landing', [-474, -1050]],
   ['West Pocket', [-420, -485]],
-  ['Southwest Inlet', [-467, 273]],
-  ['Southeast Marina', [395, 293]],
+  ['Southwest Inlet', [-467, 359]],
+  ['Southeast Marina', [395, 344]],
   ['Owner’s marina', [412, -1088]]
 ];
 
@@ -97,6 +97,8 @@ test('the widest yacht can follow the return cues from both coasts to Fuel quay'
   }))`);
   for (const route of routes) {
     assert.equal(route.reached, true, JSON.stringify(route));
-    assert.deepEqual(route.phases.slice(0, -1), ['offshore-rejoin', route.y < 0 ? 'north-reef' : 'reefin']);
+    const phases = route.phases.slice(0, -1).map(phase => phase.split('|').at(-1));
+    const expected = route.y < 0 ? ['offshore-rejoin', 'north-reef', 'bridge-align', 'bridge'] : ['offshore-rejoin', 'reefin'];
+    assert.deepEqual(phases, expected);
   }
 });
