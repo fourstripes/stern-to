@@ -1,6 +1,6 @@
 import { SHIPS } from './levels.js?v=20261212-basin-entry';
 import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
-import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-fort-lauderdale-docks';
+import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-voyage-flow';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
   from './fort-lauderdale-districts.js?v=20261212-fort-lauderdale-docks';

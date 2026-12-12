@@ -26,9 +26,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261210-lagoon-marks">
-<link rel="modulepreload" href="src/game.js?v=20261212-fort-lauderdale-docks">
+<link rel="modulepreload" href="src/game.js?v=20261212-voyage-flow">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261212-basin-entry">
+<link rel="stylesheet" href="assets/game.css?v=20261212-voyage-flow">
 <link rel="stylesheet" href="assets/helm.css?v=20261211-3">
 </head>
 <body>
@@ -66,6 +66,9 @@
       <span class="sr-only" id="yachtViewStatus" role="status" aria-atomic="true"></span>
       <button type="button" class="btn" id="pauseBtn" aria-pressed="false"><span class="helm-face" id="pauseLabel">Pause</span></button>
       <button type="button" class="btn" id="menuBtn"><span class="helm-face">Menu</span></button>
+    </div>
+    <div class="mission-guidance" id="missionGuidance" role="status" aria-atomic="true" hidden>
+      <b id="missionStage"></b><span id="missionCue"></span><span id="missionProgress" aria-hidden="true" hidden></span>
     </div>
   </header>
   <div id="toast" class="off" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -263,7 +266,7 @@
         <button class="btn" type="button" id="exploreMode" aria-pressed="false">Explore</button>
         <button class="btn" type="button" id="missionMode" aria-pressed="false">Mission</button>
       </div>
-      <div class="mstart" id="mStart" hidden><span>Mission from</span><button class="btn" data-k="0" aria-pressed="true">1 · Fuel</button><button class="btn" data-k="1">2 · Yard</button><button class="btn" data-k="2">3 · Owner</button><button class="btn" data-k="3">4 · Anchorage</button></div>
+      <div class="mstart" id="mStart" hidden><span>Start from</span><button class="btn" data-k="0" aria-pressed="true">Offshore</button><button class="btn" data-k="1">After fuel</button><button class="btn" data-k="2">After yard</button><button class="btn" data-k="3">Owner aboard</button></div>
       <div class="conds">
         <label for="cW">Wind <b id="cWv">5 kn</b><input type="range" id="cW" min="0" max="30" step="1" value="5"></label>
         <label for="cD">From <b id="cDv">W</b><input type="range" id="cD" min="0" max="345" step="15" value="270"></label>
@@ -331,7 +334,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261212-fort-lauderdale-docks"></script>
+<script type="module" src="src/main.js?v=20261212-voyage-flow"></script>
 
 
 </body>

@@ -6,7 +6,7 @@ import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, ru
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261212-basin-entry';
 import { harbourCanalRun, harbourCanalGuide } from './harbour-canal-run.js?v=20261212-fort-lauderdale-docks';
 import { measureCourse, coursePoint, coursePose, courseProgress } from './harbour-course.js?v=20261212-compact-harbour';
-import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261212-fort-lauderdale-docks';
+import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261212-voyage-flow';
 import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, INNER_BASIN_START, INNER_BASIN_MOUTH, INLET_DEPTH_ROUTES, inBasinTurningWater } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
 import { NORTH_REEF_PASS, NORTH_REEF_AHEAD_Y, NORTH_REEF_OFFSHORE_Y, NORTH_REEF_HALF_WIDTH, NORTH_REEF_MARKS, northReefChannelEdge, northReefDepth } from './north-reef.js?v=20261212-enclosed-harbour';
 import { southReefShelfDepth, reefShelfSeawardY } from './reef-layout.js?v=20261212-enclosed-harbour';
@@ -16,7 +16,7 @@ import { hullSections } from './yacht-geometry.js?v=20261212-perf';
 import { standardYachtProportions, standardUpperHeight } from './standard-yacht-proportions.js?v=20261212-compact-harbour';
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
 import { createPier66Scene } from './pier66-scene.js?v=20261212-fort-lauderdale-docks';
-import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261212-fort-lauderdale-docks';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261212-voyage-flow';
 import { FORT_LAUDERDALE_DISTRICTS, FORT_LAUDERDALE_GUEST_DOCKS } from './fort-lauderdale-districts.js?v=20261212-fort-lauderdale-docks';
 import { createFortLauderdaleScenery, createHarbourLaunch } from './fort-lauderdale-scenery.js?v=20261211-12';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261212-enclosed-harbour';
@@ -594,13 +594,46 @@ function homeHands(){
   }
 }
 function setStop(i){
-  // Finish repair work with the all-lines action selected, even if one
-  // line was being trimmed during service. Nothing casts off on its own.
-  if(stops[i-1]?.yardExit){releaseMooringInputs('haul');sel=-1;}
+  releaseMooringInputs('haul');sel=-1;
+  Object.assign(S,{stage:i,svc:null,inPos:false,hold:0,basinApproach:0,basinExit:0,
+    marinaCourseDone:false,bridgeAligned:false,fuelClear:false,yardAligned:false,yardWarning:null});
   setMissionOcean(i);
-  slip=stops[i].slip;S.inPos=false;S.hold=0;S.basinApproach=0;S.basinExit=0;S.marinaCourseDone=false;buildSlipMarker();homeHands();
+  slip=stops[i].slip;
+  buildSlipMarker();homeHands();resetNavigation();hudLast=-Infinity;
 }
-function yardDeparture(){
+// Leave the two working boats at the yard entrance astern before turning.
+const yardTurnClearance=()=>Math.max(100,Math.hypot(LEN,BEAM)/2+18);
+function yardMouthWaypoint(exit){
+  const distance=yardTurnClearance()+12;
+  return [exit.x+distance*Math.cos(exit.heading),exit.y+distance*Math.sin(exit.heading)];
+}
+function yardArrivalPoint(berth){
+  const exit=berth?.yardExit;
+  if(!exit||S.mode!=='arrive'||S.yardAligned)return null;
+  const cs=Math.cos(exit.heading),sn=Math.sin(exit.heading);
+  const x=S.x-exit.x,y=S.y-exit.y;
+  if(x*cs+y*sn<yardTurnClearance()+16&&Math.abs(y*cs-x*sn)<5){S.yardAligned=true;return null;}
+  return yardMouthWaypoint(exit);
+}
+function fuelStandOff({x,y,h}){
+  const cs=Math.cos(h),sn=Math.sin(h);
+  const dx=S.x-x,dy=S.y-y,clearance=LEN*.5+5;
+  return {along:dx*cs+dy*sn,across:dx*sn-dy*cs,clearance,point:[x+sn*clearance,y-cs*clearance]};
+}
+function fuelArrivalPoint(berth){
+  if(!stops||berth.role!=='fuel'||S.fuelAligned)return null;
+  const {along,across,clearance,point}=fuelStandOff(berth.slip);
+  if(Math.abs(along)<7&&across<clearance+7){S.fuelAligned=true;return null;}
+  return point;
+}
+function fuelDeparturePoint(){
+  const previous=stops?.[S.stage-1];
+  if(previous?.role!=='fuel'||S.fuelClear)return null;
+  const {along,across,clearance,point}=fuelStandOff(previous.slip);
+  if(across>=clearance-3||Math.abs(along)>previous.slip.len*.55){S.fuelClear=true;return null;}
+  return point;
+}
+function yardDeparture(requireTurningRoom=true){
   const previous=stops?.[S.stage-1]??(S.mode==='depart'?layout:null),exit=previous?.yardExit;
   if(!exit)return null;
   const cs=Math.cos(exit.heading),sn=Math.sin(exit.heading);
@@ -608,14 +641,17 @@ function yardDeparture(){
   const along=outward(S.x,S.y);
   const across=-(S.x-exit.x)*sn+(S.y-exit.y)*cs;
   const start=outward(previous.slip.x,previous.slip.y)-.6*previous.slip.len;
-  if(along<start||along>Math.hypot(LEN,BEAM)/2+3||Math.abs(across)>exit.halfWidth+BEAM/2)return null;
-  return ownPoly().every(([x,y])=>outward(x,y)>3)?null:previous;
+  const clearance=requireTurningRoom?yardTurnClearance():Math.hypot(LEN,BEAM)/2+3;
+  if(along<start||along>clearance||Math.abs(across)>exit.halfWidth+BEAM/2)return null;
+  if(!requireTurningRoom&&ownPoly().every(([x,y])=>outward(x,y)>3))return null;
+  return previous;
 }
 const yardAhead=exit=>Math.cos(S.psi-exit.heading)>0;
 const yardExitDirection=exit=>yardAhead(exit)?'Go straight out ahead':'Back straight out';
 function missionDepartureHint(){
   const berth=yardDeparture();
   if(berth)return 'let go all lines, then '+yardExitDirection(berth.yardExit).toLowerCase();
+  if(stops?.[S.stage-1]?.role==='fuel')return 'let go all lines and ease clear of the fuel dock';
   return stops?.[S.stage-1]?.approach?'let go and head straight out between the fingers':'let go and follow the arrow';
 }
 function warnYardDeparture(){
@@ -771,8 +807,11 @@ function updateNavigation(dt=0){
   if(innerBasinArrival()&&inBasinTurningWater(S.x,S.y))S.marinaEntered=S.marinaCourseDone=true;
   const arrival=enterBasin?inletCourseCue(marinaArrival):null;
   const basin=enterBasin&&!arrival?basinApproachPoint(berth):null;
+  const yardEntry=yardArrivalPoint(berth);
+  const fuelEntry=fuelArrivalPoint(berth);
   const destination=toBridge?pier66BridgePoint(0,S.mode==='depart'?69:-69):
-    S.mode==='depart'?departureGoal():mz?[mz.x,mz.y]:arrival?.point||basin||[slip.x,slip.y];
+    S.mode==='depart'?departureGoal():mz?[mz.x,mz.y]:fuelEntry||yardEntry||arrival?.point||basin||[slip.x,slip.y];
+  const fuelOff=fuelDeparturePoint();
   const yard=yardDeparture()?.yardExit;
   const basinExit=basinDeparturePoint();
   const bridgeHolding=S.bridgeAligned&&Math.abs(bridgeAcross(S.x,S.y))<bridgeProtectedDistance();
@@ -807,11 +846,10 @@ function updateNavigation(dt=0){
     navCache.finalTarget=destination;navCache.blocked=false;return;
   }
   const pierOff=pier66CastOff();
-  const bridge=!(yard||basinExit||northOutbound||outbound||pierOff)&&bridgeNavigation(destination,toBridge);
-  const yardLead=Math.max(35,LEN*.5+15);
-  const goal=yard?[yard.x+yardLead*Math.cos(yard.heading),yard.y+yardLead*Math.sin(yard.heading)]:
+  const bridge=!(fuelOff||yard||basinExit||northOutbound||outbound||pierOff)&&bridgeNavigation(destination,toBridge);
+  const goal=fuelOff||(yard&&yardMouthWaypoint(yard))||
     basinExit?.point||pierOff||bridge?.point||(northOutbound?northApproach:outbound?[0,758]:destination);
-  const phase=yard?'yard':basinExit?'marina-exit-'+S.basinExit:pierOff?'pier-off-dock':(bridge?.phase||
+  const phase=fuelOff?'fuel-off-dock':yard?'yard':yardEntry?'yard-align':fuelEntry?'fuel-align':basinExit?'marina-exit-'+S.basinExit:pierOff?'pier-off-dock':(bridge?.phase||
     (northOutbound?'north-approach':outbound?'reef-out':mz?'z':arrival?'marina-approach':basin?'basin-'+S.basinApproach:'b'));
   const key=lvI+'|'+shipId+'|'+S.stage+'|'+S.mode+'|'+phase;
   const here=[S.x,S.y],clearance=BEAM*.5+.6;
@@ -1394,9 +1432,9 @@ function step(dt){
     if(anchStop?anchOK:lined&&still&&nFast>=2){
       S.svc+=dt;if(S.stage===1){S.listV=(S.listV||0)*Math.max(0,1-dt*.6);const repaired=Math.min(S.damage,dt*100/stops[1].dur);S.damage-=repaired;S.dmgBank+=repaired;S.fire=null;S.wreck=false;} // retain repaired damage in the score across interrupted visits
       if(S.svc>=stops[S.stage].dur){
-        const was=stops[S.stage];S.svc=null;S.stage++;
-        if(S.stage>=stops.length){S.stage=stops.length-1;S.done=true;S.cineT=0;startNight();}
-        else{setStop(S.stage);toast(was.done+' · next: '+stops[S.stage].name+' · '+missionDepartureHint(),4600);}
+        const was=stops[S.stage],next=S.stage+1;
+        if(next===stops.length){S.svc=null;S.done=true;S.cineT=0;startNight();}
+        else{setStop(next);toast(was.done+' · next: '+stops[next].name+' · '+missionDepartureHint(),4600);}
       }
     }else{S.svc=null;toast(anchStop?'Anchor dragging · reset it in the box':'Interrupted · make her fast again',2000);}
   }
@@ -4168,8 +4206,8 @@ function fxUpdate(dt){
     }
   }
   {
-    const {x,y,rails:[low,high]}=stops[1].service,work=S.stage===1&&svc;
-    crane.position.set(x+(work?7*Math.sin(T*.36):0),0,(low+high)/2);
+    const {x,y,gantryX=x,rails:[low,high]}=stops[1].service,work=S.stage===1&&svc;
+    crane.position.set(gantryX+(work?7*Math.sin(T*.36):0),0,(low+high)/2);
     crane.scale.z=(high-low)/23;
     yardCrew.forEach((figure,i)=>{
       const station=x+(i-1)*11;
@@ -4277,7 +4315,7 @@ function advanceMissionEnvironment(dt){
     if(S.cineT>=(reduceMotion?0:ANCHORAGE_REVEAL_TIME)&&!S.cineDone){S.cineDone=true;finish('mission');refreshModalState();}
   }
   if(S.nightOn&&S.night>=1)S.calmT=(S.calmT||0)+dt;
-  const shelteredBerth=yardDeparture()?.slip??slip,blend=1-Math.exp(-dt*.3);
+  const shelteredBerth=yardDeparture(false)?.slip??slip,blend=1-Math.exp(-dt*.3);
   shC.x+=(shelteredBerth.x-shC.x)*blend;shC.y+=(shelteredBerth.y-shC.y)*blend;U.uSlip.value.set(shC.x,shC.y,GEO);
 }
 /* a single gull wheels wide over the harbour by day: one instanced draw, wings flap and glide */
@@ -4973,6 +5011,44 @@ function updateMooringUI(){
     $('actFill').style.width=Math.min(100,tn/(67e3*LK)*100)+'%';$('actFill').style.background=lines.some(l=>l.strain>.35)?'var(--port)':'var(--accent)';const nm=$('actName');if(nm.textContent!==tx)nm.textContent=tx;
     $('hvBtn').classList.toggle('on',haul>0);$('slBtn').classList.toggle('on',haul<0);}
 }
+const missionStopNames=['Fuel dock','Shipyard','Owner pickup','Island anchorage'];
+function missionNavCue(marinaCue){
+  const key=navCache.key,stop=stops[S.stage],attached=lines.some(line=>line.state!=='stowed');
+  if(S.done)return 'Anchorage secured';
+  if(S.svc!=null)return stop.doing;
+  if(key.endsWith('|fuel-off-dock'))return attached?'Release lines, then ease off the fuel dock':'Ease clear of the fuel dock before turning';
+  const yard=yardDeparture();
+  if(yard){
+    const direction=yardExitDirection(yard.yardExit);
+    return attached?'Release lines, then '+direction.toLowerCase():direction;
+  }
+  if(S.inPos&&!stop.anchor)return 'Stop and make fast with two lines';
+  if(navCache.blocked)return 'Make room to rejoin the route';
+  if(key==='reefin'||key==='offshore-rejoin')return 'Enter the south reef pass';
+  if(key.endsWith('|bridge-align'))return 'Line up with 17th Street Bridge';
+  if(key.endsWith('|bridge'))return 'Hold the bridge centreline';
+  if(key.endsWith('|fuel-align'))return 'Line up off the fuel dock';
+  if(key.endsWith('|yard-align'))return 'Line up outside the shipyard';
+  if(key==='north-reef'||key.endsWith('|north-approach'))return 'Follow the north reef pass';
+  if(marinaCue)return attached&&key.includes('marina-exit-')?'Release lines, then head straight out':marinaCue;
+  if(attached&&S.stage>0)return 'Release the lines and follow the arrow';
+  if(stop.anchor){
+    if(S.anchors.length)return anchorageStatus().status;
+    return Math.hypot(S.x-slip.x,S.y-slip.y)<LEN*.6+slip.len/2?'Drop anchor inside the marked circle':'Continue to the island anchorage';
+  }
+  if(stop.role==='yard')return 'Enter '+slip.name;
+  return stop.role==='fuel'?'Match the dock heading, then ease alongside':'Back stern-to into the marked berth';
+}
+function showMissionGuidance(cue){
+  const guidance=$('missionGuidance'),show=Boolean(stops&&state==='play');
+  if(guidance.hidden===show){guidance.hidden=!show;invalidateLayout();}
+  if(!show)return;
+  setReadoutText($('missionStage'),`${S.stage+1}/${stops.length} · ${missionStopNames[S.stage]}`);
+  setReadoutText($('missionCue'),cue);
+  const progress=$('missionProgress');
+  progress.hidden=S.svc==null;
+  if(!progress.hidden)setReadoutText(progress,Math.floor(S.svc/stops[S.stage].dur*100)+'%');
+}
 function hud(){
   {const sb=$('secureBtn'),lbl=reefRun?'Safe passage':'All secure';if(sb.textContent!==lbl)sb.textContent=lbl;const show=state==='play'&&!!S.secureReady&&!S.done&&S.mode!=='depart';if(sb.hidden===show){sb.hidden=!show;invalidateLayout&&invalidateLayout();}}
   hudFast();const now=performance.now();if(now-hudLast<1000/15)return;hudLast=now;
@@ -5014,8 +5090,10 @@ function hud(){
       navCache.key.includes('marina-exit-')?'Marina exit':
       navCache.key.includes('marina-approach')?'East S-bend':navCache.key.includes('|basin-')?berthTurn:
       backingIntoBasin&&!S.inPos?'Back in stern-to':'';
-    let label=navCache.key.endsWith('|z')?'Drop zone':'Berth';
-    if(reefRun)label='The pass';
+    const yardLineup=navCache.key.endsWith('|yard-align');
+    let label=navCache.key.endsWith('|z')?'Drop zone':yardLineup?'Line up outside the shipyard':'Berth';
+    if(stops)label=missionNavCue(marinaCue);
+    else if(reefRun)label='The pass';
     else if(canalRun)label=toGate?'Gate '+(S.canalGate+1)+'/'+canalRoute.gates.length:
       westCutRun?slip.name:toBasin?berthTurn:S.inPos?slip.name:'Back in stern-to';
     else if(innerStage)label=innerStage==='inlet'?'Harbour entrance':innerStage==='turn'?berthTurn:'Back in stern-to';
@@ -5024,12 +5102,7 @@ function hud(){
     else if(navCache.key.endsWith('|bridge')||navCache.key.endsWith('|bridge-align'))label='17th Street Bridge';
     else if(pier||explore)label=S.mode==='free'?'Clear':
       leavingPier?'South channel':explore?slip.name:'Face dock';
-    else if(stops){
-      const stop=stops[S.stage];
-      label=S.svc!=null?stop.doing+' '+Math.round(S.svc/stop.dur*100)+'%':yardDeparture()?yardExitDirection(yardDeparture().yardExit):
-        navCache.key==='north-reef'||navCache.key.endsWith('|north-approach')?'North reef':
-        marinaCue||stop.name;
-    }else if(marinaCue)label=marinaCue;
+    else if(marinaCue)label=marinaCue;
     else if(S.mode==='depart')label=S.voyage?'To '+nextName():'Way out';
     if(state==='play'&&label.startsWith('Slow ·')&&label!==S.marinaTurnNotice){
       S.marinaTurnNotice=label;
@@ -5037,12 +5110,14 @@ function hud(){
     }
     const nl=$('navL');
     setReadoutText(nl,label);
+    showMissionGuidance(label);
     if(label==='Ease off the quay')setReadoutAttribute(nl,'data-compact','Off quay');
     else if(innerStage)setReadoutAttribute(nl,'data-compact',innerStage==='inlet'?'Inlet':innerStage==='turn'?'Turn':'Slip');
+    else if(yardLineup&&!stops)setReadoutAttribute(nl,'data-compact','Line up');
     else if(nl.hasAttribute('data-compact'))nl.removeAttribute('data-compact');
     const metres=Math.round(cueDistance);
     const distance=$('navD');
-    setReadoutText(distance,metres+' m');
+    setReadoutText(distance,stops&&navCache.blocked?'—':metres+' m');
     if(toGate){
       setReadoutAttribute(distance,'data-gate',(S.canalGate+1)+'/'+canalRoute.gates.length);
       setReadoutAttribute(distance,'aria-label',label+' · '+metres+' m');
@@ -6065,7 +6140,8 @@ $('cS').oninput=e=>{
 let missionStart=0;
 document.querySelectorAll('#mStart .btn').forEach(b=>b.onclick=()=>{missionStart=+b.dataset.k;document.querySelectorAll('#mStart .btn').forEach(x=>x.setAttribute('aria-pressed',x===b));});
 function jumpStage(k){
-  const pv=stops[k-1].slip;S.stage=k;setStop(k);S.x=pv.x;S.y=pv.y;S.psi=pv.h;S.u=S.v=S.r=0;S.legT0=S.t;cam.x=S.x;cam.y=S.y;mooredStart();
+  const pv=stops[k-1].slip;S.x=pv.x;S.y=pv.y;S.psi=pv.h;S.u=S.v=S.r=0;S.legT0=S.t;cam.x=S.x;cam.y=S.y;
+  setStop(k);mooredStart();
   shC.x=pv.x;shC.y=pv.y;setWaves();
   toast(stops[k-1].done+' · next: '+stops[k].name+' · '+missionDepartureHint(),3200);
 }
@@ -6157,7 +6233,9 @@ function startVoyage(){
   exitYachtView();
   resetOverview();$('menu').hidden=true;$('help').hidden=true;$('result').hidden=true;
   reset();state='play';acc=0;setPaused(false,false);refreshModalState(glc);
-  toast(canalRun?canalRoute.sub:explore?'Fort Lauderdale · '+slip.name:reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);if(stops&&missionStart>0)jumpStage(missionStart);syncWakeLock();invalidateFrame();plays('hit');
+  if(stops&&missionStart>0)jumpStage(missionStart);
+  else if(!stops)toast(canalRun?canalRoute.sub:explore?'Fort Lauderdale · '+slip.name:reefRun?'Reef run · turn into the marked pass, wiggle through the reef and out to the circle at sea':LV.sub,3200);
+  syncWakeLock();invalidateFrame();plays('hit');
 }
 let paused=false,hold=false,resumeOnReturn=false;
 function setPaused(value,announce=true){

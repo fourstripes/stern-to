@@ -25,11 +25,14 @@ const fuelNeighbours = [
 // The 102 m position stays on the original repair quay. The two faces of
 // the long centre finger serve the fleet's widest and intermediate yachts.
 const yardFaces = [
-  { name: 'Shipyard · Slip 1', edge: [402, 682], length: 70, side: 1, rails:[638,684] },
-  { name: 'Shipyard · Slip 2', edge: [389, 640], length: 104, side: 1, rails:[638,678] },
-  { name: 'Shipyard · Slip 3', edge: [348, 580], length: 120, side: 1, rails:[578,635] },
-  { name: 'Shipyard · Slip 4', edge: [354, 633], length: 160, side: -1, rails:[578,635] }
+  { name: 'Shipyard · Slip 1', edge: [402, 682], length: 70, side: 1 },
+  { name: 'Shipyard · Slip 2', edge: [389, 640], length: 104, side: 1 },
+  { name: 'Shipyard · Slip 3', edge: [348, 580], length: 120, side: 1 },
+  { name: 'Shipyard · Slip 4', edge: [354, 633], length: 160, side: -1 }
 ];
+// The yard gantry runs on the dry apron by the sheds. The crew works on the
+// assigned dock and the water between the fingers stays free overhead.
+const yardGantry = { gantryX: 470, rails: [694, 720] };
 
 const medWall = 204;
 const medStations = [438, 530, 490];
@@ -84,10 +87,10 @@ export function challengeLayout(role, shipId) {
     return { slip, start: [64, y + L + 59, -90] };
   }
   if (role === 'yard') {
-    const { name, edge, length, side, rails } = yardFaces[tier];
+    const { name, edge, length, side } = yardFaces[tier];
     const slip = alongside(name, edge, west, length, B, side);
     return { slip, start: [65, slip.y, 0], yardExit: { x: 220, y: slip.y, heading: west, halfWidth: 19 },
-      service:{x:edge[0],y:edge[1]-2*side,rails} };
+      service:{x:edge[0],y:edge[1]-2*side,...yardGantry} };
   }
   if (role === 'inner') {
     const [x, y, heading] = INNER_BASIN_START;
