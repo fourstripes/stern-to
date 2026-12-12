@@ -393,8 +393,6 @@ kbd{font-family:var(--display);font-weight:600;font-size:12px;color:var(--ink);b
   .nav svg{width:16px;height:16px;flex:none}
   .nav b[data-compact]{display:block;font-size:0}
   .nav b[data-compact]::after{content:attr(data-compact);font-size:11px}
-  #navD[data-gate]{font-size:0}
-  #navD[data-gate]::after{content:attr(data-gate);font-size:11px}
   .hud-actions{gap:4px}
 }
 .hud:has(.mission-guidance:not([hidden])){flex-wrap:wrap}

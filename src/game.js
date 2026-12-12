@@ -4,21 +4,21 @@ import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, r
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261212-perf';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, runningWashStrength, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261212-compact-harbour';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261212-island-anchorage';
-import { harbourCanalRun, harbourCanalGuide } from './harbour-canal-run.js?v=20261212-fort-lauderdale-docks';
+import { harbourCanalRun } from './harbour-canal-run.js?v=20261212-berth-guidance';
 import { measureCourse, coursePoint, coursePose, courseProgress } from './harbour-course.js?v=20261212-compact-harbour';
-import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261212-island-anchorage';
-import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, INNER_BASIN_START, INNER_BASIN_MOUTH, INLET_DEPTH_ROUTES, inBasinTurningWater } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
+import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261212-berth-guidance';
+import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, INNER_BASIN_START, INLET_DEPTH_ROUTES, inBasinTurningWater } from './harbour-inlets.js?v=20261212-berth-guidance';
 import { NORTH_REEF_PASS, NORTH_REEF_AHEAD_Y, NORTH_REEF_OFFSHORE_Y, NORTH_REEF_HALF_WIDTH, NORTH_REEF_MARKS, northReefChannelEdge, northReefDepth } from './north-reef.js?v=20261212-island-anchorage';
 import { MISSION_ANCHORAGE, ANCHORAGE_SHORTCUT, ANCHORAGE_ISLAND_OUTLINE, anchorageShelter } from './mission-anchorage.js?v=20261212-island-anchorage';
 import { southReefShelfDepth, reefShelfSeawardY } from './reef-layout.js?v=20261212-enclosed-harbour';
-import { buildHarbourBathymetry } from './harbour-bathymetry.js?v=20261212-island-anchorage';
+import { buildHarbourBathymetry } from './harbour-bathymetry.js?v=20261212-berth-guidance';
 import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
 import { hullSections } from './yacht-geometry.js?v=20261212-perf';
 import { standardYachtProportions, standardUpperHeight } from './standard-yacht-proportions.js?v=20261212-compact-harbour';
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
-import { createPier66Scene } from './pier66-scene.js?v=20261212-fort-lauderdale-docks';
-import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261212-island-anchorage';
-import { FORT_LAUDERDALE_DISTRICTS, FORT_LAUDERDALE_GUEST_DOCKS } from './fort-lauderdale-districts.js?v=20261212-fort-lauderdale-docks';
+import { createPier66Scene } from './pier66-scene.js?v=20261212-berth-guidance';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261212-berth-guidance';
+import { FORT_LAUDERDALE_DISTRICTS, FORT_LAUDERDALE_GUEST_DOCKS } from './fort-lauderdale-districts.js?v=20261212-berth-guidance';
 import { createFortLauderdaleScenery, createHarbourLaunch } from './fort-lauderdale-scenery.js?v=20261211-12';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261212-island-anchorage';
 
@@ -70,7 +70,6 @@ const northApproach=coursePoint(northFairway,53);
 const anchorageCourse=measureCourse(ANCHORAGE_SHORTCUT);
 const marinaArrival=measureCourse(EAST_CUT_COURSE);
 const marinaDeparture=measureCourse(EAST_OUTBOUND_COURSE);
-const marinaMouthStation=courseProgress(marinaArrival,...INNER_BASIN_MOUTH);
 const innerDepartureEnd=courseProgress(marinaDeparture,INNER_BASIN_START[0],INNER_BASIN_START[1]);
 const RUN_A=[0,700,90];
 const SOUTH_REEF_FINISH_Y=1780;
@@ -563,9 +562,8 @@ function reset(keepTraffic=false){
   const [x,y,heading]=scenarioStart();
   tideV=explore?.85/KN:LV.pier66?rollPier66Current():(Math.random()<.5?-1:1)*(.45+.5*Math.random());
   S={x,y,stage:0,svc:null,dmgBank:0,mode:departure?'depart':'arrive',voyage:false,legT0:0,legHits0:0,passing:false,fend:0,fendN:[0,0],fStress:[0,0],fSq:[0,0],fPop:Array(fenderStations().length*2).fill(0),boom:null,bowX:previewHull()?importedBowHome():19.5,bowSide:-1,weigh:{'-1':0,'0':0,'1':0},anchors:[],anchSel:0,anchorCmd:false,fire:null,done:false,wreck:false,psi:heading*D2R,u:0,v:0,r:0,lever:[0,0],rpm:[0,0],gear:[0,0],clutch:[0,0],shiftTarget:[0,0],bumpOwned:[false,false],thr:0,thrSet:0,thrAct:0,sternThr:0,sternThrAct:0,rud:0,
-     damage:0,hits:0,t:0,hold:0,inPos:false,lastTouch:-9,roll:0,shake:0,basinApproach:0,basinExit:0,marinaCourseDone:false,marinaEntered:false,
+     damage:0,hits:0,t:0,hold:0,inPos:false,lastTouch:-9,roll:0,shake:0,basinApproach:0,basinExit:0,marinaCourseDone:false,
      enginesRunning:true,stabilisersOut:false,stabiliserTravel:0};
-  if(canalRun)S.canalGate=0;
   if(reefRun)S.reefGate=0;
   parts=[];$('rud').value=0;cam.x=S.x;cam.y=S.y;
   lines=LINE_DEF.map((d,i)=>({i,name:d[0],kind:d[3],a:d[1]*SL,b:d[2]*SB,state:'stowed',bol:null,L0:0,t:0,ten:0,strain:0,fx:S.x,fy:S.y,ready:false,dist:999,prog:0,reach:0,good:false}));S.bowY=0;sel=-1;haul=0;anchorHold=null;$('result').hidden=true;
@@ -707,18 +705,17 @@ function reefGuide(direction){
   const coral=33*Math.exp(-(((y-coralCentre)/85)**2))*ssm(1180,1240,y);
   return [bend+side*coral,y];
 }
-function innerBasinArrival(){
-  return LV.role==='inner'&&S.mode==='arrive'&&!S.done&&!S.wreck;
-}
-function innerBasinStage(){
-  if(!innerBasinArrival())return '';
-  return !S.marinaEntered?'inlet':S.basinApproach<layout.approach.length?'turn':'berth';
+const guidedDockingArrival=()=>(canalRun||LV.role==='inner')&&S.mode==='arrive'&&!S.done&&!S.wreck;
+function inBasinLane({approach,basinHalfWidth}){
+  return Math.abs(S.x-slip.x)<basinHalfWidth-BEAM/2&&S.y>=approach.at(-1)[1]&&S.y<=slip.y+5;
 }
 function basinApproachPoint(berth){
   const { approach, basinHalfWidth }=berth;
-  // A skipper already inside the approach lane can pick up the berth cue directly.
-  const inLane=basinHalfWidth&&Math.abs(S.x-slip.x)<basinHalfWidth-BEAM/2&&S.y>=approach.at(-1)[1]&&S.y<=slip.y;
-  if(inLane)S.basinApproach=approach.length;
+  // Use the player's position to recognise a legal approach or a berth already reached.
+  const offQuay=westCutRun&&(
+    Math.abs(S.x-slip.x)<Math.max(5,BEAM*.3)&&Math.abs(S.y-slip.y)<=Math.abs(approach[0][1]-slip.y)+BEAM||
+    Math.hypot(S.x-slip.x,S.y-slip.y)<BEAM*.7);
+  if(basinHalfWidth&&inBasinLane(berth)||offQuay)S.basinApproach=approach.length;
   const next=approach[S.basinApproach];
   if(next&&Math.hypot(S.x-next[0],S.y-next[1])<19)S.basinApproach++;
   return approach[S.basinApproach];
@@ -738,9 +735,8 @@ function inletCourseCue(course,end=course.length){
   if(S.marinaCourseDone)return null;
   const along=courseProgress(course,S.x,S.y),centre=coursePoint(course,along);
   const near=Math.hypot(S.x-centre[0],S.y-centre[1])<28+BEAM*.25;
-  if(near&&course===marinaArrival&&innerBasinArrival()&&along>=marinaMouthStation-8)S.marinaEntered=true;
   if(near&&along>=end-14){S.marinaCourseDone=true;return null;}
-  if(!near)return {point:coursePoint(course,0),follow:false};
+  if(!near)return {point:guidedDockingArrival()?centre:coursePoint(course,0),follow:false};
   const point=coursePoint(course,Math.min(end,along+Math.min(39,20+LEN*.12)));
   const follow=segmentClear([S.x,S.y],point,navigationPolygons,BEAM*.5+.6);
   return {point:follow?point:centre,follow};
@@ -797,28 +793,19 @@ function updateNavigation(dt=0){
     navCache.path=[missed?(S.y>gate+45?reefGuide(-1):[0,gate-38]):reefGuide(1)];
     navCache.index=0;navCache.key='reef';return;
   }
-  if(canalRun){
-    let point;
-    if(canalGatePending()){
-      point=harbourCanalGuide(canalRoute,S.canalGate,S.x,S.y);
-    }else point=basinApproachPoint(canalRoute)||[slip.x,slip.y];
-    navCache.path=[point];navCache.index=0;navCache.key='canal';
-    navCache.advice=navigationAdvice(playerContact(),[],{harbour:inHarbour(S.x,S.y),speedLimit:canalRoute.speedLimit});
-    return;
-  }
   const mz=S.mode!=='depart'&&!S.anchors.length&&!S.anchorCmd?medZone():null;
   const toBridge=pierBridgeRequired()&&!S.pierBridgeCleared&&S.mode!=='free';
-  const berth=stops?.[S.stage]??layout;
+  const berth=canalRun?canalRoute:stops?.[S.stage]??layout;
   const basinExit=basinDeparturePoint();
   const anchorage=berth?.anchor&&!basinExit?anchorageCourseCue():null;
-  const enterBasin=S.mode!=='depart'&&berth?.approach;
-  if(innerBasinArrival()&&inBasinTurningWater(S.x,S.y))S.marinaEntered=S.marinaCourseDone=true;
+  const enterBasin=S.mode!=='depart'&&berth?.basinHalfWidth;
+  if(guidedDockingArrival()&&enterBasin&&(inBasinTurningWater(S.x,S.y)||inBasinLane(berth)))S.marinaCourseDone=true;
   const arrival=enterBasin?inletCourseCue(marinaArrival):null;
-  const basin=enterBasin&&!arrival?basinApproachPoint(berth):null;
+  const berthApproach=((enterBasin&&!arrival)||westCutRun)?basinApproachPoint(berth):null;
   const yardEntry=yardArrivalPoint(berth);
   const fuelEntry=fuelArrivalPoint(berth);
   const destination=toBridge?pier66BridgePoint(0,S.mode==='depart'?69:-69):
-    S.mode==='depart'?departureGoal():mz?[mz.x,mz.y]:fuelEntry||yardEntry||arrival?.point||basin||anchorage?.point||[slip.x,slip.y];
+    S.mode==='depart'?departureGoal():mz?[mz.x,mz.y]:fuelEntry||yardEntry||arrival?.point||berthApproach||anchorage?.point||[slip.x,slip.y];
   const fuelOff=fuelDeparturePoint();
   const yard=yardDeparture()?.yardExit;
   const bridgeHolding=S.bridgeAligned&&Math.abs(bridgeAcross(S.x,S.y))<bridgeProtectedDistance();
@@ -857,7 +844,7 @@ function updateNavigation(dt=0){
   const goal=fuelOff||(yard&&yardMouthWaypoint(yard))||
     basinExit?.point||pierOff||bridge?.point||(northOutbound?northApproach:outbound?[0,758]:destination);
   const phase=fuelOff?'fuel-off-dock':yard?'yard':yardEntry?'yard-align':fuelEntry?'fuel-align':basinExit?'marina-exit-'+S.basinExit:pierOff?'pier-off-dock':(bridge?.phase||
-    (northOutbound?'north-approach':outbound?'reef-out':mz?'z':arrival?'marina-approach':basin?'basin-'+S.basinApproach:anchorage?.phase||'b'));
+    (northOutbound?'north-approach':outbound?'reef-out':mz?'z':arrival?'marina-approach':berthApproach?'basin-'+S.basinApproach:anchorage?.phase||'b'));
   const key=lvI+'|'+shipId+'|'+S.stage+'|'+S.mode+'|'+phase;
   const here=[S.x,S.y],clearance=BEAM*.5+.6;
   navCache.check-=dt;
@@ -1357,7 +1344,6 @@ function step(dt){
   if(S.y>=760&&Math.hypot(tx,ty)>.15&&!S.tideSaid){S.tideSaid=true;toast((tideV>0?'Tide setting out':'Tide flooding in')+' through the pass · '+(Math.abs(tideV)*KN).toFixed(1)+' kn',2600);}
   reefRunCheck(previousX,previousY);
   collide();
-  canalRunCheck(previousX,previousY);
   checkPier66Bridge(previousX,previousY);
   updateNavigation(dt);
 
@@ -1421,7 +1407,7 @@ function step(dt){
   for(const p of poly(S.x,S.y,S.psi,LEN,BEAM)){const dx=p[0]-slip.x,dy=p[1]-slip.y;if(Math.abs(dx*ch+dy*sh)>slip.len/2||Math.abs(-dx*sh+dy*ch)>slip.wid/2){ok=false;break;}}
   let he=Math.abs(Math.atan2(Math.sin(S.psi-slip.h),Math.cos(S.psi-slip.h)));if(slip.either)he=Math.min(he,Math.PI-he);
   const settledSpeed=Math.hypot(S.u*cs-S.v*sn+tx,S.u*sn+S.v*cs+ty);
-  const lined=ok&&he<7*D2R&&!canalGatePending()&&(!LV.pier66||S.pierBridgeCleared),still=settledForMooring(settledSpeed,S.r);
+  const lined=ok&&he<7*D2R&&(!LV.pier66||S.pierBridgeCleared),still=settledForMooring(settledSpeed,S.r);
   const nFast=lines.filter(l=>l.state==='fast').length;
   const anchStop=stops&&stops[S.stage].anchor;
   if(anchStop){
@@ -1477,24 +1463,6 @@ function reefRunCheck(previousX,previousY){
   if(S.reefGate!==REEF_GATE_STATIONS.length)return;
   const q=runFin();
   if(!S.runDone&&Math.hypot(S.x-q[0],S.y-q[1])<q[2]){S.runDone=true;S.secureReady=true;S.secureT=S.t;toast('Well done · clear of the reef. Sign it off: Safe passage',3200);}
-}
-const canalGatePending=()=>canalRun&&S.canalGate<canalRoute.gates.length;
-const activeCanalGate=()=>canalRoute.gates[S.canalGate];
-function canalRunCheck(previousX,previousY){
-  if(!canalGatePending()||state!=='play'||S.done||S.wreck)return;
-  const [x,y,halfWidth,heading]=activeCanalGate(),fx=Math.cos(heading),fy=Math.sin(heading);
-  const before=(previousX-x)*fx+(previousY-y)*fy,after=(S.x-x)*fx+(S.y-y)*fy;
-  if(before>=0||after<0)return;
-  const fraction=before/(before-after);
-  const across=fy*(previousX+(S.x-previousX)*fraction-x)-fx*(previousY+(S.y-previousY)*fraction-y);
-  if(Math.abs(across)>halfWidth){
-    toast('Gate missed · back up and pass between the marks',2500);
-    return;
-  }
-  S.canalGate++;
-  if(!canalGatePending()){
-    toast(westCutRun?'Town quay ahead · come alongside and make fast':'In the marina · turn in the basin, then back into your slip',3500);
-  }
 }
 const departureGoal=()=>LV.pier66?PIER_66.departureFinish:layout.start.slice(0,2);
 function checkPier66Bridge(previousX,previousY){
@@ -1569,11 +1537,11 @@ function finish(won){
     $('rText').textContent=(sc>=90?'Through the reef and out into the swell without a mark.':sc>=70?'Clear of the reef and out to sea.':'She made it out, but the reef left its marks.')+(bst>sc?' Your best is '+bst+'.':'');
     $('rTime').textContent=fmt(t);$('rHits').textContent=hits;$('rScore').textContent=sc;$('rKeep').textContent='Keep playing';$('rNext').hidden=true;$('result').hidden=false;syncPlayerPresence();return;}
   if(banner==='canal'){
-    const par=(canalRoute.distance+canalRoute.basinDistance)*KN/4.8+(westCutRun?90:125);
+    const par=canalRoute.distance*KN/4.8+(westCutRun?90:125);
     const canalScore=clamp(Math.round(100-S.damage*1.5-hits*6-Math.max(0,t-par)*.12),0,100);
     $('rEyebrow').textContent=canalRoute.name;
     $('rTitle').textContent=westCutRun?'Made fast at Town Landing':'Made fast in the basin';
-    $('rText').textContent='All '+canalRoute.gates.length+(westCutRun?' gates cleared and secured alongside.':' gates cleared and secured stern-to.');
+    $('rText').textContent=westCutRun?'Secured alongside.':'Secured stern-to in your assigned slip.';
     $('rTime').textContent=fmt(t);$('rHits').textContent=hits;$('rScore').textContent=canalScore;
     $('rKeep').textContent='Keep playing';$('rNext').hidden=true;$('result').hidden=false;syncPlayerPresence();return;
   }
@@ -3642,19 +3610,6 @@ const runG=(()=>{const g=new T3.Group();
     ring.position.set(x,MARKER_LIFT,y);g.add(ring);
   }
   g.visible=false;g.traverse(o=>o.layers.set(1));scene3.add(g);return g;})();
-const canalGateVisual=(()=>{
-  const group=new T3.Group(),marks=[];
-  for(let i=0;i<12;i+=2)marks.push(new T3.Vector3(i/6-1,0,0),new T3.Vector3((i+1)/6-1,0,0));
-  const line=new T3.LineSegments(markerLines(marks,.05),
-    floatingMarkerMaterial(new T3.LineBasicMaterial({color:0xffb547,fog:false})));
-  const post=new T3.CylinderGeometry(.27,.38,2.8,8);
-  const posts=[-1,1].map(()=>new T3.Mesh(post,new T3.MeshBasicMaterial({color:0xffb547,fog:false})));
-  group.add(line,...posts);group.visible=false;group.traverse(o=>o.layers.set(1));scene3.add(group);
-  return {group,line,posts};
-})();
-const basinGuide=new T3.Mesh(new T3.TorusGeometry(6.9,.6,4,32).rotateX(-Math.PI/2),
-  floatingMarkerMaterial(new T3.MeshBasicMaterial({color:0xffb547,fog:false})));
-basinGuide.layers.set(1);basinGuide.visible=false;scene3.add(basinGuide);
 function markerAnchorGlyph(size,scale=1){
   /* anchor mark: shackle ring at the top, stock across, shank down to a curved crown with flukes */
   const P=(x,z)=>new T3.Vector3(x*size,0,z*size),ap=[P(0,.62),P(0,-.85),P(-.38,.42),P(.38,.42)];
@@ -4981,25 +4936,7 @@ function sync3D(dt,viewHeight=AH){
       v3a.set(sn.bx,sn.top+.5,sn.by);v3b.set(sn.bx+(mx-sn.bx)*e-w*.5,sn.top+1+6*e*Math.abs(Math.cos(sn.t*11)),sn.by+(mz-sn.by)*e+w*.5);v3c.set((v3a.x+v3b.x)/2+w,sn.top+5*e,(v3a.z+v3b.z)/2-w);setTube(whip[1],v3a,v3c,v3b,.13);}
     else S.snap=null;}
   else whip[0].visible=whip[1].visible=false;
-  const innerStage=innerBasinStage();
-  slipG.visible=!(stops&&S.done)&&!canalGatePending()&&!(LV.pier66&&S.mode!=='arrive')&&
-    (!innerStage||innerStage==='berth');
-  basinGuide.visible=state==='play'&&(innerStage==='inlet'||innerStage==='turn');
-  if(basinGuide.visible){
-    const [x,y]=innerStage==='inlet'?INNER_BASIN_MOUTH:layout.approach[0];
-    basinGuide.position.set(x,MARKER_LIFT,y);
-  }
-  const canalMarker=canalGateVisual;
-  canalMarker.group.visible=canalGatePending()&&!S.wreck;
-  if(canalMarker.group.visible){
-    const [x,y,width,heading]=activeCanalGate(),rotation=-heading-Math.PI/2;
-    canalMarker.group.position.set(x,MARKER_LIFT,y);canalMarker.line.scale.x=width;
-    canalMarker.group.rotation.y=rotation;
-    canalMarker.posts.forEach((post,i)=>{
-      const side=(i?1:-1)*width,height=waveH(x+side*Math.cos(rotation),y-side*Math.sin(rotation));
-      post.position.set(side,height+1.4-MARKER_LIFT,0);
-    });
-  }
+  slipG.visible=!(stops&&S.done)&&!(LV.pier66&&S.mode!=='arrive');
   {runG.visible=reefRun;if(runG.visible){const ok=!!S.runDone,hex=ok?0x3ddc84:0xffb547;runLine.color.setHex(hex);runFill.color.setHex(hex);runFill.opacity=ok?.3:.14;
     runG.children.forEach((g,i)=>{const fin=i>0,q=fin?runFin():RUN_START;g.position.set(q[0],MARKER_LIFT,q[1]);g.children[1].visible=fin;g.scale.setScalar(q[2]*(fin&&!ok?1+.04*Math.sin(T*3):1));g.children[0].material=fin?runLine:runFaint;});}} /* start circle faint, finish circle filled and pulsing */
   {const mz=medZone(),show=!!mz&&!S.done&&S.mode!=='depart'&&!medAnchors();medG.visible=show;if(show){medG.position.set(mz.x,MARKER_LIFT,mz.y);medG.scale.setScalar(mz.r);medG.rotation.y=-slip.h-Math.PI/2; /* the anchor's crown points away from the berth */}}
@@ -5176,13 +5113,21 @@ function missionNavCue(marinaCue){
   if(stop.role==='yard')return 'Enter '+slip.name.split(' · ').at(-1);
   return stop.role==='fuel'?'Ease alongside':'Back in stern-to';
 }
-function showMissionGuidance(cue){
-  const guidance=$('missionGuidance'),show=Boolean(stops&&state==='play');
+function showDestinationGuidance(cue,berthDistance){
+  const guidance=$('missionGuidance'),docking=guidedDockingArrival();
+  const show=Boolean(state==='play'&&(stops||docking));
   if(guidance.hidden===show){guidance.hidden=!show;invalidateLayout();}
   if(!show)return;
+  const progress=$('missionProgress');
+  if(docking){
+    setReadoutText($('missionStage'),slip.name);
+    setReadoutText($('missionCue'),navCache.blocked?'Rejoin the fairway':S.inPos?'Make fast with two lines':slip.either?'Alongside':'Stern-to');
+    progress.hidden=false;
+    setReadoutText(progress,berthDistance+' m');
+    return;
+  }
   setReadoutText($('missionStage'),`${S.stage+1}/${stops.length} · ${stops[S.stage].name}`);
   setReadoutText($('missionCue'),cue);
-  const progress=$('missionProgress');
   progress.hidden=S.svc==null;
   if(!progress.hidden)setReadoutText(progress,Math.floor(S.svc/stops[S.stage].dur*100)+'%');
 }
@@ -5209,16 +5154,14 @@ function hud(){
     setReadoutText($('pierCurrentValue'),pt(bearing)+' '+speed.toFixed(1)+' kn');
   }
   const leavingPier=pier&&S.mode==='depart';
-  const toGate=canalGatePending(),toBasin=canalRun&&!toGate&&S.basinApproach<canalRoute.approach.length;
-  const innerStage=innerBasinStage();
-  const innerTarget=innerStage==='inlet'?INNER_BASIN_MOUTH:innerStage==='turn'?layout.approach[0]:null;
-  const [readoutX,readoutY]=leavingPier?departureGoal():toGate?activeCanalGate():innerTarget||(toBasin?target():[slip.x,slip.y]);
-  setReadoutText($('iDist').firstChild,String(Math.round(Math.hypot(readoutX-S.x,readoutY-S.y))));
-  setReadoutText($('distanceLabel'),leavingPier?'To exit':toGate?'To gate':innerStage==='inlet'?'To entrance':
-    innerStage==='turn'||toBasin&&!westCutRun?'To basin':'To berth');
+  const docking=guidedDockingArrival();
+  const [readoutX,readoutY]=leavingPier?departureGoal():[slip.x,slip.y];
+  const berthDistance=Math.round(Math.hypot(readoutX-S.x,readoutY-S.y));
+  setReadoutText($('iDist').firstChild,String(berthDistance));
+  setReadoutText($('distanceLabel'),leavingPier?'To exit':'To berth');
   {const tg=target(),dx=tg[0]-S.x,dz=tg[1]-S.y,c0=Math.cos(yawE),s0=Math.sin(yawE);
     $('navA').style.transform='rotate('+Math.atan2(dx*c0-dz*s0,-dx*s0-dz*c0)+'rad)';
-    const cueDistance=innerTarget?Math.hypot(innerTarget[0]-S.x,innerTarget[1]-S.y):Math.hypot(dx,dz);
+    const cueDistance=Math.hypot(dx,dz);
     const turning=cueDistance<Math.max(36,LEN*.52);
     const backingIntoBasin=(stops?.[S.stage]??layout)?.basinHalfWidth&&S.basinApproach>0&&S.mode!=='depart';
     const berthTurn=turning?'Slow · turn to back in':'Turning basin';
@@ -5231,9 +5174,7 @@ function hud(){
     let label=navCache.key.endsWith('|z')?'Drop zone':yardLineup?'Line up outside the shipyard':'Berth';
     if(stops)label=missionNavCue(marinaCue);
     else if(reefRun)label='The pass';
-    else if(canalRun)label=toGate?'Gate '+(S.canalGate+1)+'/'+canalRoute.gates.length:
-      westCutRun?slip.name:toBasin?berthTurn:S.inPos?slip.name:'Back in stern-to';
-    else if(innerStage)label=innerStage==='inlet'?'Harbour entrance':innerStage==='turn'?berthTurn:'Back in stern-to';
+    else if(docking)label=slip.name;
     else if(navCache.key==='offshore-rejoin')label='Reef entrance';
     else if(navCache.key.endsWith('|pier-off-dock'))label='Ease off the quay';
     else if(navCache.key.endsWith('|bridge')||navCache.key.endsWith('|bridge-align'))label='17th Street Bridge';
@@ -5247,22 +5188,15 @@ function hud(){
     }
     const nl=$('navL');
     setReadoutText(nl,label);
-    showMissionGuidance(label);
+    showDestinationGuidance(label,berthDistance);
     if(label==='Ease off the quay')setReadoutAttribute(nl,'data-compact','Off quay');
-    else if(innerStage)setReadoutAttribute(nl,'data-compact',innerStage==='inlet'?'Inlet':innerStage==='turn'?'Turn':'Slip');
     else if(yardLineup&&!stops)setReadoutAttribute(nl,'data-compact','Line up');
     else if(nl.hasAttribute('data-compact'))nl.removeAttribute('data-compact');
     const metres=Math.round(cueDistance);
     const distance=$('navD');
-    setReadoutText(distance,stops&&navCache.blocked?'—':metres+' m');
-    if(toGate){
-      setReadoutAttribute(distance,'data-gate',(S.canalGate+1)+'/'+canalRoute.gates.length);
-      setReadoutAttribute(distance,'aria-label',label+' · '+metres+' m');
-    }else{
-      delete distance.dataset.gate;
-      if(innerStage)setReadoutAttribute(distance,'aria-label',label+' · '+metres+' m');
-      else if(distance.hasAttribute('aria-label'))distance.removeAttribute('aria-label');
-    }
+    setReadoutText(distance,(stops||docking)&&navCache.blocked?'—':metres+' m');
+    if(docking)setReadoutAttribute(distance,'aria-label',navCache.blocked?'Rejoin the fairway':`Guide · ${metres} m`);
+    else if(distance.hasAttribute('aria-label'))distance.removeAttribute('aria-label');
   }
   updateMooringUI();
   setReadoutText($('rudV'),S.rud===0?'midships':Math.round(Math.abs(S.rud))+'° '+(S.rud<0?'port':'stbd'));

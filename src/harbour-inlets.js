@@ -1,5 +1,5 @@
 // North waterway coordinates are metres east and south of the bridge.
-import { coursePoint, coursePose, measureCourse } from './harbour-course.js?v=20261212-compact-harbour';
+import { coursePose, measureCourse } from './harbour-course.js?v=20261212-compact-harbour';
 import { clipBankToCanals, roundedShore, waterMask } from './harbour-shoreline.js?v=20261212-enclosed-harbour';
 
 export const NORTH_SHORE_Y = -1350;
@@ -47,7 +47,6 @@ export const BASIN_TURN_X = BASIN_TURN[0];
 
 const marinaApproach = measureCourse(EAST_CUT_COURSE);
 export const INNER_BASIN_START = coursePose(marinaApproach, marinaApproach.length - 296);
-export const INNER_BASIN_MOUTH = coursePoint(marinaApproach, marinaApproach.length - 140);
 
 export const WEST_CUT_COURSE = Array.from({ length: 17 }, (_, i) => [-35 - i * 19, WEST_CUT_Y]);
 
@@ -124,37 +123,41 @@ const breakwaterTipY = -960;
 const shelteredEdgeX = 455;
 export const inBasinTurningWater = (x, y) => x >= 293 && x < shelteredEdgeX && y >= -1170 && y < breakwaterTipY;
 const fingerHalfWidth = 3;
-const fingers = [[353, -969], [397, -969], [427, -903]];
+const fingers = [[355, -969], [395, -969], [422, -930]];
 const pens = [
   { name: 'Large basin berth', west: fingers[0], east: fingers[1], turnY: -1060 },
-  { name: 'Compact basin berth', west: fingers[1], east: fingers[2], turnY: -1049 }
+  { name: 'Compact basin berth', west: fingers[1], east: fingers[2], turnY: -1018 }
 ];
 const penX = ({ west, east }) => (west[0] + east[0]) / 2;
-const penApproach = pen => [[penX(pen), pen.turnY]];
 export const BASIN_BERTH_CENTRES = pens.map(pen => [
   penX(pen), (quayY + Math.max(pen.west[1], pen.east[1])) / 2
 ]);
+export const BASIN_MOORING_CENTRES = [[420, -1165], [556, -1075]];
 
 export function basinBerth(length, beam) {
   const pen = pens[length <= 74 ? 1 : 0], x = penX(pen), y = quayY - length / 2 - 3.2;
+  // The 102 m and larger yachts complete the inlet bend before turning in.
+  const turnY = length > 100 ? pen.turnY : Math.min(pen.west[1], pen.east[1]) - length / 2 - 9;
   return {
     slip: { name: pen.name, x, y, h: -Math.PI / 2, len: length + 6, wid: beam + 5.5 },
     basinHalfWidth: (pen.east[0] - pen.west[0]) / 2 - fingerHalfWidth,
-    approach: penApproach(pen),
+    approach: [[x, turnY]],
     departure: [[x, -1084], BASIN_TURN],
     service: { x, y: quayY + 2 }
   };
 }
 
 const townQuayY = -1105;
-export const TOWN_LANDING = { dock: [-474, townQuayY], heading: 0, length: 164, side: -1 };
-export const TOWN_BERTH_CENTRES = [TOWN_LANDING.dock];
+const townCompactX = -282;
+export const TOWN_LANDING = { dock: [-456, townQuayY], heading: 0, length: 158, side: -1 };
+export const TOWN_BERTH_CENTRES = [TOWN_LANDING.dock, [townCompactX, townQuayY]];
 export function townBerth(length, beam) {
-  const small = length <= 74, x = small ? -494 : -474;
+  const small = length <= 74;
+  const x = small ? townCompactX : TOWN_LANDING.dock[0];
   return {
     slip: { name: 'Town Landing', x, y: townQuayY + beam / 2 + 1.25, h: Math.PI,
       len: length + (small ? 12 : 18), wid: beam + 5.5, either: true },
-    approach: [[x + (small ? 22 : 35), WEST_CUT_Y]],
+    approach: [[x, small ? WEST_CUT_Y : -1028]],
     service: { x, y: townQuayY - 2 }
   };
 }
@@ -170,7 +173,7 @@ export const INLET_NAVIGATION = [
   ...sampleWaypoints(WEST_CUT_COURSE, 4), [-411,-1050],[-474,-1050],[-496,-1017],
   ...sampleWaypoints(EAST_CUT_COURSE), ...sampleWaypoints(eastExit),
   ...sampleWaypoints(westPocket, 2), ...sampleWaypoints(southWestInlet, 2), ...sampleWaypoints(southEastInlet, 2),
-  ...pens.flatMap(pen => [...penApproach(pen), [penX(pen), pen.west[1] - 20]])
+  ...pens.flatMap(pen => [[penX(pen), pen.turnY], [penX(pen), pen.west[1] - 20]])
 ];
 
 export const NORTH_QUAY = { dock: [EAST_BANK_X, -892], heading: -90, length: 164, side: 1 };
@@ -183,10 +186,18 @@ function addMarina(o) {
   o.bank(roundedShore([[shelteredEdgeX, quayY + 1], [shelteredEdgeX, breakwaterTipY], [463, breakwaterTipY], [463, quayY + 1]], [0, 3.5, 3.5, 0]));
   o.pier(293, quayY, shelteredEdgeX, marinaApronY, floatingDock);
   for (const [x, endY] of fingers) o.pier(x - fingerHalfWidth, endY, x + fingerHalfWidth, quayY, floatingDock);
-  o.boat(343, -914, -90, 44, 8);
-  o.boat(436, -858, 90, 36, 7);
-  o.pier(292, -983, 297, -932, floatingDock);
-  o.boat(302, -958, 90, 43, 8.2);
+  o.pier(303, -1170, 534, -1165, floatingDock);
+  o.pier(292, -1146, 296, -931, floatingDock);
+  o.pier(552, -1131, 557, -1018, floatingDock);
+  // Group full-size visiting yachts along the floating quays, on the
+  // outside faces of the fingers, and along the main breakwater.
+  for (const boat of [
+    [351, -1158.7, 0, 61, 11], [459, -1158.3, 180, 67, 11.5],
+    [301.7, -1120, -90, 48, 8.8], [301, -1013, 90, 47, 7.8], [302, -956, 90, 47, 9],
+    [345.3, -917, -90, 57, 10.6], [345.8, -850, 90, 49, 10],
+    [431.2, -873, -90, 65, 9.8], [469.7, -869, 90, 65, 10.8],
+    [545, -1087, -90, 66, 11.7]
+  ]) o.boat(...boat);
 }
 
 function addGuestQuays(o) {
@@ -236,9 +247,15 @@ export function buildHarbourInlets(o) {
   land(556, -1180, 680, CITY_SHORE_Y);
   addMarina(o);
 
-  // Leave the landing faces free, with short boats at adjacent ends.
-  o.boat(-353,-1099,0,26,6.8);
-  o.boat(-559,-1099,0,24,6.2);
+  // The public quay is one alongside row with two clear visitor berths.
+  for (const [x, length, beam] of [[-561,34,7.8],[-352,42,9.2],[-213,43,9.4]]) {
+    o.boat(x,townQuayY+6.5,0,length,beam);
+  }
+  // Two pairs follow the opposite seawalls, leaving the middle for manoeuvring.
+  o.boat(-524,-947,180,35,7.8);
+  o.boat(-477,-949,180,43,8.8);
+  o.boat(-314,-1001,180,37,8);
+  o.boat(-267,-1001,180,35,7.8);
   addGuestQuays(o);
 
   o.buoy(195, -435, 'green');

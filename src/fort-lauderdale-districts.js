@@ -1,6 +1,6 @@
 // A condensed Fort Lauderdale setting. Coordinates are metres east and south
 // of the bridge, shared by the renderer, berth assignment and navigation.
-import { NORTH_QUAY, SEABREEZE_QUAY, TOWN_LANDING, INSET_GUEST_BERTHS, clearCanalLot, isCanalWater } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
+import { NORTH_QUAY, SEABREEZE_QUAY, TOWN_LANDING, INSET_GUEST_BERTHS, clearCanalLot, isCanalWater } from './harbour-inlets.js?v=20261212-berth-guidance';
 import { roundedShore } from './harbour-shoreline.js?v=20261212-enclosed-harbour';
 
 const road = (width, points, main = false) => ({ points, width, main });

@@ -1,5 +1,5 @@
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
-import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
+import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE } from './harbour-inlets.js?v=20261212-berth-guidance';
 import { NORTH_REEF_PASS, NORTH_REEF_HALF_WIDTH } from './north-reef.js?v=20261212-island-anchorage';
 import { ANCHORAGE_BAY_WIDTH, ANCHORAGE_FAIRWAY_WIDTHS, ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE }
   from './mission-anchorage.js?v=20261212-island-anchorage';
