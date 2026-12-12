@@ -1,6 +1,7 @@
 // A condensed Fort Lauderdale setting. Coordinates are metres east and south
 // of the bridge, shared by the renderer, berth assignment and navigation.
-import { NORTH_QUAY, SEABREEZE_QUAY, TOWN_LANDING } from './harbour-inlets.js?v=20261212-compact-harbour';
+import { NORTH_QUAY, SEABREEZE_QUAY, TOWN_LANDING, INSET_GUEST_BERTHS, clearCanalLot, isCanalWater } from './harbour-inlets.js?v=20261212-enclosed-harbour';
+import { roundedShore } from './harbour-shoreline.js?v=20261212-enclosed-harbour';
 
 const road = (width, points, main = false) => ({ points, width, main });
 const parking = (x, z, w, d) => ({ x, z, w, d, type: 'parking', color: '#767b76' });
@@ -12,7 +13,8 @@ const homes = (eastings, northings, angle = 0) => northings.flatMap((z, row) =>
 export const FORT_LAUDERDALE_GUEST_DOCKS = [
   { id: 'seabreeze', name: 'Seabreeze Marina · Guest quay', ...SEABREEZE_QUAY },
   { id: 'inlet', name: 'Inlet Marina · Guest quay', dock: [174, 826], heading: -90, length: 132, side: 1 },
-  { id: 'harbour-canal', name: 'Harbour Isles · Town landing', ...TOWN_LANDING }
+  { id: 'harbour-canal', name: 'Harbour Isles · Town landing', ...TOWN_LANDING },
+  ...INSET_GUEST_BERTHS
 ];
 
 export const FORT_LAUDERDALE_NAVIGATION = [
@@ -26,7 +28,7 @@ export const FORT_LAUDERDALE_ZONES = [
   [54, -257, 549, -218]
 ];
 
-export const FORT_LAUDERDALE_DISTRICTS = [
+const districts = [
   {
     name: 'Stranahan River parks and promenade', kind: 'park',
     plots: [
@@ -171,13 +173,51 @@ export const FORT_LAUDERDALE_DISTRICTS = [
   }
 ];
 
+function roadBanks(street) {
+  const pieces = [], margin = street.width * .65;
+  let run = [];
+  const flush = () => {
+    if (run.length > 1) {
+      const points = run.filter(([x, y], index) => {
+        if (index === 0 || index === run.length - 1) return true;
+        const [ax, ay] = run[index - 1], [bx, by] = run[index + 1];
+        return Math.abs((x - ax) * (by - y) - (y - ay) * (bx - x)) > 1e-7;
+      });
+      pieces.push({ ...street, points });
+    }
+    run = [];
+  };
+  for (let i = 1; i < street.points.length; i++) {
+    const [x, y] = street.points[i - 1], [endX, endY] = street.points[i];
+    const dx = endX - x, dy = endY - y, distance = Math.hypot(dx, dy);
+    if (!distance) continue;
+    const steps = Math.ceil(distance / 8), shiftX = -dy * margin / distance, shiftY = dx * margin / distance;
+    for (let j = i === 1 ? 0 : 1; j <= steps; j++) {
+      const px = x + dx * j / steps, py = y + dy * j / steps;
+      if (!isCanalWater(px, py) && !isCanalWater(px + shiftX, py + shiftY) &&
+          !isCanalWater(px - shiftX, py - shiftY)) run.push([px,py]);
+      else flush();
+    }
+  }
+  flush();
+  return pieces;
+}
+
+export const FORT_LAUDERDALE_DISTRICTS = districts.map(district => ({
+  ...district,
+  plots: district.plots.filter(plot => clearCanalLot(...plot)),
+  pads: (district.pads ?? []).filter(pad => clearCanalLot(pad.x, pad.z, pad.w, pad.d, pad.angle)),
+  palms: district.palms.filter(([x, z]) => clearCanalLot(x, z, 1.5, 1.5)),
+  roads: district.roads.flatMap(roadBanks)
+}));
+
 function addSouthMarina(o) {
   // Landward street connections preserve the open mouths at the river.
   o.land(200, 5, 680, 22);
   o.land(549, -257, 680, -218);
   o.land(489, 414, 680, 770);
-  o.land(245, 770, 680, 955);
-  o.land(-560, 780, -235, 950);
+  o.bank(roundedShore([[245,770],[680,770],[680,955],[245,955]], 28));
+  o.bank(roundedShore([[-560,780],[-235,780],[-235,950],[-560,950]], 28));
   o.bank([[-235, 780], [-195, 780], [-224, 822], [-235, 822]]);
   // Keep the outside guest face and its turning water north of the coral head.
   o.pier(174, 754, 182, 775);

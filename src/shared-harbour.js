@@ -1,9 +1,9 @@
-import { SHIPS } from './levels.js?v=20261212-compact-harbour';
-import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, buildHarbourInlets } from './harbour-inlets.js?v=20261212-compact-harbour';
-import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-compact-harbour';
+import { SHIPS } from './levels.js?v=20261212-enclosed-harbour';
+import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-enclosed-harbour';
+import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-enclosed-harbour';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261211-7';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
-  from './fort-lauderdale-districts.js?v=20261212-compact-harbour';
+  from './fort-lauderdale-districts.js?v=20261212-enclosed-harbour';
 
 // All positions are metres east and south of the 17th Street Bridge opening.
 // The original Pier North basin stays intact. The other districts are fictional.
@@ -52,8 +52,8 @@ export const SHARED_HARBOUR = {
     landmark(415, 563, 48, .5, 22, '#6f9195', 9.1),
     landmark(471, 652, 21, 12, 57, '#d7d8ca'),
     landmark(471, 652, 22, .5, 58, '#819f9f', 13.6),
-    landmark(476, -788, 52, 7.2, 12, '#e5d9c4'),
-    landmark(476, -788, 53, .6, 13, '#78a4a5', 8.8)
+    landmark(621, -788, 52, 7.2, 12, '#e5d9c4'),
+    landmark(621, -788, 53, .6, 13, '#78a4a5', 8.8)
   ],
   anchorage: { x: 138, y: 1625, radius: 50 }
 };
@@ -90,7 +90,7 @@ function addYardAndMedQuay(o) {
   o.boat(255, 717, 0, 32, 7);
   o.boat(410, 718, 180, 35, 7.5);
   o.buoy(212, 712, 'red');
-  o.buoy(212, 594, 'green');
+  o.buoy(212, 605, 'green');
   // Stern-to berths on the apron above the yard, with an open centre position.
   o.land(204, 431, 489, 525);
   o.boat(178, 453, 180, 44, 9.2);
@@ -99,10 +99,11 @@ function addYardAndMedQuay(o) {
 }
 
 export function buildSharedHarbour(o) {
-  buildPier66Harbour(o);
-  buildHarbourInlets(o);
+  const bank = bankWithInlets(o);
+  buildPier66Harbour(bank);
+  buildHarbourInlets(bank);
   addYardAndMedQuay(o);
-  buildFortLauderdaleDistricts(o);
+  buildFortLauderdaleDistricts(bank);
   buildChallengeBerths(o);
   // Both launches use these lanes irrespective of the selected event.
   o.mover?.(-86, 322, -80, 24, 5.5, {

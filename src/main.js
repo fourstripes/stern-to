@@ -76,7 +76,7 @@ if (presenceEndpoint && location.origin === 'https://fourstripes.github.io' &&
 }
 
 try {
-  const { startGame } = await import('./game.js?v=20261212-compact-harbour');
+  const { startGame } = await import('./game.js?v=20261212-enclosed-harbour');
   startGame({
     loadGowModel: async () => (await import('./gow-preview.js?v=20261212-perf')).loadGowPreview(),
     loadZiggyModel: async () => (await import('./ziggy-model.js?v=20261212-perf')).loadZiggyModel(),

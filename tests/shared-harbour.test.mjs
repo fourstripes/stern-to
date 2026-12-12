@@ -17,11 +17,11 @@ function hull(x, y, heading, length, beam) {
 }
 
 function site(build) {
-  const land = [], boats = [], buoys = [];
+  const land = [], docks = [], structures = [], boats = [], buoys = [];
   build({
     bank: points => land.push(points),
-    dock: points => land.push(points),
-    structure: points => land.push(points),
+    dock: points => { land.push(points); docks.push(points); },
+    structure: points => { land.push(points); structures.push(points); },
     land: (...args) => land.push(rect(...args)),
     pier: (...args) => land.push(rect(...args)),
     isle: (x, y, radius) => land.push(Array.from({ length: 12 }, (_, i) => {
@@ -31,7 +31,7 @@ function site(build) {
     boat: (...args) => boats.push(hull(...args)),
     buoy: (x, y, type) => buoys.push({ point: [x, y], type })
   });
-  return { land, boats, buoys, obstacles: [...land, ...boats] };
+  return { land, docks, structures, boats, buoys, obstacles: [...land, ...boats] };
 }
 
 const overlaps = (a, b) => a.some((point, i) => !segmentClear(point, a[(i+1) % a.length], [b])) ||
@@ -39,8 +39,9 @@ const overlaps = (a, b) => a.some((point, i) => !segmentClear(point, a[(i+1) % a
 
 test('the shared map keeps the measured Pier 66 core, with open water between every district', () => {
   const original = site(buildPier66Harbour);
-  const { land, boats, buoys, obstacles } = site(buildSharedHarbour);
-  assert.deepEqual(land.slice(0, original.land.length), original.land);
+  const { land, docks, structures, boats, buoys, obstacles } = site(buildSharedHarbour);
+  assert.deepEqual(docks.slice(0, original.docks.length), original.docks);
+  assert.deepEqual(structures.slice(0, original.structures.length), original.structures);
   assert.deepEqual(boats.slice(0, original.boats.length), original.boats);
   for (const polygon of obstacles) for (const [x, y] of polygon) {
     assert.ok(Math.abs(x) <= 2400 && Math.abs(y) <= 2400);

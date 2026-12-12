@@ -1,4 +1,4 @@
-import { EAST_CUT_COURSE, WEST_CUT_COURSE, BASIN_TURN, basinBerth } from './harbour-inlets.js?v=20261212-compact-harbour';
+import { EAST_CUT_COURSE, WEST_CUT_COURSE, BASIN_TURN, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-enclosed-harbour';
 import { measureCourse, coursePoint, coursePose, courseProgress } from './harbour-course.js?v=20261212-compact-harbour';
 
 const eastCourse = measureCourse(EAST_CUT_COURSE);
@@ -20,20 +20,21 @@ export function harbourCanalRun(length, beam, west = false) {
   });
   const common = { course, stations, start: [x, y, heading * 180 / Math.PI],
     gates, distance: stations.at(-1), speedLimit };
-  if (west) return { ...common, name: 'West cut', sub: 'Follow the gates straight through the west cut to open water.' };
-
-  const basin = basinBerth(length, beam);
+  const basin = west ? townBerth(length, beam) : basinBerth(length, beam);
   const route = [gates.at(-1).slice(0, 2), ...basin.approach, [basin.slip.x, basin.slip.y]];
   return {
     ...common, ...basin, basinDistance: measureCourse(route).length,
-    name: 'Canal run', sub: 'Follow the curved east cut, turn right into the marina, then berth stern-to.'
+    name: west ? 'Town landing' : 'Canal run',
+    sub: west
+      ? 'Follow the west inlet to the town quay, then come alongside and make fast.'
+      : 'Follow the east S-bend to the owner’s marina. Turn in the basin, then berth stern-to.'
   };
 }
 
 export function harbourCanalGuide(route, index, x, y) {
   const [gx, gy, , heading] = route.gates[index];
   const station = route.stations[index];
-  const past = (x - gx) * Math.cos(heading) + (y - gy) * Math.sin(heading) > 0;
   const current = courseProgress(route.course, x, y);
+  const past = current >= station - 3 && (x - gx) * Math.cos(heading) + (y - gy) * Math.sin(heading) > 0;
   return coursePoint(route.course, past ? station - 18 : Math.min(station, current + 27));
 }

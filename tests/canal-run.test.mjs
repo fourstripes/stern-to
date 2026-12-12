@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { harbourCanalRun } from '../src/harbour-canal-run.js';
-import { coursePose, courseProgress } from '../src/harbour-course.js';
-import { EAST_CUT_COURSE, WEST_CUT_COURSE, BASIN_TURN, basinBerth } from '../src/harbour-inlets.js';
+import { coursePose, measureCourse } from '../src/harbour-course.js';
+import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, WEST_CUT_COURSE, BASIN_TURN, basinBerth, townBerth } from '../src/harbour-inlets.js';
 import { SHIPS } from '../src/levels.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { loadZiggyModel } from '../src/ziggy-model.js';
@@ -42,12 +42,15 @@ test('Canal Run goes through the east gates and makes fast stern-to in the shelt
   crossGate(game, canal.gates.at(-1));
   crossGate(game, canal.gates[0], canal.gates[0][2] + .5);
   game.run('updateNavigation()');
-  assert.ok(game.read('target()[0]') < canal.gates[0][0], 'a missed gate directs back to the approach side');
+  const [x, y, , heading] = canal.gates[0];
+  const [tx, ty] = game.read('target()');
+  assert.ok((tx - x) * Math.cos(heading) + (ty - y) * Math.sin(heading) < 0,
+    'a missed gate directs back to the approach side');
   crossGate(game, canal.gates[0], 0, -1);
   assert.equal(game.read('S.canalGate'), 0);
 
-  const [x, y, , heading] = canal.gates[0];
-  game.run(`env.wk=env.sh=tideV=0;Object.assign(S,{x:${x}-.02,y:${y},psi:${heading},u:2});step(1/60)`);
+  game.run(`env.wk=env.sh=tideV=0;Object.assign(S,{x:${x - .02 * Math.cos(heading)},
+    y:${y - .02 * Math.sin(heading)},psi:${heading},u:2});step(1/60)`);
   assert.equal(game.read('S.canalGate'), 1, 'the physics step crosses the first gate');
   for (const gate of canal.gates.slice(1)) crossGate(game, gate);
   assert.equal(game.read('S.canalGate'), canal.gates.length);
@@ -77,7 +80,7 @@ test('Canal Run goes through the east gates and makes fast stern-to in the shelt
   assert.deepEqual(game.errors, []);
 });
 
-test('West Cut stays straight, clears through to open water and needs no lines', t => {
+test('Town Landing stays straight and concludes by making fast alongside', t => {
   const game = createGameHarness();
   t.after(() => game.close());
   game.select('challengeSel', 'west-cut');
@@ -93,10 +96,16 @@ test('West Cut stays straight, clears through to open water and needs no lines',
   assert.equal(new Set(west.gates.map(gate => gate[1])).size, 1);
   for (const gate of west.gates) crossGate(game, gate);
   game.run('hud()');
-  assert.equal(game.element('secureBtn').textContent, 'Safe passage');
+  assert.equal(game.element('secureBtn').hidden, true);
+  for (const [px, py] of west.approach) game.run(`S.x=${px};S.y=${py};updateNavigation()`);
+  game.run('env.wk=env.sh=tideV=0;Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h,u:0,v:0,r:0})');
+  game.click('linesT');
+  for (const index of [2, 3]) game.click(`#lnBody .ln[data-i="${index}"]`);
+  game.run('for(let i=0;i<360;i++)step(1/60);hud()');
+  assert.equal(game.element('secureBtn').textContent, 'All secure');
   assert.equal(game.element('secureBtn').hidden, false);
   game.click('secureBtn');
-  assert.equal(game.element('rTitle').textContent, 'Through the west cut');
+  assert.equal(game.element('rTitle').textContent, 'Made fast at Town Landing');
   assert.match(game.element('rText').textContent, /All 4 gates cleared/);
   game.click('rRetry');
   assert.equal(game.read('S.canalGate'), 0);
@@ -106,9 +115,11 @@ test('West Cut stays straight, clears through to open water and needs no lines',
 test('the east cut bends, the west cut is straight, and the marina has two berth sizes', () => {
   const small = harbourCanalRun(50, 9.4), large = harbourCanalRun(138.8, 21);
   assert.deepEqual(small.start, large.start);
-  assert.ok(EAST_CUT_COURSE.at(-1)[0] > 700);
-  assert.ok(Math.min(...EAST_CUT_COURSE.map(([, y]) => y)) < EAST_CUT_COURSE[0][1] - 60);
-  assert.ok(WEST_CUT_COURSE.at(-1)[0] < -650);
+  assert.deepEqual(EAST_CUT_COURSE.at(-1), BASIN_TURN);
+  assert.deepEqual(EAST_OUTBOUND_COURSE[0], BASIN_TURN);
+  assert.ok(Math.max(...EAST_CUT_COURSE.map(([x]) => x)) > BASIN_TURN[0] + 70);
+  assert.ok(BASIN_TURN[1] < EAST_CUT_COURSE[0][1] - 900);
+  assert.ok(WEST_CUT_COURSE.at(-1)[0] < -300);
   assert.equal(new Set(WEST_CUT_COURSE.map(([, y]) => y)).size, 1);
   const turn = large.gates.at(-1);
   assert.ok(Math.hypot(turn[0] - BASIN_TURN[0], turn[1] - BASIN_TURN[1]) < .1);
@@ -119,7 +130,11 @@ test('the east cut bends, the west cut is straight, and the marina has two berth
     assert.equal(slip.name, L <= 74 ? 'Compact basin berth' : 'Large basin berth');
     assert.equal(slip.h, -Math.PI / 2);
     assert.ok(slip.len > L && slip.wid > B && slip.wid < 2 * basinHalfWidth);
-    assert.ok(approach[0][1] < approach[1][1] && approach[1][1] < slip.y - L / 2);
+    assert.equal(approach[0][0], slip.x);
+    assert.ok(approach[0][1] < slip.y - L / 2);
+    const town = townBerth(L, B);
+    assert.equal(town.slip.name, 'Town Landing');
+    assert.ok(town.slip.len > L && town.slip.wid > B && town.slip.either);
   }
 });
 
@@ -135,16 +150,18 @@ test('every hull clears both cuts and can turn and moor between neighbours in th
     const canal = harbourCanalRun(L, B), west = harbourCanalRun(L, B, true);
     const { approach, slip } = basinBerth(L, B);
     const points = [];
-    for (const { course } of [canal, west]) {
+    for (const course of [canal.course, west.course, measureCourse(EAST_OUTBOUND_COURSE)]) {
       for (let s = 0; s <= course.length; s += 2) points.push(coursePose(course, s));
     }
-    const startTurn = courseProgress(canal.course, ...approach[0]);
-    const [, , heading] = coursePose(canal.course, startTurn);
-    const turn = approach[1];
-    for (let y = approach[0][1]; y < turn[1]; y++) points.push([turn[0], y, heading]);
+    const [turn] = approach;
+    const intoBasin = measureCourse([BASIN_TURN, turn]);
+    for (let s = 0; s <= intoBasin.length; s += 2) points.push(coursePose(intoBasin, s));
     for (let i = 0; i < 72; i++) points.push([turn[0], turn[1], i * Math.PI / 36]);
     for (let y = turn[1]; y < slip.y; y++) points.push([slip.x, y, slip.h]);
-    points.push([slip.x, slip.y, slip.h]);
+    const town = west.slip;
+    for (let x = WEST_CUT_COURSE.at(-1)[0]; x > west.approach[0][0]; x -= 2) points.push([x, west.approach[0][1], town.h]);
+    for (let y = west.approach[0][1]; y > town.y; y -= 2) points.push([town.x, y, town.h]);
+    points.push([town.x, town.y, town.h], [slip.x, slip.y, slip.h]);
     game.window.canalHullPositions = points;
     game.window.canalGateSurvey = [...canal.gates, ...west.gates];
     const result = game.read(`(() => {
@@ -167,6 +184,9 @@ test('every hull clears both cuts and can turn and moor between neighbours in th
     })()`);
     assert.deepEqual(result, { contacts: [], marks: [], gates: [] }, id);
     game.run('state="play";S.canalGate=canalRoute.gates.length;for(const line of lines)lineClick(line.i)');
-    assert.deepEqual(game.read('lines.map(line=>line.state)'), Array(6).fill('throw'), id+' can throw all six lines');
+    assert.deepEqual(game.read('lines.map(line=>line.state)'), Array(6).fill('throw'), id+' can throw all six basin lines');
+    game.run(`pick(MISSION_I,'west-cut');state="play";Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h});
+      S.canalGate=canalRoute.gates.length;for(const line of lines)lineClick(line.i)`);
+    assert.deepEqual(game.read('lines.map(line=>line.state)'), Array(6).fill('throw'), id+' can throw all six town lines');
   }
 });

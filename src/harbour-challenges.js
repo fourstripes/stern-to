@@ -1,5 +1,5 @@
-import { SHIPS } from './levels.js?v=20261212-compact-harbour';
-import { BASIN_BERTH_CENTRES, basinBerth } from './harbour-inlets.js?v=20261212-compact-harbour';
+import { SHIPS } from './levels.js?v=20261212-enclosed-harbour';
+import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-enclosed-harbour';
 
 const DEG = Math.PI / 180;
 const west = Math.PI;
@@ -39,12 +39,18 @@ export const MED_MOOR_POSTS = [[438, 3.15], [530, 4], [530, 5.23], [490, 5.20], 
 
 // The north reef leads out to the island. Larger yachts swing farther off it.
 const anchoragePositions = [[142, -1785, 28], [106, -1797, 34], [69, -1813, 41], [15, -1828, 50]];
+const [[eastX, eastY], [nextX, nextY]] = EAST_CUT_COURSE;
+const eastStart = [eastX, eastY, Math.atan2(nextY - eastY, nextX - eastX) / DEG];
 
 export const CHALLENGE_BERTH_CENTRES = [
   ...FUEL_QUAY_BERTHS.map(({ dock }) => dock),
   ...yardFaces.map(({ edge }) => edge),
   ...medStations.map(y => [medWall, y]),
-  ...BASIN_BERTH_CENTRES
+  ...BASIN_BERTH_CENTRES,
+  ...Object.values(SHIPS).map(({ L, B }) => {
+    const { x, y } = townBerth(L, B).slip;
+    return [x, y];
+  })
 ];
 
 export const CHALLENGE_NAVIGATION = [
@@ -81,7 +87,7 @@ export function challengeLayout(role, shipId) {
     return { slip, start: [65, slip.y, 0], yardExit: { x: 220, y: slip.y, heading: west, halfWidth: 19 },
       service:{x:edge[0],y:edge[1]-2*side,rails} };
   }
-  if (role === 'inner' || role === 'owner') return { ...basinBerth(L, B), start: [-35, -1050, 0] };
+  if (role === 'inner' || role === 'owner') return { ...basinBerth(L, B), start: eastStart };
   if (role === 'anchor') {
     const [x, y, radius] = anchoragePositions[tier];
     const slip = { name: 'Anchorage', x, y, h: 0, len: radius * 2, wid: radius * 2, circle: true, either: true };

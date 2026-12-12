@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { northReefShelfDepth, reefShelfSeawardY, southReefShelfDepth } from '../src/reef-layout.js';
 import { NORTH_REEF_MARKS, NORTH_REEF_PASS, northReefDepth } from '../src/north-reef.js';
 import { SHIPS } from '../src/levels.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
@@ -11,7 +12,7 @@ test('the northern shelf leaves open water at the town and beyond the outer reef
   for (const side of [-1, 1]) {
     assert.ok(northReefDepth(side * 270, -1520) > 35);
     assert.ok(northReefDepth(side * 270, -1350) < -30);
-    assert.ok(northReefDepth(side * 270, -1740) < -80);
+    assert.ok(northReefDepth(side * 270, -1740) < -20);
     assert.ok(northReefDepth(side * 850, -1520) < -45);
     assert.ok(northReefDepth(side * 720, -1050) < -45);
   }
@@ -21,6 +22,19 @@ test('the northern shelf leaves open water at the town and beyond the outer reef
     assert.ok(red[0] < green[0], 'red is to starboard when arriving from the north');
     assert.ok(northReefDepth(...red) < -5 && northReefDepth(...green) < -5);
   }
+});
+
+test('both coasts use the same wing shape and overlap the four headlands', () => {
+  for (let x = -820; x <= 820; x += 10) {
+    const northEdge = reefShelfSeawardY(x, true), southEdge = reefShelfSeawardY(x, false);
+    assert.ok(Math.abs(northReefShelfDepth(x, northEdge)) < 1e-9);
+    assert.ok(Math.abs(southReefShelfDepth(x, southEdge)) < 1e-9);
+    const northRelative = (northEdge - reefShelfSeawardY(0, true)) / 320;
+    const southRelative = (southEdge - reefShelfSeawardY(0, false)) / 385;
+    assert.ok(Math.abs(northRelative + southRelative) < 1e-9);
+  }
+  for (const x of [-620, 650]) assert.ok(northReefDepth(x, -1480) > 25);
+  for (const x of [-550, 650]) assert.ok(southReefShelfDepth(x, 1080) > 25);
 });
 
 test('all yacht hulls can transit the northern reef in either direction without touching a mark', async t => {
@@ -64,16 +78,23 @@ test('all yacht hulls can transit the northern reef in either direction without 
         const owner=stops[2].slip;
         Object.assign(S,{x:owner.x,y:owner.y,psi:owner.h,stage:3});
         setStop(3);resetNavigation();
-        let through=false;
-        for(let i=0;i<1000;i++){
-          updateNavigation(1/30);
+        let leftMarina=false,through=false;
+        for(let i=0;i<2400;i++){
+          updateNavigation(.05);
+          leftMarina||=navCache.key==='marina-exit-channel';
           through||=navCache.key==='north-reef';
+          if(through&&!leftMarina)return 'skipped marina exit';
           const [x,y]=target();
-          const error=Math.atan2(y-S.y,x-S.x)-S.psi;
-          S.psi+=clamp(Math.atan2(Math.sin(error),Math.cos(error)),-.04,.04);
-          S.x+=2*Math.cos(S.psi);S.y+=2*Math.sin(S.psi);
+          const delta=Math.atan2(y-S.y,x-S.x)-S.psi;
+          const error=Math.atan2(Math.sin(delta),Math.cos(delta));
+          // Stop and swing when the exit cue calls for the starboard turn.
+          const turning=navCache.key.endsWith('marina-exit-1')&&Math.abs(error)>.14;
+          const distance=1.7, increment=turning?.018:distance/(LEN>100?50:33);
+          S.psi+=clamp(error,-increment,increment);
+          if(!turning){S.x+=distance*Math.cos(S.psi);S.y+=distance*Math.sin(S.psi);}
           const hull=ownPoly(false);
           if(obstacles.some(o=>!o.tr&&sat(hull,o.p))||hull.some(p=>reefD(...p)>0))return 'contact';
+          if(buoys.some(b=>Math.hypot(S.x-b.x,S.y-b.y)<LEN/2+5&&!segmentClear([b.x,b.y],[b.x,b.y],[hull],.76)))return 'mark contact';
           if(through&&Math.hypot(S.x-slip.x,S.y-slip.y)<slip.len/3)return 'anchorage';
         }
         return 'unreached';

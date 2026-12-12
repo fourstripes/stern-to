@@ -1,4 +1,5 @@
 import { PIER_66, PIER_66_BRIDGE_FENDERS } from './pier66.js?v=20261211-7';
+import { clearCanalLot } from './harbour-inlets.js?v=20261212-enclosed-harbour';
 
 const concrete = '#d5d7d1';
 const sidewalk = '#b2b7b3';
@@ -144,7 +145,8 @@ function buildBridge(THREE, parent) {
 function addWaterfrontParking(boxes) {
   const colours = ['#d2d1c7','#7d8d91','#82736b','#5f696d'];
   // Small bays beside the shore path give the approaches a familiar metre-scale reference.
-  for (const [lot, [x,z]] of [[109,103],[129,196],[-172,171]].entries()) {
+  for (const [lot, [x,z]] of [[109,103],[228,144],[-172,171]].entries()) {
+    if (!clearCanalLot(x, z, 16.1, 13.6)) continue;
     addPiece(boxes,'#777d76',x,1.69,z,16.1,.17,13.6);
     for (let bay = -2; bay <= 2; bay++) {
       const station = x + bay * 2.65;
@@ -171,13 +173,13 @@ function buildWaterfront(THREE, group, extraPalmSpots) {
   const lawns = [
     [278, -170, 124, 61, '#82936d'], [407, -150, 115, 76, '#889975'],
     [185, -66, 140, 35, '#9b9e78'], [195, 111, 106, 86, '#82986e'],
-    [283, 212, 144, 67, '#889775'], [172, -337, 111, 50, '#83976e'],
+    [436, 152, 112, 51, '#889775'], [222, -391, 112, 46, '#83976e'],
     [-211, -174, 94, 53, '#8a9775'], [-288, -89, 137, 73, '#85926e'],
     [-149, -21, 111, 47, '#8b9a76'], [-247, 166, 121, 57, '#8c9b74'],
-    [-285, 268, 132, 72, '#879873'], [-313, -329, 147, 90, '#889772']
+    [-302, 360, 118, 57, '#879873'], [-418, -329, 101, 59, '#889772']
   ];
   for (const [x, z, width, depth, color] of lawns) {
-    addPiece(boxes, color, x, 1.62, z, width, .15, depth);
+    if (clearCanalLot(x, z, width, depth)) addPiece(boxes, color, x, 1.62, z, width, .15, depth);
   }
   addWaterfrontParking(boxes);
   const buildings = [
@@ -202,15 +204,16 @@ function buildWaterfront(THREE, group, extraPalmSpots) {
     [311, -358, 22, 18, 6.9, '#ac8d75', '#dbd3b8'],
     [330, 123, 35, 27, 9.8, '#879295', '#d4d7c8'],
     [371, 169, 28, 23, 10.4, '#aa8d76', '#d8cabc'],
-    [262, 213, 43, 26, 11.4, '#909e9d', '#cbcdbf'],
+    [258, 155, 43, 26, 11.4, '#909e9d', '#cbcdbf'],
     [-232, -175, 43, 33, 13.5, '#95a2a2', '#d9d8c9'],
     [-270, -247, 54, 36, 17.0, '#8f9b9c', '#c7cfc9'],
     [-205, -256, 25, 26, 10.8, '#9d8f82', '#dfd6c5'],
     [-225, 138, 46, 25, 12.1, '#9a8e81', '#ddd4be'],
     [-275, 180, 33, 28, 14.3, '#a2adad', '#dbdacc'],
-    [-289, 249, 41, 34, 9.5, '#a78b73', '#ded2be']
+    [-304, 353, 41, 34, 9.5, '#a78b73', '#ded2be']
   ];
   for (const [x, z, width, depth, height, topColor, walls] of buildings) {
+    if (!clearCanalLot(x, z, width + 1, depth + 1)) continue;
     addPiece(boxes, walls, x, 1.6 + height * .5, z, width, height, depth);
     addPiece(boxes, topColor, x, 1.72 + height, z, width + 1.0, .35, depth + 1.0);
     for (let floor = 3.9; floor < height + .6; floor += 3.1) {
@@ -251,6 +254,7 @@ function buildWaterfront(THREE, group, extraPalmSpots) {
     ...extraPalmSpots
   ];
   palmSpots.forEach(([x, z], index) => {
+    if (!clearCanalLot(x, z, 1, 1)) return;
     const height = 3.5 + (index * 7 % 11) * .29;
     const lift = 1.6 + height;
     addPiece(cylinders, '#827b61', x, 1.6 + height / 2, z, .17, height, .17);

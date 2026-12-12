@@ -47,11 +47,12 @@ test('the shared chart places Region B lateral marks and cardinals in clear wate
       sameMarks,
       blocked: buoys.filter(({x,y}) => reefD(x,y) >= 0 || obstacles.some(o => inside([x,y],o.p))),
       reefLateral: [860,1450].every(y => marker(-30,y,'green') && marker(30,y,'red')),
-      canalLateral: [-650,-149,146,711].every(x=>{
+      canalLateral: [-149,195].every(x=>{
         const pair=buoys.filter(b=>b.x===x&&['green','red'].includes(b.t));
-        return pair.length===2&&(pair.find(b=>b.t==='red').y-pair.find(b=>b.t==='green').y)*Math.sign(x)<0;
+        return pair.length===2&&(pair.find(b=>b.t==='red').y-pair.find(b=>b.t==='green').y)*Math.sign(x)>0;
       }),
-      yardLateral: marker(212,594,'green') && marker(212,712,'red'),
+      noSideEntranceMarks: buoys.every(({x,t})=>Math.abs(x)<550||!['red','green'].includes(t)),
+      yardLateral: marker(212,605,'green') && marker(212,712,'red'),
       reefCardinals: marker(MID_REEF[0]-15,MID_Y,'west') && marker(MID_REEF[0]+15,MID_Y,'east'),
       northCardinal: !!islet && north.y < islet.iy - islet.ir && Math.abs(north.x-islet.ix) < islet.ir,
     };
@@ -59,16 +60,17 @@ test('the shared chart places Region B lateral marks and cardinals in clear wate
   assert.equal(survey.sameMarks, true);
   assert.deepEqual(survey.blocked, [], 'marks remain outside reef, docks and shore');
   assert.equal(survey.reefLateral, true, 'red marks are to starboard inbound through the reef');
-  assert.equal(survey.canalLateral, true, 'red marks are to starboard entering both cuts from seaward');
+  assert.equal(survey.canalLateral, true, 'red marks are to starboard entering both inlets from the river');
+  assert.equal(survey.noSideEntranceMarks, true, 'closed shore has no offshore entrance marks');
   assert.equal(survey.yardLateral, true, 'red is to starboard entering the yard from the west');
   assert.equal(survey.reefCardinals, true, 'east and west cardinals straddle the central coral head');
   assert.equal(survey.northCardinal, true, 'the north cardinal stands clear of its islet to the north');
 });
 
-test('the colour bathymetry follows the lagoon and both sides of the mid-channel reef', t => {
+test('the deeper-water cue links both reef passes and the inset routes without crossing dry land', t => {
   const h = createGameHarness();
   t.after(() => h.close());
-  const [west, east, pass, eastOfReef, westOfReef, reef, head, beyond] = h.read(`(() => {
+  const [deep, blocked, bridge] = h.read(`(() => {
     const { texture, bounds } = bathymetry;
     const { data, width, height } = texture.image;
     const sample = ([x, y]) => {
@@ -76,11 +78,17 @@ test('the colour bathymetry follows the lagoon and both sides of the mid-channel
       const j = Math.floor((y - bounds.y) * bounds.w * height);
       return i >= 0 && j >= 0 && i < width && j < height ? data[j * width + i] : 0;
     };
-    return [[-145,699], [125,742], [40,1100], [30,MID_Y], [-33,MID_Y],
-      MID_REEF, REEF_P[4], [-700,700]].map(sample);
+    return [
+      [[30,-1565], [-3,-1405], [-50,-1050], [-220,-1050], [0,-640],
+        [0,-300], [350,-281], [456,-345], [469,-667], [375,-984], [412,-1000], [0,0],
+        [28,400], [5,690], [218,657], [40,1100], [30,MID_Y], [-33,MID_Y]].map(sample),
+      [MID_REEF, REEF_P[4], [-595,-1050], [135,-370], [397,-950], [-700,700]].map(sample),
+      [pier66BridgePoint(0, 0), pier66BridgePoint(22, 0)].map(sample)
+    ];
   })()`);
-  assert.ok([west, east, pass, eastOfReef, westOfReef].every(value => value > 175));
-  assert.deepEqual([reef, head, beyond], [0, 0, 0]);
+  assert.ok(deep.every(value => value > 175), 'the channel centre stays visibly deep: '+deep.join(', '));
+  assert.deepEqual(blocked, [0, 0, 0, 0, 0, 0], 'the deeper cue stops at reefs and closed shores');
+  assert.ok(bridge[0] > 200 && bridge[1] < 40, 'the cue contracts to the bridge opening');
 });
 
 test('touching the reef holes the yacht, the shore wrecks her, and the way out is clear', t => {
@@ -88,7 +96,7 @@ test('touching the reef holes the yacht, the shore wrecks her, and the way out i
   h.click('go');
   const reef = h.read(`(()=>{
     reset();state='play';obstacles=[];env.wk=env.sh=0;
-    const x=-150,edge=Array.from({length:320},(_,i)=>REEF_RIN-120+i).find(y=>reefD(x,y)>0);
+    const x=-150,edge=Array.from({length:320},(_,i)=>900+i).find(y=>reefD(x,y)>0);
     S.x=x;S.y=edge-LEN/2-12;S.psi=Math.PI/2;S.u=3;S.v=S.r=0;S.lever=[.6,.6];S.rpm=[.6,.6];S.gear=[1,1];
     const startedClear=ownPoly(false).every(([hx,hy])=>reefD(hx,hy)<0);
     for(let i=0;i<600&&!S.damage;i++){T+=1/60;step(1/60);}
