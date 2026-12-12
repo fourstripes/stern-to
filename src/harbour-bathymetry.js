@@ -1,6 +1,8 @@
 import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
 import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
-import { NORTH_REEF_PASS, NORTH_REEF_HALF_WIDTH } from './north-reef.js?v=20261212-enclosed-harbour';
+import { NORTH_REEF_PASS, NORTH_REEF_HALF_WIDTH } from './north-reef.js?v=20261212-island-anchorage';
+import { ANCHORAGE_BAY_WIDTH, ANCHORAGE_FAIRWAY_WIDTHS, ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE }
+  from './mission-anchorage.js?v=20261212-island-anchorage';
 
 const texel = 4;
 const shoreFade = 12;
@@ -131,7 +133,10 @@ export function rasterHarbourBathymetry({ land, inlets, reefDepth, southPass, so
     const riverX = ax + (bx - ax) * (mouthY - ay) / (by - ay);
     return Math.abs(riverX - mouthX) > 1 ? [[riverX, mouthY, mouthWidth], ...route] : route;
   });
-  const paths = [fairway, ...outerCoral, ...branches, ...basinApproaches];
+  const anchoragePass = ANCHORAGE_SHORTCUT.map(([x, y], i) => [x, y, ANCHORAGE_FAIRWAY_WIDTHS[i]]);
+  const { x, y } = MISSION_ANCHORAGE;
+  const anchorageBasin = [[x - 90, y, 90], [x, y, ANCHORAGE_BAY_WIDTH], [x + 56, y, 97]];
+  const paths = [fairway, ...outerCoral, ...branches, ...basinApproaches, anchoragePass, anchorageBasin];
   const [x0, y0, x1, y1] = boxOf(paths.flat());
   const minX = Math.floor(x0 / texel) * texel - 2 * texel;
   const minY = Math.floor(y0 / texel) * texel - 2 * texel;

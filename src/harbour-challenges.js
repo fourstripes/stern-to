@@ -1,5 +1,6 @@
-import { SHIPS } from './levels.js?v=20261212-basin-entry';
+import { SHIPS } from './levels.js?v=20261212-island-anchorage';
 import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
+import { ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE } from './mission-anchorage.js?v=20261212-island-anchorage';
 
 const DEG = Math.PI / 180;
 const west = Math.PI;
@@ -42,8 +43,6 @@ const standardMedPosts = [['super',0], ['ls',1], ['standard102',1]].map(([id,sta
 export const MED_MOOR_POSTS = [[438, 3.15], [530, 4], [530, 5.23], [490, 5.20], ...standardMedPosts]
   .flatMap(([y, offset]) => [y - offset, y + offset].map(station => ({ x: medWall + 1.1, y: station })));
 
-// The north reef leads out to the island. Larger yachts swing farther off it.
-const anchoragePositions = [[142, -1785, 28], [106, -1797, 34], [69, -1813, 41], [15, -1828, 50]];
 const [[eastX, eastY], [nextX, nextY]] = EAST_CUT_COURSE;
 const eastStart = [eastX, eastY, Math.atan2(nextY - eastY, nextX - eastX) / DEG];
 
@@ -63,7 +62,7 @@ export const CHALLENGE_NAVIGATION = [
   ...medStations.map(y => [-55, y]),
   [20, 467], [46, 544], [83, 620], [130, 656],
   [223, 604], [223, 621], [238, 651], [253, 690], [285, 690],
-  [0, -1745], [75, -1780], [135, -1770]
+  [0, -1745], [75, -1780], [135, -1770], ...ANCHORAGE_SHORTCUT
 ];
 
 function alongside(name, [x, y], h, len, beam, side = 1) {
@@ -98,9 +97,9 @@ export function challengeLayout(role, shipId) {
   }
   if (role === 'owner') return { ...basinBerth(L, B), start: eastStart };
   if (role === 'anchor') {
-    const [x, y, radius] = anchoragePositions[tier];
+    const { x, y, radius } = MISSION_ANCHORAGE;
     const slip = { name: 'Anchorage', x, y, h: 0, len: radius * 2, wid: radius * 2, circle: true, either: true };
-    return { slip, start: [0, -1745, -90] };
+    return { slip, start: [...ANCHORAGE_SHORTCUT[0], -90] };
   }
   throw new RangeError('Unknown harbour challenge: ' + role);
 }

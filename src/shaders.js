@@ -1,6 +1,6 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
 import { WATER_GLSL } from './water.js?v=20261212-compact-harbour';
-import { NORTH_REEF_GLSL } from './north-reef.js?v=20261212-enclosed-harbour';
+import { NORTH_REEF_GLSL } from './north-reef.js?v=20261212-island-anchorage';
 import { REEF_LAYOUT_GLSL } from './reef-layout.js?v=20261212-enclosed-harbour';
 
 export const SKY_GLSL=`

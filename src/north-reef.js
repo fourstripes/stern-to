@@ -1,4 +1,6 @@
 import { nearNorthReef, northReefShelfDepth } from './reef-layout.js?v=20261212-enclosed-harbour';
+import { ANCHORAGE_BAY_WIDTH, ANCHORAGE_FAIRWAY_WIDTHS, ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE }
+  from './mission-anchorage.js?v=20261212-island-anchorage';
 
 // World y increases southward. These stations run from the town to open water.
 export const NORTH_REEF_PASS = [
@@ -13,6 +15,11 @@ const clampUnit = t => Math.max(0, Math.min(1, t));
 const channels = NORTH_REEF_PASS.slice(1).map(([bx, by], index) => {
   const [x, y] = NORTH_REEF_PASS[index], dx = bx - x, dy = by - y;
   return { x, y, dx, dy, inverseLengthSq: 1 / (dx * dx + dy * dy) };
+});
+const shortcut = ANCHORAGE_SHORTCUT.slice(1).map(([bx, by], index) => {
+  const [x, y] = ANCHORAGE_SHORTCUT[index], dx = bx - x, dy = by - y;
+  return { x, y, dx, dy, inverseLengthSq: 1 / (dx * dx + dy * dy),
+    width: ANCHORAGE_FAIRWAY_WIDTHS[index], growth: ANCHORAGE_FAIRWAY_WIDTHS[index + 1] - ANCHORAGE_FAIRWAY_WIDTHS[index] };
 });
 
 // On this entrance the inbound heading is south. Region B red is to starboard.
@@ -33,7 +40,13 @@ export function northReefChannelEdge(x, y) {
     nearestSq = Math.min(nearestSq, (px - t * dx) ** 2 + (py - t * dy) ** 2);
   }
   const ragged = 4 * Math.sin(x * .051 + y * .029) + 4 * Math.sin(x * .119 - y * .083);
-  return Math.sqrt(nearestSq) - NORTH_REEF_HALF_WIDTH - ragged;
+  let distance = Math.sqrt(nearestSq) - NORTH_REEF_HALF_WIDTH - ragged;
+  if (x < -35 || x > MISSION_ANCHORAGE.x + ANCHORAGE_BAY_WIDTH + 8) return distance;
+  for (const { x: ax, y: ay, dx, dy, inverseLengthSq, width, growth } of shortcut) {
+    const t = clampUnit(((x - ax) * dx + (y - ay) * dy) * inverseLengthSq);
+    distance = Math.min(distance, Math.hypot(x - ax - dx * t, y - ay - dy * t) - width - growth * t);
+  }
+  return Math.min(distance, Math.hypot(x - MISSION_ANCHORAGE.x, y - MISSION_ANCHORAGE.y) - ANCHORAGE_BAY_WIDTH);
 }
 
 // Positive signed clearance means solid reef. Negative means open water.
@@ -51,13 +64,25 @@ float northPassLegSq(vec2 p,vec2 a,vec2 b){
   vec2 nearest=offset-leg*clamp(dot(offset,leg)/dot(leg,leg),0.,1.);
   return dot(nearest,nearest);
 }
+float anchoragePassLeg(vec2 p,vec2 a,vec2 b,vec2 width){
+  vec2 offset=p-a,leg=b-a;
+  float t=clamp(dot(offset,leg)/dot(leg,leg),0.,1.);
+  return length(offset-t*leg)-mix(width.x,width.y,t);
+}
 float northReefChannelEdge(vec2 p){
   float nearestSq=1e10;
   ${NORTH_REEF_PASS.slice(1).map((point,index)=>
     `nearestSq=min(nearestSq,northPassLegSq(p,vec2(${NORTH_REEF_PASS[index].map(glslNumber).join(',')}),vec2(${point.map(glslNumber).join(',')})));`
   ).join('\n  ')}
   float ragged=4.*sin(p.x*.051+p.y*.029)+4.*sin(p.x*.119-p.y*.083);
-  return sqrt(nearestSq)-${glslNumber(NORTH_REEF_HALF_WIDTH)}-ragged;
+  float distance=sqrt(nearestSq)-${glslNumber(NORTH_REEF_HALF_WIDTH)}-ragged;
+  if(p.x< -35.||p.x>${glslNumber(MISSION_ANCHORAGE.x + ANCHORAGE_BAY_WIDTH + 8)})return distance;
+  ${ANCHORAGE_SHORTCUT.slice(1).map(([bx, by], i) => {
+    const [x, y] = ANCHORAGE_SHORTCUT[i];
+    const width = ANCHORAGE_FAIRWAY_WIDTHS.slice(i, i + 2).map(glslNumber).join(',');
+    return `distance=min(distance,anchoragePassLeg(p,vec2(${glslNumber(x)},${glslNumber(y)}),vec2(${glslNumber(bx)},${glslNumber(by)}),vec2(${width})));`;
+  }).join('\n  ')}
+  return min(distance,length(p-vec2(${glslNumber(MISSION_ANCHORAGE.x)},${glslNumber(MISSION_ANCHORAGE.y)}))-${glslNumber(ANCHORAGE_BAY_WIDTH)});
 }
 float northReefDepth(vec2 p){
   return min(reefShelfDepth(p,true),northReefChannelEdge(p));

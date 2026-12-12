@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { northReefShelfDepth, reefShelfSeawardY, southReefShelfDepth } from '../src/reef-layout.js';
 import { NORTH_REEF_MARKS, NORTH_REEF_PASS, northReefDepth } from '../src/north-reef.js';
+import { ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE } from '../src/mission-anchorage.js';
 import { SHIPS } from '../src/levels.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
 import { loadZiggyModel } from '../src/ziggy-model.js';
@@ -10,7 +11,7 @@ import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-mo
 
 test('the northern shelf leaves open water at the town and beyond the outer reef', () => {
   for (const side of [-1, 1]) {
-    assert.ok(northReefDepth(side * 270, -1520) > 35);
+    assert.ok(northReefDepth(side * 180, -1650) > 35, 'the main pass and the shortcut stay separate farther out');
     assert.ok(northReefDepth(side * 270, -1350) < -30);
     assert.ok(northReefDepth(side * 270, -1740) < -20);
     assert.ok(northReefDepth(side * 850, -1520) < -45);
@@ -37,9 +38,13 @@ test('both coasts use the same wing shape and overlap the four headlands', () =>
   for (const x of [-550, 650]) assert.ok(southReefShelfDepth(x, 1080) > 25);
 });
 
-test('all yacht hulls can transit the northern reef in either direction without touching a mark', async t => {
+test('all yacht hulls clear the main northern pass and the shortcut to the island bay', async t => {
   const game = createGameHarness();
   t.after(() => game.close());
+  assert.ok(game.run(`(() => {
+    const mainland=obstacles.filter(o=>o.kind==='land'&&!o.naturalIsland).map(o=>o.p);
+    return ANCHORAGE_ISLAND_OUTLINE.every((point,i,outline)=>segmentClear(point,outline[(i+1)%outline.length],mainland,18));
+  })()`), 'the island stays separated from the mainland headland by open water');
   game.window.northGow = await localGowModel();
   game.window.northBertha = await withLocalModelEnvironment(loadLuminanceModel);
   game.window.northZiggy = await withLocalModelEnvironment(loadZiggyModel);
@@ -72,18 +77,22 @@ test('all yacht hulls can transit the northern reef in either direction without 
     })()`);
     assert.ok(reefClearance > 10, id + ' clears the reef by ' + reefClearance + ' m');
     assert.equal(markTouches, 0, id + ' clears all six marks');
-    if (id === 'super' || id === 'luminance') {
+    if (id !== 'ziggy') {
+      assert.ok(northReefDepth(...ANCHORAGE_SHORTCUT[2]) < -30, 'the shortcut opens through the shelf');
+      game.window.expectedAnchorage = MISSION_ANCHORAGE;
       const departure = game.read(`(() => {
         pick(MISSION_I);
         const owner=stops[2].slip;
         Object.assign(S,{x:owner.x,y:owner.y,psi:owner.h,stage:3});
         setStop(3);resetNavigation();
+        if (slip.x!==expectedAnchorage.x||slip.y!==expectedAnchorage.y||slip.len/2!==expectedAnchorage.radius) return 'wrong zone';
         let leftMarina=false,through=false;
         for(let i=0;i<2400;i++){
           updateNavigation(.05);
           leftMarina||=navCache.key==='marina-exit-channel';
-          through||=navCache.key==='north-reef';
+          through||=navCache.key==='anchorage-shortcut';
           if(through&&!leftMarina)return 'skipped marina exit';
+          if(S.y<=NORTH_REEF_OFFSHORE_Y)return 'detoured through the main reef pass';
           const [x,y]=target();
           const delta=Math.atan2(y-S.y,x-S.x)-S.psi;
           const error=Math.atan2(Math.sin(delta),Math.cos(delta));
@@ -93,13 +102,13 @@ test('all yacht hulls can transit the northern reef in either direction without 
           S.psi+=clamp(error,-increment,increment);
           if(!turning){S.x+=distance*Math.cos(S.psi);S.y+=distance*Math.sin(S.psi);}
           const hull=ownPoly(false);
-          if(obstacles.some(o=>!o.tr&&sat(hull,o.p))||hull.some(p=>reefD(...p)>0))return 'contact';
-          if(buoys.some(b=>Math.hypot(S.x-b.x,S.y-b.y)<LEN/2+5&&!segmentClear([b.x,b.y],[b.x,b.y],[hull],.76)))return 'mark contact';
-          if(through&&Math.hypot(S.x-slip.x,S.y-slip.y)<slip.len/3)return 'anchorage';
+          if(obstacles.some(o=>!o.tr&&sat(hull,o.p))||hull.some(p=>reefD(...p)>0))return 'contact at '+[S.x,S.y];
+          if(buoys.some(b=>Math.hypot(S.x-b.x,S.y-b.y)<LEN/2+5&&!segmentClear([b.x,b.y],[b.x,b.y],[hull],.76)))return 'mark contact at '+[S.x,S.y];
+          if(through&&navCache.key==='anchorage-bay'&&Math.hypot(S.x-slip.x,S.y-slip.y)<slip.len/3)return 'anchorage';
         }
         return 'unreached';
       })()`);
-      assert.equal(departure, 'anchorage', id + ' can follow the HUD out of the marina and through the north reef');
+      assert.equal(departure, 'anchorage', id + ' can follow the HUD from the marina through the shortcut');
     }
   }
 });

@@ -5,9 +5,9 @@ import { createGameHarness } from './helpers/game-harness.mjs';
 import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
 
 const fleet = ['super', 'ls', 'standard102', 'gow', 'luminance'];
-const stageNames = ['Fuel dock', 'Shipyard', 'Owner pickup', 'Island anchorage'];
+const stageNames = ['Fuel', 'Yard', 'Owner pickup', 'Anchorage'];
 const phases = ['fuel', 'yard', 'owner', 'anchor'];
-const services = ['Taking fuel', 'Yard crew at work', 'Owner flying in'];
+const services = ['Refuelling', 'Repairs', 'Owner boarding'];
 
 function checkObjective(game, stage, cue) {
   assert.equal(game.element('missionGuidance').hidden, false);
@@ -60,7 +60,7 @@ test('the full mission services every yacht and finishes only after the island a
     if (yacht === 'gow' || yacht === 'luminance') assert.equal(game.run('ownModelImported'), true, yacht);
 
     // Replay each approach's settled pose. The real game still checks collision,
-    // bollard reach, time made fast, service duration and anchor scope.
+    // bollard reach, time made fast, service duration and the anchor's descent.
     game.run('tideV=0;selectedWeather.wk=selectedWeather.sh=env.wk=env.sh=0;setWaves();');
     for (let stage = 0; stage < 3; stage++) {
       const reversed = stage === 1 && yachtIndex % 2 === 0;
@@ -87,8 +87,8 @@ test('the full mission services every yacht and finishes only after the island a
       assert.ok(advanceUntil(game, `S.stage === ${stage + 1}`, 16), yacht + ' completes ' + phases[stage]);
       assert.equal(game.run('stops[S.stage].role'), phases[stage + 1], yacht);
       assert.ok(game.run("lines.some(line=>line.state==='fast')"), yacht + ' keeps lines ashore after service');
-      const cue = stage === 0 ? /release lines.*fuel dock/i : stage === 1
-        ? /release lines.*straight out/i : /release lines.*head straight out/i;
+      const cue = stage === 0 ? /release lines.*ease off/i : stage === 1
+        ? /release lines.*straight out/i : /release lines.*head out/i;
       checkObjective(game, stage + 1, cue);
       assert.equal(game.element('missionProgress').hidden, true);
       assert.ok(game.run('Math.hypot(target()[0]-S.x,target()[1]-S.y)>10'), yacht + ' gets an immediate next waypoint');
@@ -109,17 +109,13 @@ test('the full mission services every yacht and finishes only after the island a
     game.click('anchDrop');
     assert.ok(advanceUntil(game, 'S.anchors.length === 1', 15), yacht + ' drops inside the marked circle');
     assert.equal(game.run('anchorageStatus().inside'), true, yacht);
-    assert.equal(game.run('S.done'), false, yacht + ' has to pay out and lock the chain');
-    const required = game.run('Math.ceil(anchorageStatus().target - anchorageStatus().current)');
-    for (let metres = 0; metres < required; metres++) game.click('chOut');
-    // Model the skipper taking the way off before committing to the anchor.
-    game.run('S.u=S.v=S.r=0');
-    game.click('anchLock');
-    assert.ok(game.run('anchorageStatus().held && anchorageStatus().current >= anchorageStatus().target'), yacht);
-    const finished = advanceUntil(game, "banner === 'mission'", 30);
-    assert.ok(finished, yacht + ' finishes on a settled anchor: '+JSON.stringify(game.read(
+    assert.equal(game.run('S.done'), false, yacht + ' waits for the anchor to reach bottom');
+    const finished = advanceUntil(game, "banner === 'mission'", 12);
+    assert.ok(finished, yacht + ' finishes when the anchor lands: '+JSON.stringify(game.read(
       '({anchor:anchorageStatus(),speed:Math.hypot(S.u,S.v),turn:S.r,service:S.svc,done:S.done,banner,damage:S.damage})'
     )));
+    assert.equal(game.run('anchorageStatus().complete'), true, yacht);
+    assert.ok(game.run('S.anchors[0].paying&&S.anchors[0].L0<anchorGear.scope'), yacht + ' needs no scope adjustment or lock');
     assert.equal(game.run('S.done'), true, yacht);
     assert.equal(game.element('result').hidden, false, yacht);
     game.click('menuBtn');

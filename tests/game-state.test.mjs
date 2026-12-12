@@ -124,28 +124,33 @@ test('an anchor stops reporting dragging once the chain is slack', t => {
   assert.equal(g.run('S.anchors[0].drag'), false);
 });
 
-test('a dragging anchor and a yacht still making way cannot complete the anchorage', t => {
+test('a dragged anchor inside the ring cannot complete the anchorage if it was dropped outside', t => {
   const g = game(t);
   g.run(`
-    pick(3);state='play';tideV=env.wk=env.sh=0;obstacles=[];S.stage=3;setStop(3);
-    S.x=slip.x+100;S.y=slip.y;S.psi=0;S.u=8;
-    S.anchors=[{side:-1,x:slip.x,y:slip.y,L0:100,held:true,set:true,drag:true}];
+    pick(3);state='play';tideV=env.wk=env.sh=0;obstacles=[];setStop(3);
+    S.x=slip.x+slip.len/4;S.y=slip.y;S.psi=0;S.u=2;
+    S.anchors=[{side:-1,x:slip.x,y:slip.y,dropX:slip.x-slip.len/2-8,dropY:slip.y,
+      L0:anchorGear.depth+2,held:true,set:true,drag:true,landed:true}];
     step(1/60);
   `);
   assert.equal(g.run('S.anchors[0].drag'), true);
+  assert.ok(g.run('Math.hypot(S.anchors[0].x-slip.x,S.anchors[0].y-slip.y)<slip.len/2'));
   assert.equal(g.run('S.svc'), null);
   assert.equal(g.run('S.done'), false);
 });
 
-test('a held anchor and a stationary yacht can complete the anchorage', t => {
+test('an anchor dropped in the ring completes on its first contact with the bottom while the yacht still moves', t => {
   const g = game(t);
   g.run(`
-    pick(3);state='play';tideV=env.wk=env.sh=0;obstacles=[];S.stage=3;setStop(3);
+    pick(3);state='play';tideV=env.wk=env.sh=0;obstacles=[];setStop(3);
     waterSettings.ocean=null;S.nightOn=true;S.night=1;setWaves();
-    S.x=slip.x-19.4;S.y=slip.y+2.4;S.psi=0;
-    S.anchors=[{side:-1,x:slip.x,y:slip.y,L0:20,held:true,set:true,drag:false}];
-    for(let i=0;i<181;i++){T+=FIXED_STEP;step(FIXED_STEP);}
+    S.x=slip.x-19.4;S.y=slip.y+2.4;S.psi=0;S.u=1;
+    S.anchors=[{side:-1,x:slip.x,y:slip.y,dropX:slip.x,dropY:slip.y,
+      L0:anchorGear.depth-.01,held:true,paying:true}];
+    step(FIXED_STEP);
   `);
+  assert.ok(g.run('S.anchors[0].paying&&S.u>.2'));
+  assert.equal(g.run('S.cineT'), 0);
   assert.equal(g.run('S.done'), true);
 });
 

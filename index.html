@@ -26,9 +26,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261210-lagoon-marks">
-<link rel="modulepreload" href="src/game.js?v=20261212-voyage-flow">
+<link rel="modulepreload" href="src/game.js?v=20261212-island-anchorage">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261212-voyage-flow">
+<link rel="stylesheet" href="assets/game.css?v=20261212-island-anchorage">
 <link rel="stylesheet" href="assets/helm.css?v=20261211-3">
 </head>
 <body>
@@ -204,10 +204,8 @@
               </div>
             </div>
           </div>
-          <section id="anchorGoal" class="anchor-goal" aria-label="Final anchorage objective" hidden>
-            <div class="anchor-readout"><span class="eyebrow">Final anchorage</span><strong>Target <span id="anchorNeed">18</span> m</strong></div>
-            <div id="anchorProgress" class="anchor-progress" role="progressbar" aria-label="Anchorage chain paid out" aria-valuemin="0" aria-valuemax="18" aria-valuenow="0"><i></i></div>
-            <p id="anchorHint" role="status">Drop an anchor inside the ring.</p>
+          <section id="anchorGoal" class="anchor-goal" aria-label="Anchorage objective" hidden>
+            <p id="anchorHint" role="status">Drop inside the circle</p>
           </section>
         </div>
         <div class="mooring-panel" id="lnBody" role="group" aria-labelledby="linesT" hidden>
@@ -266,7 +264,7 @@
         <button class="btn" type="button" id="exploreMode" aria-pressed="false">Explore</button>
         <button class="btn" type="button" id="missionMode" aria-pressed="false">Mission</button>
       </div>
-      <div class="mstart" id="mStart" hidden><span>Start from</span><button class="btn" data-k="0" aria-pressed="true">Offshore</button><button class="btn" data-k="1">After fuel</button><button class="btn" data-k="2">After yard</button><button class="btn" data-k="3">Owner aboard</button></div>
+      <div class="mstart" id="mStart" hidden><span>Start at</span><button class="btn" data-k="0" aria-pressed="true">Fuel</button><button class="btn" data-k="1">Yard</button><button class="btn" data-k="2">Owner pickup</button><button class="btn" data-k="3">Anchorage</button></div>
       <div class="conds">
         <label for="cW">Wind <b id="cWv">5 kn</b><input type="range" id="cW" min="0" max="30" step="1" value="5"></label>
         <label for="cD">From <b id="cDv">W</b><input type="range" id="cD" min="0" max="345" step="15" value="270"></label>
@@ -334,7 +332,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261212-voyage-flow"></script>
+<script type="module" src="src/main.js?v=20261212-island-anchorage"></script>
 
 
 </body>

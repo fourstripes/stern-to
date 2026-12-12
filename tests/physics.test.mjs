@@ -330,58 +330,26 @@ function setFinalAnchorage(h, shortBy = 0) {
 }
 
 for (const [id, target] of [['super', 18], ['ls', 27], ['gow', 31]]) {
-  test(`${id}: exact displayed chain target wins the final anchorage without stretching the chain`, t => {
+  test(`${id}: an anchor on its rated scope sets without stretching the chain`, t => {
     const h = fixture(t, id);
     setFinalAnchorage(h);
-    const initial = h.read('anchorageStatus()');
-    assert.equal(initial.target, target);
-    assert.equal(initial.current, target);
-    assert.equal(initial.inside, true);
-    assert.equal(initial.held, true);
-    assert.equal(initial.settled, true);
-    assert.equal(initial.progress, 0);
+    assert.equal(h.read('anchorGear.scope'), target);
+    assert.equal(h.read('S.anchors[0].L0'), target);
     assert.equal(h.read('S.anchors[0].set'), false);
     h.run('for(let i=0;i<181;i++){T+=1/60;step(1/60);}');
-    const complete = h.read('anchorageStatus()');
     assert.equal(h.read('S.anchors[0].set'), true);
-    assert.equal(h.read('S.done'), true);
-    assert.equal(complete.complete, true);
-    assert.equal(complete.progress, 1);
-    assert.ok(h.read('S.cineT') >= 0);
+    assert.equal(h.read('S.done'), false, 'holding fast alone does not register a new drop');
   });
 }
 
-test('final anchorage rejects short, unheld and outside chains, then resets progress when disturbed', t => {
+test('short and running chains cannot set, and a loaded anchor can drag', t => {
   const h = fixture(t);
   setFinalAnchorage(h, .01);
   h.run('for(let i=0;i<200;i++){T+=1/60;step(1/60);}');
-  assert.equal(h.read('S.done'), false);
-  assert.equal(h.read('S.svc'), null);
-  assert.equal(h.read('anchorageStatus().target'), 18);
+  assert.equal(h.read('S.anchors[0].set'), false);
   h.run('S.anchors[0].L0=18;S.anchors[0].held=false;step(1/60);');
-  assert.equal(h.read('S.svc'), null);
-  h.run('S.anchors[0].held=true;S.anchors[0].x=slip.x+slip.len;step(1/60);');
-  assert.equal(h.read('anchorageStatus().inside'), false);
-  assert.equal(h.read('S.svc'), null);
+  assert.equal(h.read('S.anchors[0].set'), false);
   setFinalAnchorage(h);
   h.run('S.anchors[0].set=true;S.x+=50;step(1/60);');
   assert.equal(h.read('S.anchors[0].drag'), true);
-  assert.equal(h.read('anchorageStatus().settled'), false);
-  assert.equal(h.read('S.svc'), null);
-  setFinalAnchorage(h);
-  h.run('for(let i=0;i<60;i++){T+=1/60;step(1/60);}');
-  assert.ok(h.read('anchorageStatus().progress') > .3);
-  h.run('S.u=.5;step(1/60);');
-  assert.equal(h.read('S.svc'), null);
-  assert.equal(h.read('anchorageStatus().progress'), 0);
-  assert.equal(h.read('S.done'), false);
-});
-
-test('a second secure anchor can satisfy the final goal when the first anchor is dragging', t => {
-  const h = fixture(t);
-  setFinalAnchorage(h);
-  h.run('S.anchors[0].drag=true;S.anchors.push({...S.anchors[0],side:1,drag:false});');
-  assert.equal(h.read('anchorageStatus().settled'), true);
-  h.run('S.anchors[1].held=false;');
-  assert.equal(h.read('anchorageStatus().settled'), false);
 });

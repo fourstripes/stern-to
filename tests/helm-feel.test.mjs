@@ -140,7 +140,8 @@ test('after yard repairs a single Let go releases all lines unless one is newly 
   assert.equal(h.read('sel'), -1);
   assert.equal(h.read("lines.filter(line=>line.state==='fast').length"), fast, 'repairs do not cast off any lines');
   assert.equal(releaseButton.getAttribute('aria-label'), 'Let go all lines');
-  assert.match(h.read('missionDepartureHint()'), /back straight out/);
+  h.run('hudLast=-Infinity;hud()');
+  assert.match(h.element('missionCue').textContent, /back straight out/i);
   h.run('S.lever=[.02,.02];warnYardDeparture();S.lever=[0,0]');
   assert.match(h.read('S.yardWarning'), /Lines still ashore/);
 
@@ -155,8 +156,8 @@ test('after yard repairs a single Let go releases all lines unless one is newly 
   assert.equal(releaseButton.textContent.trim(), '');
   h.click('lgBtn');
   assert.equal(h.read("lines.some(line=>line.state!=='stowed')"), false);
-  h.run('S.psi=stops[1].yardExit.heading;');
-  assert.match(h.read('missionDepartureHint()'), /go straight out ahead/);
+  h.run('S.psi=stops[1].yardExit.heading;hudLast=-Infinity;hud()');
+  assert.match(h.element('missionCue').textContent, /go straight out ahead/i);
   h.run(`const exit=stops[1].yardExit;
     S.x=exit.x+Math.cos(exit.heading)*(LEN+30);
     S.y=exit.y+Math.sin(exit.heading)*(LEN+30);`);

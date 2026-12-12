@@ -694,7 +694,7 @@ test('a wave carrying its own running phase matches one worked out from time', (
   close(a.height, b.height, 1e-9); close(a.slopeX, b.slopeX, 1e-9);
 });
 
-test('the Mission starts in long offshore swell, shelters its early stops and keeps the anchorage storm', t => {
+test('the Mission keeps offshore swell and shelters the final anchorage', t => {
   const h = createGameHarness(); t.after(() => h.close());
   h.click('missionMode');
   h.run("$('cS').value='1.5';$('cS').dispatchEvent(new Event('input'));");
@@ -708,9 +708,8 @@ test('the Mission starts in long offshore swell, shelters its early stops and ke
     close(h.read('U.uOceanFarGain.value'), h.read('waterSettings.ocean.farGain'));
     close(h.read('oceanExposure(waterSettings,0,4050).value'), stage===0 ? 2.32 : 1.32);
     close(h.read('WV[6].amp*oceanExposure(waterSettings,0,1480).value'), .26, 1e-6);
-    const exposure = h.read('oceanExposure(waterSettings,slip.x,slip.y).value');
-    if (stage === 3) assert.ok(exposure >= 1, 'the offshore anchorage is exposed to full swell');
-    else assert.equal(exposure, 0, 'the three inshore stops stay sheltered');
+    if (stage < 3) assert.equal(h.read('oceanExposure(waterSettings,slip.x,slip.y).value'), 0,
+      'the three inshore stops stay sheltered');
     if (stage === 0) {
       assert.ok(h.read('oceanExposure(waterSettings,S.x,S.y).value') >= 1, 'the opening pose is in the full offshore swell');
       close(h.read('2*Math.PI/WV[6].k'), 250);
@@ -725,14 +724,23 @@ test('the Mission starts in long offshore swell, shelters its early stops and ke
 
   h.run(`(() => {
     advanceMissionEnvironment(FIXED_STEP);
-    S.x+=(slip.x-S.x)*.55; S.y+=(slip.y-S.y)*.55;
+    S.x=0; S.y=-1350;
     advanceMissionEnvironment(FIXED_STEP);
     setWaves();
   })()`);
   assert.equal(h.read('KW.on'), true);
   close(h.read('env.sh'), 1.7);
   close(h.read('WV[6].amp'), 2.3);
-
+  h.run('S.x=slip.x;S.y=slip.y;advanceMissionEnvironment(FIXED_STEP);setWaves()');
+  assert.equal(h.read('KW.on'), false, 'the set does not enter the bay');
+  close(h.read('WV[6].amp'), .04);
+  close(h.read('env.sh'), .06);
+  close(h.read('env.wk'), 3);
+  for(const time of [0,9,48]){
+    h.run(`T=${time}`);
+    const [x,y]=h.read('windTo()');
+    close(x,-1);close(y,0);
+  }
   h.click('menuBtn');
   h.click('exploreMode');
   h.run("$('cS').value='1.5';$('cS').dispatchEvent(new Event('input'));");

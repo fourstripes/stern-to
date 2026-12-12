@@ -32,24 +32,24 @@ export const OWN={hull:'#fbfcfc',side:'#cdd6db',trim:'#0f2a3a',deck:'#d2b07c',s1
 const PIER_66_LEVEL = { wind:[7,270],swell:[.1,165],par:305 };
 
 export const LEVELS=[
-  {name:'Fuel quay',role:'fuel',sub:'Come alongside the assigned fuel berth, either way round.',
+  {name:'Fuel quay',role:'fuel',sub:'Come alongside the fuel dock.',
     wind:[5,270],swell:[.2,180],par:140},
-  {name:'The row',role:'med',med:true,sub:'Drop both anchors in the ring, then back stern-to between the neighbouring yachts.',
+  {name:'The row',role:'med',med:true,sub:'Drop both anchors, then back in stern-to.',
     wind:[10,0],swell:[.2,160],par:230},
-  {name:'Inner basin',role:'inner',sub:'Enter past the breakwater, swing to starboard in the sheltered basin, then back into your slip.',
+  {name:'Inner basin',role:'inner',sub:'Pass the breakwater, turn to starboard, then back in.',
     wind:[15,315],swell:[.4,180],par:320},
-  {name:'Mission',mission:true,sub:'Enter through the south reef, take fuel, visit the shipyard, collect the owner at the east marina, then take the north reef pass to the anchorage.',
+  {name:'Mission',mission:true,sub:'Fuel · Yard · Owner pickup · Anchorage',
     wind:[10,250],swell:[.3,200],par:1600,
     stops:[
-      {name:'Fuel dock',role:'fuel',dur:9,doing:'Taking fuel',done:'Fuel on board'},
-      {name:'Shipyard',role:'yard',dur:10,doing:'Yard crew at work',done:'Repairs done'},
-      {name:"Owner’s berth",role:'owner',dur:14,doing:'Owner flying in',done:'Owner aboard'},
-      {name:'Anchorage',role:'anchor',dur:3,anchor:true,doing:'Anchor down',done:'Anchored'}
+      {name:'Fuel',role:'fuel',dur:9,doing:'Refuelling',done:'Fuel aboard'},
+      {name:'Yard',role:'yard',dur:10,doing:'Repairs',done:'Repairs done'},
+      {name:'Owner pickup',role:'owner',dur:14,doing:'Owner boarding',done:'Owner aboard'},
+      {name:'Anchorage',role:'anchor',anchor:true}
     ]},
   {...PIER_66_LEVEL,pier66:'arrival',name:'Pier 66 Arrival',
-    sub:'Run north through the open 17th Street Bridge, then come alongside the outside face dock.'},
+    sub:'Pass through the bridge and berth outside Pier 66.'},
   {...PIER_66_LEVEL,pier66:'departure',name:'Pier 66 Departure',par:260,
-    sub:'Let go from the outside face dock, then steer south through the open bridge and clear the channel.'},
-  {name:'Shipyard',role:'yard',sub:'Enter the working basin from the west and berth in one of four slots, assigned by yacht size.',
+    sub:'Cast off and head south through the bridge.'},
+  {name:'Shipyard',role:'yard',sub:'Enter from the west and berth in your assigned slip.',
     wind:[8,245],swell:[.15,175],par:280}
 ];

@@ -45,7 +45,7 @@ The core simulation runs at 60 Hz. Vessel dynamics, water sampling and navigatio
 
 Every vessel, challenge and Mission stop uses the same harbour. The 17th Street bridge links the canal neighbourhoods, resort waterfront and working quays. The fictional inlet mouths sit beyond the surveyed Pier 66 waterfront and the canal behind Pier North. Choose **Explore** for a vessel-specific starting berth, or pick another destination while under way.
 
-The marked north and south reef passes are the harbour’s two routes to open sea. Darker blue shows the fairway along the river and into the inlets. **Town Landing** follows the straight west inlet to a berth alongside. **Canal Run** follows the eastern S-bend to the owner’s marina, where you turn in the basin and back into the assigned slip. **Inner Basin** starts closer in and leads you around the marina breakwater to practise that turn and berth. The Mission enters through the south reef, visits the fuel quay and shipyard, collects the owner in that marina, and leaves through the north reef to anchor off the island.
+The marked north and south reef passes are the harbour’s two routes to open sea. Darker blue shows the fairway along the river and into the inlets. **Town Landing** follows the straight west inlet to a berth alongside. **Canal Run** follows the eastern S-bend to the owner’s marina, where you turn in the basin and back into the assigned slip. **Inner Basin** starts closer in and leads you around the marina breakwater to practise that turn and berth. The Mission enters through the south reef, visits the fuel dock and yard, then picks up the owner. A shortcut beside the north reef leads into the island’s sheltered anchorage.
 
 **Shipyard** assigns one of four fixed slips by yacht length. Fuel, Med moor and marina berths also match the selected yacht. Moored boats bookend each fuel berth and flank the marina slips. **Pier 66 Arrival** and **Pier 66 Departure** use the same Pier North outside face for the whole fleet. **Reef Run** takes the south pass.
 
@@ -88,13 +88,7 @@ Harbour detail: quays have a dark weed line and timber fenders, and a faint wash
 
 Shore service requires two fast shore lines. After repairs, use Let go all, then follow the marked opening straight out of the yard. Back out when the stern faces the opening, or leave ahead when the bow faces it. The Mission limits swell before the final anchorage run, where the larger sea builds.
 
-At the final anchorage, open Anchors to see the chain paid out, target and progress together:
-
-| 50 m Standard | 74 m Standard | Gow-zilla | 102 m Standard | M/Y Big Bertha |
-| --- | --- | --- | --- | --- |
-| 18 m | 27 m | 31 m | 37 m | 50 m |
-
-Drop inside the marked circle, use + to reach at least the displayed target, release the control and settle for three seconds without dragging. The chain holds automatically. One secure anchor can complete the goal even when Both is selected. There is no hidden backing-distance condition. Completing the goal starts a short pan and zoom before the mission result. Keep playing restores the previous camera. Reduced-motion mode shows the result without the automatic camera move.
+At the anchorage, drop an anchor inside the circle. The mission completes when it reaches the bottom. One anchor is enough. If it drops outside, bring it in and try again. Keep playing restores the previous camera, and reduced-motion mode skips the closing pan.
 
 ## Total games played
 

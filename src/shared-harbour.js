@@ -1,7 +1,8 @@
-import { SHIPS } from './levels.js?v=20261212-basin-entry';
+import { SHIPS } from './levels.js?v=20261212-island-anchorage';
 import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
-import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-voyage-flow';
+import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-island-anchorage';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
+import { ANCHORAGE_ISLAND_LAND } from './mission-anchorage.js?v=20261212-island-anchorage';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
   from './fort-lauderdale-districts.js?v=20261212-fort-lauderdale-docks';
 
@@ -105,6 +106,7 @@ export function buildSharedHarbour(o) {
   addYardAndMedQuay(o);
   buildFortLauderdaleDistricts(bank);
   buildChallengeBerths(o);
+  for (const polygon of ANCHORAGE_ISLAND_LAND) o.bank(polygon, { naturalIsland: true });
   // Both launches use these lanes irrespective of the selected event.
   o.mover?.(-86, 322, -80, 24, 5.5, {
     launch:'pilot',spd:4,wp:[[-86,322],[-60,205],[24,141],[3,76],[0,0],[-6,-71],[-30,-249],[-32,-414]]
