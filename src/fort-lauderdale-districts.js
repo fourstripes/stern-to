@@ -13,6 +13,7 @@ const homes = (eastings, northings, angle = 0) => northings.flatMap((z, row) =>
 
 export const FORT_LAUDERDALE_GUEST_DOCKS = [
   { id: 'seabreeze', name: 'Seabreeze Marina · Guest quay', ...SEABREEZE_QUAY },
+  { id: 'north-quay', name: 'North quay · E5', ...NORTH_QUAY },
   { id: 'inlet', name: 'Inlet Marina · Guest quay', dock: [174, 826], heading: -90, length: 132, side: 1 },
   { id: 'harbour-canal', name: 'Harbour Isles · Town landing', ...TOWN_LANDING },
   ...INSET_GUEST_BERTHS

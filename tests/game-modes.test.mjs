@@ -54,6 +54,57 @@ test('Explore opens Fort Lauderdale with a berth and no mission or clock to beat
   assert.deepEqual(h.errors.map(String), []);
 });
 
+test('selecting Big Bertha switches to free cruising and restores docking choices on smaller yachts', t => {
+  let getPose;
+  const h = createGameHarness({ onSharedHarbourMode(active, pose) { if (active) getPose = pose; } });
+  t.after(() => h.close());
+  const hidden = id => Boolean(h.element(id).closest('[hidden]'));
+  const unavailable = id => hidden(id) || h.element(id).disabled;
+
+  h.click('missionMode');
+  h.click('#mStart [data-k="2"]');
+  h.select('shipSel', 'luminance');
+  assert.deepEqual(h.read('[shipId, explore, stops]'), ['luminance', true, null]);
+  assert.equal(h.element('exploreMode').getAttribute('aria-pressed'), 'true');
+  for (const id of ['challengeSel', 'missionMode', 'mStart', 'exploreDestinationField']) {
+    assert.ok(unavailable(id), `${id} is unavailable for Big Bertha`);
+  }
+  h.select('challengeSel', 'pier66-departure');
+  h.click('missionMode');
+  assert.deepEqual(h.read('[explore, stops]'), [true, null], 'stale menu actions cannot select a timed challenge');
+
+  h.click('go');
+  h.frame();
+  assert.deepEqual(h.read('[state, explore, stops, S.done]'), ['play', true, null, false]);
+  assert.equal(getPose().ship, 'luminance', 'free cruising keeps shared harbour presence');
+  for (const id of ['navA', 'distanceLabel', 'missionGuidance', 'ptr', 'secureBtn']) {
+    assert.ok(hidden(id), `${id} shows no docking objective during free cruising`);
+  }
+  assert.equal(h.read('slipG.visible'), false, 'the cruise has no marked berth');
+  for (const [control, panel] of [['anchorsT', 'anchorBody'], ['linesT', 'lnBody'], ['fendersT', 'fenderBody']]) {
+    h.click(control);
+    assert.equal(h.element(panel).hidden, false, `${control} is still available`);
+  }
+  const [x, y] = h.read('[S.x,S.y]');
+  h.run('tideV=env.wk=env.sh=0;setWaves();S.lever=[1,1];for(let i=0;i<360;i++){T+=FIXED_STEP;step(FIXED_STEP);}');
+  assert.ok(h.read(`Math.hypot(S.x-(${x}),S.y-(${y}))`) > .5, 'Big Bertha can get underway in free cruising');
+  assert.equal(h.read('S.hits'), 0, 'the launch has water ahead');
+
+  h.click('menuBtn');
+  h.click('resume');
+  assert.deepEqual(h.read('[state, explore, stops]'), ['play', true, null]);
+  h.click('menuBtn');
+  h.select('shipSel', 'standard102');
+  assert.ok(!unavailable('challengeSel') && !unavailable('missionMode'));
+  h.click('exploreMode');
+  assert.ok(!hidden('exploreDestinationField'), 'smaller yachts can still choose guest berths');
+  h.select('challengeSel', '6');
+  assert.equal(h.read('LV.role'), 'yard');
+  h.click('missionMode');
+  assert.equal(h.read('stops.length'), 4);
+  assert.deepEqual(h.errors, []);
+});
+
 test('Explore and timed challenges share remote yacht presence without affecting local control', t => {
   let mode, getPose, onPeers;
   const h=createGameHarness({onSharedHarbourMode(active,pose,peers){

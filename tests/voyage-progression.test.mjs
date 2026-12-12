@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadLuminanceModel } from '../src/luminance-model.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
-import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
+import { localGowModel } from './helpers/local-gow-model.mjs';
 
-const fleet = ['super', 'ls', 'standard102', 'gow', 'luminance'];
+const fleet = ['super', 'ls', 'standard102', 'gow'];
 const stageNames = ['Fuel', 'Yard', 'Owner pickup', 'Anchorage'];
 const phases = ['fuel', 'yard', 'owner', 'anchor'];
 const services = ['Refuelling', 'Repairs', 'Owner boarding'];
@@ -41,12 +40,11 @@ function holdStationAtBerth(game, reversed) {
     resetNavigation();hudLast=-Infinity;hud();`);
 }
 
-test('the full mission services every yacht and finishes only after the island anchorage', async t => {
+test('the full mission services each docking yacht and finishes only after the island anchorage', async t => {
   const gow = await localGowModel();
-  const bertha = await withLocalModelEnvironment(loadLuminanceModel);
   const game = createGameHarness({
     width:390, height:760, coarse:true, reducedMotion:true,
-    loadGowModel: async () => gow, loadLuminanceModel: async () => bertha
+    loadGowModel: async () => gow
   });
   t.after(() => game.close());
 
@@ -66,7 +64,7 @@ test('the full mission services every yacht and finishes only after the island a
     assert.equal(start.leg, 'fuel', yacht);
     assert.ok(start.followsReef && start.next[1] < game.run('S.y'), yacht + ' starts with a southern reef cue');
     checkObjective(game, 0, /south reef pass/i);
-    if (yacht === 'gow' || yacht === 'luminance') assert.equal(game.run('ownModelImported'), true, yacht);
+    if (yacht === 'gow') assert.equal(game.run('ownModelImported'), true, yacht);
 
     // Replay each approach's settled pose. The real game still checks collision,
     // bollard reach, time made fast, service duration and the anchor's descent.

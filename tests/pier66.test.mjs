@@ -129,7 +129,7 @@ test('Pier 66 guidance takes Gow and Big Bertha off the quay and through the ope
   for (const id of ['gow', 'luminance']) {
     game.run(`setShip('${id}')`);
     for (const event of ['arrival', 'departure']) {
-      game.select('challengeSel', 'pier66-' + event);
+      game.run(`pick(LEVELS.findIndex(level=>level.pier66===${JSON.stringify(event)}));`);
       const result = game.read(`(() => {
         const phases = [];
         const stepDistance = 1.4, turnRadius = LEN * .38;

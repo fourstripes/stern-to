@@ -49,6 +49,8 @@ The marked north and south reef passes are the harbour’s two routes to open se
 
 The destination arrow shows the bearing and straight-line distance to the current berth, anchorage or finish. Use the channel and its marks to pick your route. Town Landing, Canal Run and Inner Basin keep the assigned berth visible throughout the approach.
 
+Big Bertha is available for free cruising in Explore. The four smaller yachts can select missions, challenges and marina berths.
+
 Two motor yachts circulate in opposite lanes on the main river. They wait clear of the bridge opening while the player is lining up or passing through.
 
 **Shipyard** assigns one of four fixed slips by yacht length. Fuel, Med moor and marina berths also match the selected yacht. Moored boats bookend each fuel berth and flank the marina slips. **Pier 66 Arrival** and **Pier 66 Departure** use the same Pier North outside face for the whole fleet. **Reef Run** takes the south pass.

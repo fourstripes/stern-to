@@ -12,8 +12,7 @@ test('the full fleet can use its assigned repair quay from either direction', as
   game.run("importedModels.set('gow',yardGow);importedModels.set('luminance',yardBertha);");
 
   for (const id of ['super', 'ls', 'gow', 'standard102', 'luminance']) {
-    game.select('shipSel', id);
-    game.select('challengeSel', '6');
+    game.run(`setShip(${JSON.stringify(id)});pick(LEVELS.findIndex(level=>level.role==='yard'));`);
     const result = game.read(`(() => {
       const berth = slip;
       const {x:mouthX, y:turnY} = layout.yardExit;

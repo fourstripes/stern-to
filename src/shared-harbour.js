@@ -1,11 +1,11 @@
-import { SHIPS } from './levels.js?v=20261212-island-anchorage';
-import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-short-harbour';
+import { SHIPS } from './levels.js?v=20261212-bertha-explore';
+import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-short-harbour';
 import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-short-harbour';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
 import { ANCHORAGE_ISLAND_LAND } from './mission-anchorage.js?v=20261212-short-harbour';
 import { northBasinY, northRiverY, southY } from './harbour-stations.js?v=20261212-short-harbour';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
-  from './fort-lauderdale-districts.js?v=20261212-short-harbour';
+  from './fort-lauderdale-districts.js?v=20261212-bertha-explore';
 
 // All positions are metres east and south of the 17th Street Bridge opening.
 // The original Pier North basin stays intact. The other districts are fictional.
@@ -15,8 +15,7 @@ const berths = {
   ls: { name: 'Fuel quay · B2', ...FUEL_QUAY_BERTHS[1] },
   standard102: { name: 'Shipyard · C3', dock: [348, 580], heading: 180, length: 120, side: 1 },
   gow: { name: 'Pier 66 · Outside face', dock: [PIER_66.outerDock.x, PIER_66.outerDock.y],
-    heading: PIER_66.outerDock.heading, length: 100, side: 1 },
-  luminance: { name: 'North quay · E5', ...NORTH_QUAY }
+    heading: PIER_66.outerDock.heading, length: 100, side: 1 }
 };
 const arrivalPoints = {
   super: [18, northRiverY(-739), -90], ls: [-24, 495, 96], standard102: [36, 666, 0],
@@ -71,10 +70,12 @@ function berthForVessel(berth, shipId) {
 }
 
 export function sharedHarbourBerth(shipId) {
+  if (SHIPS[shipId]?.exploreOnly) return null;
   return berthForVessel(berths[fleetKey(shipId)] ?? berths.super, shipId);
 }
 
 export function sharedGuestBerths(shipId) {
+  if (SHIPS[shipId]?.exploreOnly) return [];
   const { L } = SHIPS[fleetKey(shipId)] ?? SHIPS.super;
   return FORT_LAUDERDALE_GUEST_DOCKS.filter(berth => berth.length >= L + 8)
     .map(berth => berthForVessel(berth, shipId));

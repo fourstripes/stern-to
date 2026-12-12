@@ -26,9 +26,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="modulepreload" href="vendor/three.module.min.js?v=20261210-lagoon-marks">
-<link rel="modulepreload" href="src/game.js?v=20261212-short-harbour">
+<link rel="modulepreload" href="src/game.js?v=20261212-bertha-explore">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/game.css?v=20261212-berth-guidance">
+<link rel="stylesheet" href="assets/game.css?v=20261212-bertha-explore">
 <link rel="stylesheet" href="assets/helm.css?v=20261211-3">
 </head>
 <body>
@@ -59,9 +59,9 @@
       <div class="opt"><dt>Rudder</dt><dd><span id="rudN">▲</span> <span id="iRud">0°</span></dd></div>
       <div id="windReadout"><dt>Wind</dt><dd><span id="wArrow">↑</span> <span id="iWind">0</span><small>kn</small></dd></div>
       <div id="pierCurrent" hidden><dt>Current</dt><dd id="pierCurrentValue"></dd></div>
-      <div class="opt"><dt id="distanceLabel">To berth</dt><dd id="iDist">0<small>m</small></dd></div>
+      <div class="opt" id="distanceReadout"><dt id="distanceLabel">To berth</dt><dd id="iDist">0<small>m</small></dd></div>
     </dl>
-    <span class="nav" title="Bearing and straight-line distance to the destination"><svg id="navA" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".45"/><path d="M12 3.5l5.5 13.5-5.5-3.2-5.5 3.2z" fill="currentColor"/></svg><b id="navL">Berth</b><span id="navD">0 m</span></span>
+    <span class="nav" id="navReadout" title="Bearing and straight-line distance to the destination"><svg id="navA" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".45"/><path d="M12 3.5l5.5 13.5-5.5-3.2-5.5 3.2z" fill="currentColor"/></svg><b id="navL">Berth</b><span id="navD">0 m</span></span>
     <div class="hud-actions">
       <span class="sr-only" id="yachtViewStatus" role="status" aria-atomic="true"></span>
       <button type="button" class="btn" id="pauseBtn" aria-pressed="false"><span class="helm-face" id="pauseLabel">Pause</span></button>
@@ -250,11 +250,11 @@
           <label for="shipSel">Choose your vessel</label>
           <div class="menu-select"><select id="shipSel" aria-describedby="vesselSize spec"></select></div>
         </div>
-        <div class="menu-field">
+        <div class="menu-field" id="challengeField">
           <label for="challengeSel">Choose your challenge</label>
           <div class="menu-select"><select id="challengeSel"></select></div>
         </div>
-        <p class="vessel-size" id="vesselSize"></p>
+        <p class="vessel-size"><span id="vesselSize"></span><span id="exploreOnlyNote" hidden> · Explore only</span></p>
         <div class="menu-field" id="exploreDestinationField" hidden>
           <label for="exploreDestination">Destination</label>
           <div class="menu-select"><select id="exploreDestination"></select></div>
@@ -332,7 +332,7 @@
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=20261212-short-harbour"></script>
+<script type="module" src="src/main.js?v=20261212-bertha-explore"></script>
 
 
 </body>

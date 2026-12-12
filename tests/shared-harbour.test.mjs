@@ -11,6 +11,7 @@ import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-mo
 
 const rect = (left, top, right, bottom) => [[left, top], [right, top], [right, bottom], [left, bottom]];
 const degrees = Math.PI / 180;
+const dockingYachts = ['super', 'ls', 'standard102', 'gow'];
 function hull(x, y, heading, length, beam) {
   const c = Math.cos(heading * degrees), s = Math.sin(heading * degrees);
   return HULL.map(([u, v]) => [x + u * length / 50 * c - v * beam / 9.4 * s,
@@ -227,10 +228,10 @@ test('smaller marina yachts have lower profiles and keep their berth dimensions'
   assert.deepEqual(windowBands,[1,2]);
 });
 
-test('all five vessel choices have room at their own berth and on the route in', () => {
+test('the four docking yachts have room at their assigned berths and on their approaches', () => {
   const { obstacles } = site(buildSharedHarbour);
   const names = new Set();
-  for (const id of ['super', 'ls', 'standard102', 'gow', 'luminance']) {
+  for (const id of dockingYachts) {
     const { L, B } = SHIPS[id];
     const start = sharedHarbourStart(id);
     const berth = sharedHarbourBerth(id);
@@ -245,6 +246,10 @@ test('all five vessel choices have room at their own berth and on the route in',
   }
   assert.deepEqual(sharedHarbourBerth('ziggy'), sharedHarbourBerth('standard102'));
   assert.deepEqual(sharedHarbourBerth('gow').dock, [PIER_66.outerDock.x, PIER_66.outerDock.y]);
+  assert.equal(sharedHarbourBerth('luminance'), null);
+  const { L, B } = SHIPS.luminance;
+  const berthaStart = hull(...sharedHarbourStart('luminance'), L, B);
+  assert.ok(obstacles.every(p => !overlaps(berthaStart, p)), 'Big Bertha has a clear free-cruise start');
 });
 
 test('guest berths fit the available yachts and have an approach from their Explore start', () => {
@@ -252,9 +257,10 @@ test('guest berths fit the available yachts and have an approach from their Expl
   const { angle, clearWidth } = PIER_66.bridge;
   obstacles.push(...SHARED_HARBOUR.navigationBarriers);
   assert.ok(sharedGuestBerths('super').length >= 2);
-  const largeBerths = sharedGuestBerths('luminance');
+  const largeBerths = sharedGuestBerths('standard102');
   assert.ok(largeBerths.length > 0 && largeBerths.length < sharedGuestBerths('super').length);
-  for (const id of ['super', 'ls', 'standard102', 'gow', 'luminance']) {
+  assert.deepEqual(sharedGuestBerths('luminance'), []);
+  for (const id of dockingYachts) {
     const { L, B } = SHIPS[id];
     for (const berth of sharedGuestBerths(id)) {
       const label = id + ' at ' + berth.name;
@@ -279,19 +285,18 @@ test('guest berths fit the available yachts and have an approach from their Expl
   }
 });
 
-test('the fuel quay and Mission use the same occupied quay, with a clear slot for every hull', async t => {
+test('the fuel quay and Mission use the same occupied quay, with a clear slot for each docking yacht', async t => {
   const gow = await localGowModel();
-  const luminance = await withLocalModelEnvironment(loadLuminanceModel);
-  const game = createGameHarness({ loadGowModel: async () => gow, loadLuminanceModel: async () => luminance });
+  const game = createGameHarness({ loadGowModel: async () => gow });
   t.after(() => game.close());
-  for (const id of ['super', 'ls', 'gow', 'standard102', 'luminance']) {
+  for (const id of dockingYachts) {
     game.select('shipSel', id);
     await new Promise(resolve => setImmediate(resolve));
     game.select('challengeSel', '0');
     const fuelBerth = game.read('[slip.x,slip.y,slip.h,slip.len]');
     game.click('missionMode');
     assert.deepEqual(game.read('[slip.x,slip.y,slip.h,slip.len]'), fuelBerth, id + ' uses the same slot in Mission');
-    if (id === 'gow' || id === 'luminance') assert.equal(game.read('ownModelImported'), true);
+    if (id === 'gow') assert.equal(game.read('ownModelImported'), true);
 
     const result = game.read(`(() => {
       const {x,y,h}=slip, cs=Math.cos(h), sn=Math.sin(h);
@@ -391,7 +396,7 @@ test('the largest yacht can clear the bridge and keep to the canal centre throug
   }
 });
 
-test('every harbour choice shares one map and the fleet gets five working Explore berths', async t => {
+test('every harbour choice shares one map, with four Explore berths and a free-cruise start', async t => {
   const gow = await localGowModel();
   const luminance = await withLocalModelEnvironment(loadLuminanceModel);
   const game = createGameHarness({ loadGowModel: async () => gow, loadLuminanceModel: async () => luminance });
@@ -406,15 +411,14 @@ test('every harbour choice shares one map and the fleet gets five working Explor
   assert.equal(game.read('oceanExposure(waterSettings,0,northY(-1300)).value'),0);
   assert.equal(game.read('oceanExposure(waterSettings,0,northY(-1770)).value'),1);
   assert.ok(game.read('oceanExposure(waterSettings,0,southY(1485)).value')>.9);
-  const ids = ['super', 'ls', 'standard102', 'gow', 'luminance'];
-  for (const id of ids) {
+  for (const id of dockingYachts) {
     game.select('shipSel', id);
     await new Promise(resolve => setImmediate(resolve));
     game.click('exploreMode');
     assert.equal(game.read('shipId'), id);
     assert.deepEqual(game.read(layout), common, id + ' keeps the same water and shores');
     assert.deepEqual(game.read(survey), [1, true, false, 0], id + ' starts on a clear route');
-    if (id === 'gow' || id === 'luminance') assert.equal(game.read('ownModelImported'), true);
+    if (id === 'gow') assert.equal(game.read('ownModelImported'), true);
     names.add(game.read('slip.name'));
 
     game.click('go');
@@ -434,15 +438,21 @@ test('every harbour choice shares one map and the fleet gets five working Explor
     assert.deepEqual(game.read(layout), common, id + ' takes the whole Mission through the same world');
     assert.deepEqual(game.read(survey), [1, true, false, 0]);
   }
-  assert.equal(names.size, ids.length);
+  assert.equal(names.size, dockingYachts.length);
+  game.select('shipSel', 'luminance');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(game.read('ownModelImported'), true);
+  assert.deepEqual(game.read(layout), common, 'Big Bertha cruises in the same harbour');
+  assert.deepEqual(game.read(survey), [1, false, false, 0], 'Big Bertha starts clear without a planned berth route');
+  assert.deepEqual(game.read('[S.x,S.y]'), sharedHarbourStart('luminance').slice(0, 2));
   assert.deepEqual(game.errors, []);
 });
 
-test('Shipyard assigns four fixed repair slips, while Pier 66 and Reef Run stay common', t => {
+test('the docking yachts use three fixed repair slips and the same Pier 66 and Reef Run', t => {
   const game=createGameHarness();
   t.after(()=>game.close());
   const yard=new Map(),face=new Set(),reef=new Set();
-  for(const id of ['super','ls','gow','standard102','luminance']){
+  for(const id of dockingYachts){
     game.run('setShip('+JSON.stringify(id)+')');
     game.select('challengeSel','6');
     yard.set(id,game.read('[slip.name,slip.len]'));
@@ -451,9 +461,8 @@ test('Shipyard assigns four fixed repair slips, while Pier 66 and Reef Run stay 
     game.select('challengeSel','reef');
     reef.add(JSON.stringify(game.read('[RUN_START,runFin(),S.x,S.y,S.psi]')));
   }
-  assert.equal(new Set([...yard.values()].map(([name])=>name)).size,4);
+  assert.equal(new Set([...yard.values()].map(([name])=>name)).size,3);
   assert.deepEqual(yard.get('ls'),yard.get('gow'));
-  assert.ok(yard.get('luminance')[1]>150);
   assert.equal(face.size,1);
   assert.equal(reef.size,1);
 });
