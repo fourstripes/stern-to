@@ -5179,8 +5179,7 @@ function hud(){
     const speed=Math.hypot(cx,cy)*KN;
     setReadoutText($('pierCurrentValue'),pt(bearing)+' '+speed.toFixed(1)+' kn');
   }
-  if(freeCruise())showDestinationGuidance();
-  else hudNavigation();
+  if(!freeCruise())hudNavigation();
   updateMooringUI();
   setReadoutText($('rudV'),S.rud===0?'midships':Math.round(Math.abs(S.rud))+'° '+(S.rud<0?'port':'stbd'));
 }
@@ -6224,7 +6223,9 @@ function pick(i,ex=false,keepTraffic=false){
   challengeSelect.value=canalRun?ex:reefRun?'reef':mission?'':LV.pier66?'pier66-'+LV.pier66:String(i);
   $('challengeField').hidden=missionMode.hidden=exploreOnlyShip();
   $('exploreOnlyNote').hidden=!exploreOnlyShip();
-  $('navReadout').hidden=$('distanceReadout').hidden=freeCruise();
+  const cruising=freeCruise();
+  $('navReadout').hidden=$('distanceReadout').hidden=cruising;
+  if(cruising)$('missionGuidance').hidden=ptr.hidden=true;
   exploreMode.setAttribute('aria-pressed',String(explore));
   $('spec').textContent='';
   refreshExploreDestinations();

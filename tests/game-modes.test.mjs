@@ -62,6 +62,10 @@ test('selecting Big Bertha switches to free cruising and restores docking choice
   const unavailable = id => hidden(id) || h.element(id).disabled;
 
   h.click('missionMode');
+  h.click('go');
+  h.frame();
+  assert.equal(hidden('missionGuidance'), false);
+  h.click('menuBtn');
   h.click('#mStart [data-k="2"]');
   h.select('shipSel', 'luminance');
   assert.deepEqual(h.read('[shipId, explore, stops]'), ['luminance', true, null]);
@@ -69,6 +73,7 @@ test('selecting Big Bertha switches to free cruising and restores docking choice
   for (const id of ['challengeSel', 'missionMode', 'mStart', 'exploreDestinationField']) {
     assert.ok(unavailable(id), `${id} is unavailable for Big Bertha`);
   }
+  assert.ok(hidden('missionGuidance'), 'switching yachts clears the previous objective before rendering');
   h.select('challengeSel', 'pier66-departure');
   h.click('missionMode');
   assert.deepEqual(h.read('[explore, stops]'), [true, null], 'stale menu actions cannot select a timed challenge');
