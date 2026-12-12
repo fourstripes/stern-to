@@ -47,7 +47,7 @@ Every vessel, challenge and Mission stop uses the same harbour. The 17th Street 
 
 The marked north and south reef passes are the harbour’s two routes to open sea. Darker blue shows the fairway along the river and into the inlets. **Town Landing** follows the straight west inlet to a berth alongside. **Canal Run** follows the eastern S-bend to the owner’s marina, where you turn in the basin and back into the assigned slip. **Inner Basin** starts closer in and leads you around the marina breakwater to practise that turn and berth. The Mission enters through the south reef, visits the fuel dock and yard, then picks up the owner. A shortcut beside the north reef leads into the island’s sheltered anchorage.
 
-Town Landing, Canal Run, and Inner Basin keep the assigned berth visible throughout the approach. Follow the arrow through clear water and make fast at the marked berth.
+The destination arrow shows the bearing and straight-line distance to the current berth, anchorage or finish. Use the channel and its marks to pick your route. Town Landing, Canal Run and Inner Basin keep the assigned berth visible throughout the approach.
 
 **Shipyard** assigns one of four fixed slips by yacht length. Fuel, Med moor and marina berths also match the selected yacht. Moored boats bookend each fuel berth and flank the marina slips. **Pier 66 Arrival** and **Pier 66 Departure** use the same Pier North outside face for the whole fleet. **Reef Run** takes the south pass.
 

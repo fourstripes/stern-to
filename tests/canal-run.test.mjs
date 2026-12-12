@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { harbourCanalRun } from '../src/harbour-canal-run.js';
-import { coursePose, measureCourse } from '../src/harbour-course.js';
+import { coursePose, courseProgress, measureCourse } from '../src/harbour-course.js';
 import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, WEST_CUT_COURSE, BASIN_TURN, INNER_BASIN_START, basinBerth, townBerth } from '../src/harbour-inlets.js';
 import { SHIPS } from '../src/levels.js';
 import { loadLuminanceModel } from '../src/luminance-model.js';
@@ -18,7 +18,13 @@ function assertBerthGuidance(game, slip) {
   assert.equal(game.element('missionStage').textContent, slip.name);
   assert.equal(game.element('navL').textContent, slip.name);
   assert.equal(game.element('navD').hasAttribute('data-gate'), false);
-  const distanceToSlip = game.read('Math.round(Math.hypot(S.x-slip.x,S.y-slip.y))');
+  const [x, y, viewYaw] = game.read('[S.x,S.y,yawE]');
+  const distanceToSlip = Math.round(Math.hypot(slip.x - x, slip.y - y));
+  const expectedBearing = Math.atan2(slip.x - x, y - slip.y) + viewYaw;
+  const arrowBearing = Number(game.element('navA').style.transform.match(/^rotate\((.+)rad\)$/)?.[1]);
+  assert.ok(Math.abs(Math.cos(arrowBearing - expectedBearing) - 1) < 1e-10,
+    'the arrow points to the marked slip even around a bend');
+  assert.equal(game.element('navD').textContent, distanceToSlip + ' m');
   assert.equal(game.element('missionProgress').textContent, distanceToSlip + ' m',
     'the destination shows actual distance to the marked slip');
   assert.equal(game.read('slipG.visible'), true, 'the actual berth is marked from the start');
@@ -65,8 +71,8 @@ test('Canal Run identifies the berth and can be secured after skipping the guide
   const early = game.read('target()');
   game.run(`Object.assign(S,{x:${x},y:${y}});updateNavigation()`);
   const later = game.read('target()');
-  assert.notDeepEqual(later, early, 'the arrow follows the current position down the fairway');
-  assert.ok(Math.hypot(later[0] - x, later[1] - y) < 100, 'the arrow does not send the yacht back to the start');
+  assert.notDeepEqual(later, early, 'the route advice follows the current position down the fairway');
+  assert.ok(Math.hypot(later[0] - x, later[1] - y) < 100, 'the advice picks up from the current reach');
   assertBerthGuidance(game, route.slip);
 
   makeFast(game);
@@ -88,13 +94,13 @@ test('Town Landing guides down the straight inlet and only requires making fast 
   const route = harbourCanalRun(SHIPS.ls.L, SHIPS.ls.B, true);
   assert.deepEqual(game.read('[S.x,S.y]'), route.start.slice(0, 2));
   assertBerthGuidance(game, route.slip);
-  const [x, y] = coursePose(westCourse, westCourse.length * .75);
+  const [x, y] = coursePose(westCourse, courseProgress(westCourse, ...route.approach[0]) * .75);
   game.run(`Object.assign(S,{x:${x},y:${y}});updateNavigation()`);
   assert.ok(game.read('target()[0]') < x, 'guidance still points west towards Town Landing');
   assertBerthGuidance(game, route.slip);
 
   const rows = game.read(`[-1098.5,-948,-1001].map(shore=>obstacles.filter(o=>o.kind==='boat'&&!o.tr&&
-    o.x>-590&&o.x<-190&&Math.abs(o.y-shore)<3&&Math.abs(Math.sin(o.psi))<.05)
+    o.x>-550&&o.x<-150&&Math.abs(o.y-shore)<3&&Math.abs(Math.sin(o.psi))<.05)
     .map(o=>[o.l,o.lines.length]))`);
   assert.deepEqual(rows.map(row => row.length), [3, 2, 2], 'visiting yachts line the quay and both opposite banks');
   assert.ok(rows.flat().every(([length, lines]) => length >= 34 && lines >= 2),
@@ -152,6 +158,8 @@ test('Inner Basin always marks the assigned slip even if the yacht misses the en
 test('the east cut bends, the west cut is straight, and the marina has two berth sizes', () => {
   const small = harbourCanalRun(50, 9.4), large = harbourCanalRun(138.8, 21);
   assert.deepEqual(small.start, large.start);
+  assert.ok(small.start[1] < EAST_CUT_COURSE[0][1] - 120,
+    'Canal Run starts near the canal turn while Owner Pickup keeps the main river approach');
   assert.deepEqual(EAST_CUT_COURSE.at(-1), BASIN_TURN);
   assert.deepEqual(EAST_OUTBOUND_COURSE[0], BASIN_TURN);
   assert.ok(Math.max(...EAST_CUT_COURSE.map(([x]) => x)) > BASIN_TURN[0] + 70);
@@ -181,8 +189,23 @@ test('every hull clears both cuts and can turn and moor between neighbours in th
   game.window.canalLuminance = await withLocalModelEnvironment(loadLuminanceModel);
   game.window.canalZiggy = await withLocalModelEnvironment(loadZiggyModel);
   game.run("importedModels.set('gow',canalGow);importedModels.set('luminance',canalLuminance);importedModels.set('ziggy',canalZiggy)");
+  game.window.canalSections = [[270, -370], [498, -845]].map(point =>
+    coursePose(eastCourse, courseProgress(eastCourse, ...point)));
+  const reaches = game.read(`canalSections.map(([x,y,heading])=>[-1,1].map(side=>{
+    const dx=side*Math.sin(heading),dy=-side*Math.cos(heading);
+    let clear=0,blocked=60;
+    for(let i=0;i<8;i++){
+      const reach=(clear+blocked)/2;
+      if(segmentClear([x,y],[x+dx*reach,y+dy*reach],navigationPolygons,0))clear=reach;
+      else blocked=reach;
+    }
+    return clear;
+  }).reduce((left,right)=>left+right))`);
+  assert.ok(reaches.every(width => width >= 43 && width <= 68),
+    `each narrow reach is a single yacht lane in the actual shore geometry, measured ${reaches.join(', ')} m`);
   for (const [id, { L, B }] of Object.entries(SHIPS)) {
-    game.run(`setShip(${JSON.stringify(id)});pick(MISSION_I,'canal')`);
+    game.run(`setShip(${JSON.stringify(id)});pick(MISSION_I,'canal');
+      S.fend=3;S.fendN.fill(fenderStations().length)`);
     const west = harbourCanalRun(L, B, true);
     const { approach, slip } = basinBerth(L, B);
     const points = [];
@@ -200,17 +223,18 @@ test('every hull clears both cuts and can turn and moor between neighbours in th
     points.push([town.x, town.y, town.h], [slip.x, slip.y, slip.h]);
     game.window.canalHullPositions = points;
     const result = game.read(`(() => {
-      const contacts=[], marks=[];
+      const contacts=[], marks=[], groundings=[];
       for(const [x,y,heading] of canalHullPositions){
         Object.assign(S,{x,y,psi:heading});
         const hull=ownPoly();
         const contact=obstacles.find(o=>!o.tr&&sat(hull,o.p));
         if(contact)contacts.push([x,y,contact.kind,contact.cx,contact.cy]);
         if(buoys.some(q=>!segmentClear([q.x,q.y],[q.x,q.y],[hull],.76)))marks.push([x,y]);
+        if(ownPoly(false).some(point=>reefD(...point)>=0))groundings.push([x,y]);
       }
-      return {contacts:contacts.slice(0,5),marks:marks.slice(0,5)};
+      return {contacts:contacts.slice(0,5),marks:marks.slice(0,5),groundings:groundings.slice(0,5)};
     })()`);
-    assert.deepEqual(result, { contacts: [], marks: [] }, id);
+    assert.deepEqual(result, { contacts: [], marks: [], groundings: [] }, id);
     game.run('state="play";for(const line of lines)lineClick(line.i)');
     assert.deepEqual(game.read('lines.map(line=>line.state)'), Array(6).fill('throw'), id+' can throw all six basin lines');
     game.run(`pick(MISSION_I,'west-cut');state="play";Object.assign(S,{x:slip.x,y:slip.y,psi:slip.h});

@@ -13,6 +13,15 @@ function checkObjective(game, stage, cue) {
   assert.equal(game.element('missionGuidance').hidden, false);
   assert.equal(game.element('missionStage').textContent, `${stage + 1}/4 · ${stageNames[stage]}`);
   if (cue) assert.match(game.element('missionCue').textContent, cue);
+  const [x, y, lx, ly, yaw] = game.read('[S.x,S.y,slip.x,slip.y,yawE]');
+  const metres = Math.round(Math.hypot(lx - x, ly - y));
+  assert.equal(game.element('navD').textContent, metres + ' m');
+  if (metres > 0) {
+    const expectedBearing = Math.atan2(lx - x, y - ly) + yaw;
+    const arrowBearing = Number(game.element('navA').style.transform.match(/^rotate\((.+)rad\)$/)?.[1]);
+    assert.ok(Math.abs(Math.cos(arrowBearing - expectedBearing) - 1) < 1e-10,
+      'the mission arrow keeps pointing to the stop while route advice changes');
+  }
 }
 
 function advanceUntil(game, condition, seconds) {

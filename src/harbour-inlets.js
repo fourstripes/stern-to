@@ -6,17 +6,17 @@ export const NORTH_SHORE_Y = -1350;
 const CITY_SHORE_Y = -780;
 const WEST_BANK_X = -120;
 const EAST_BANK_X = 112;
-const WEST_EDGE = -620;
+const WEST_EDGE = -578;
 const EAST_EDGE = 680;
 const WEST_CUT_Y = -1050;
 
-function spline(start, curves) {
+function spline(start, curves, segmentLength = 24) {
   const points = [start];
   for (const [p1, p2, end] of curves) {
     const p0 = points.at(-1);
     const distance = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) +
       Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + Math.hypot(end[0] - p2[0], end[1] - p2[1]);
-    const steps = Math.ceil(distance / 24);
+    const steps = Math.ceil(distance / segmentLength);
     for (let step = 1; step <= steps; step++) {
       const t = step / steps, s = 1 - t;
       points.push(p0.map((x, i) => s ** 3 * x + 3 * s * s * t * p1[i] + 3 * s * t * t * p2[i] + t ** 3 * end[i]));
@@ -30,7 +30,7 @@ const eastJunction = [133, -370];
 const eastInbound = spline([0, -125], [
   [[0, -180], [-8, -252], [3, -281]],
   [[19, -338], [73, -370], eastJunction]
-]);
+], 12);
 const eastArm = spline(eastJunction, [
   [[232, -370], [315, -370], [348, -371]],
   [[429, -374], [471, -425], [468, -475]],
@@ -38,12 +38,20 @@ const eastArm = spline(eastJunction, [
   [[436, -650], [505, -681], [504, -752]],
   [[504, -817], [494, -862], [494, -927]],
   [[494, -1014], [463, -1088], [412, -1088]]
-]);
-const eastExit = spline(eastJunction, [[[49, -370], [-13, -412], [-15, -521]]]);
+], 12);
+const eastExit = spline(eastJunction, [[[49, -370], [-13, -412], [-15, -521]]], 12);
 export const EAST_CUT_COURSE = [...eastInbound, ...eastArm.slice(1)];
 export const EAST_OUTBOUND_COURSE = [...eastArm.slice().reverse(), ...eastExit.slice(1)];
 export const BASIN_TURN = eastArm.at(-1);
 export const BASIN_TURN_X = BASIN_TURN[0];
+
+// Give the bow and stern extra sweep room on bends while keeping the reaches
+// between them to a single lane.
+function eastCanalHalfWidth(x, y) {
+  const around = (position, bend, reach) => Math.exp(-(((position - bend) / reach) ** 2));
+  return 26 + 13 * around(x, 94, 63) + 23 * around(y, -443, 73) * Math.min(1, x / 375) +
+    13 * around(y, -592, 90) + 7 * around(y, -701, 45) + 5 * around(y, -778, 30);
+}
 
 const marinaApproach = measureCourse(EAST_CUT_COURSE);
 export const INNER_BASIN_START = coursePose(marinaApproach, marinaApproach.length - 296);
@@ -70,8 +78,8 @@ const southEastInlet = spline([43, 314], [
 const depthRoute = (course, width, tail = width) => course.map(([x, y], i) =>
   [x, y, width + (tail - width) * Math.max(0, 1 - (course.length - 1 - i) / 3)]);
 export const INLET_DEPTH_ROUTES = [
-  depthRoute(EAST_CUT_COURSE, 30, 23),
-  depthRoute([...WEST_CUT_COURSE, [-423, -1050], [-497, -1040]], 28, 18),
+  depthRoute(EAST_CUT_COURSE, 21, 20),
+  depthRoute([...WEST_CUT_COURSE, [-381, -1050], [-455, -1040]], 28, 18),
   depthRoute(westPocket, 22, 15), depthRoute(southWestInlet, 21, 13),
   depthRoute(southEastInlet, 25, 16)
 ];
@@ -79,7 +87,8 @@ export const INLET_DEPTH_ROUTES = [
 function channelOutline(track, width) {
   const sides = [-1, 1].map(side => track.map(([x, y], i) => {
     const [ax, ay] = track[Math.max(0, i - 1)], [bx, by] = track[Math.min(track.length - 1, i + 1)];
-    const dx = bx - ax, dy = by - ay, reach = side * width / Math.hypot(dx, dy);
+    const halfWidth = typeof width === 'number' ? width : width(x, y);
+    const dx = bx - ax, dy = by - ay, reach = side * halfWidth / Math.hypot(dx, dy);
     return [x - dy * reach, y + dx * reach];
   }));
   return [...sides[0], ...sides[1].reverse()];
@@ -96,15 +105,15 @@ function cutBeyondFrontage(ring, limit, direction) {
 
 // Keep fictional cuts off the surveyed waterfront and its southern approach.
 const canalWater = [
-  cutBeyondFrontage(channelOutline(EAST_CUT_COURSE, 74), -260, -1),
-  cutBeyondFrontage(channelOutline(eastExit, 70), -260, -1),
+  cutBeyondFrontage(channelOutline(EAST_CUT_COURSE, eastCanalHalfWidth), -260, -1),
+  cutBeyondFrontage(channelOutline(eastExit, 45), -260, -1),
   cutBeyondFrontage(channelOutline(westPocket, 51), -260, -1),
   cutBeyondFrontage(channelOutline(southWestInlet, 48), 260, 1),
   cutBeyondFrontage(channelOutline(southEastInlet, 48), 260, 1),
   roundedShore([[-485,-553],[-343,-553],[-281,-474],[-331,-417],[-477,-422]], 32),
   roundedShore([[-527,303],[-414,302],[-387,376],[-425,422],[-517,415]], 38),
   roundedShore([[327,293],[453,293],[469,351],[434,408],[320,405],[305,356]], 31),
-  roundedShore([[-566,-1073],[-400,-1078],[-362,-1006],[-392,-946],[-562,-940]], 34)
+  roundedShore([[-524,-1073],[-358,-1078],[-320,-1006],[-350,-946],[-520,-940]], 34)
 ];
 
 export const bankWithInlets = o => clipBankToCanals(o, canalWater);
@@ -148,8 +157,8 @@ export function basinBerth(length, beam) {
 }
 
 const townQuayY = -1105;
-const townCompactX = -282;
-export const TOWN_LANDING = { dock: [-456, townQuayY], heading: 0, length: 158, side: -1 };
+const townCompactX = -240;
+export const TOWN_LANDING = { dock: [-414, townQuayY], heading: 0, length: 158, side: -1 };
 export const TOWN_BERTH_CENTRES = [TOWN_LANDING.dock, [townCompactX, townQuayY]];
 export function townBerth(length, beam) {
   const small = length <= 74;
@@ -170,8 +179,8 @@ export const INSET_GUEST_BERTHS = [
 const sampleWaypoints = (track, step = 3) => [...track.filter((_, i) => i % step === 0), track.at(-1)];
 export const INLET_NAVIGATION = [
   [-21,-840],[-15,-939],[0,-1050],[-12,-1170],[0,-1305],
-  ...sampleWaypoints(WEST_CUT_COURSE, 4), [-411,-1050],[-474,-1050],[-496,-1017],
-  ...sampleWaypoints(EAST_CUT_COURSE), ...sampleWaypoints(eastExit),
+  ...sampleWaypoints(WEST_CUT_COURSE, 4), [-369,-1050],[-432,-1050],[-454,-1017],
+  ...sampleWaypoints(EAST_CUT_COURSE, 6), ...sampleWaypoints(eastExit, 6),
   ...sampleWaypoints(westPocket, 2), ...sampleWaypoints(southWestInlet, 2), ...sampleWaypoints(southEastInlet, 2),
   ...pens.flatMap(pen => [[penX(pen), pen.turnY], [penX(pen), pen.west[1] - 20]])
 ];
@@ -184,6 +193,8 @@ function addMarina(o) {
   // meets the same headwalk and separates two boats berthed along its length.
   o.land(shelteredEdgeX, quayY, 463, marinaApronY + 3);
   o.bank(roundedShore([[shelteredEdgeX, quayY + 1], [shelteredEdgeX, breakwaterTipY], [463, breakwaterTipY], [463, quayY + 1]], [0, 3.5, 3.5, 0]));
+  o.bank(roundedShore([[556, marinaApronY], [534, marinaApronY], [524, -895],
+    [532, -954], [556, -989]], [0, 0, 16, 18, 0]));
   o.pier(293, quayY, shelteredEdgeX, marinaApronY, floatingDock);
   for (const [x, endY] of fingers) o.pier(x - fingerHalfWidth, endY, x + fingerHalfWidth, quayY, floatingDock);
   o.pier(303, -1170, 534, -1165, floatingDock);
@@ -233,11 +244,11 @@ export function buildHarbourInlets(o) {
     [WEST_BANK_X,townQuayY],[WEST_EDGE,townQuayY]], [9,37,32,0]);
   sculpted([[WEST_EDGE,-995],[WEST_BANK_X,-995],[WEST_BANK_X,CITY_SHORE_Y],[WEST_EDGE,CITY_SHORE_Y]],
     [0,27,20,26]);
-  sculpted([[-654,-1357],[-582,-1328],[-581,-1084],[-589,-817],[-622,-830],[-647,-1104]], 35);
-  sculpted([[-646,-1498],[-608,-1500],[-586,-1437],[-582,-1315],[-643,-1333],[-655,-1436]], 23);
+  sculpted([[-612,-1357],[-540,-1328],[-539,-1084],[-547,-817],[-580,-830],[-605,-1104]], 35);
+  sculpted([[-604,-1498],[-566,-1500],[-544,-1437],[-540,-1315],[-601,-1333],[-613,-1436]], 23);
   sculpted([[635,-1497],[679,-1512],[699,-1446],[686,-1306],[628,-1313],[625,-1417]], 27);
   sculpted([[-577,905],[-532,919],[-513,1038],[-540,1130],[-577,1123],[-590,1055]], 24);
-  sculpted([[634,914],[679,904],[699,1049],[674,1131],[637,1122],[617,1057]], 27);
+  sculpted([[578,914],[609,904],[644,1049],[634,1131],[597,1122],[575,1057]], 27);
   bank([[88,CITY_SHORE_Y],[EAST_BANK_X,-808],[EAST_BANK_X,CITY_SHORE_Y]]);
   sculpted([[EAST_BANK_X,NORTH_SHORE_Y],[EAST_EDGE,NORTH_SHORE_Y],[EAST_EDGE,-1170],[EAST_BANK_X,-1170]],
     [38,0,0,0]);
@@ -248,16 +259,16 @@ export function buildHarbourInlets(o) {
   addMarina(o);
 
   // The public quay is one alongside row with two clear visitor berths.
-  for (const [x, length, beam] of [[-561,34,7.8],[-352,42,9.2],[-213,43,9.4]]) {
+  for (const [x, length, beam] of [[-519,34,7.8],[-310,42,9.2],[-171,43,9.4]]) {
     o.boat(x,townQuayY+6.5,0,length,beam);
   }
   // Two pairs follow the opposite seawalls, leaving the middle for manoeuvring.
-  o.boat(-524,-947,180,35,7.8);
-  o.boat(-477,-949,180,43,8.8);
-  o.boat(-314,-1001,180,37,8);
-  o.boat(-267,-1001,180,35,7.8);
+  o.boat(-482,-947,180,35,7.8);
+  o.boat(-435,-949,180,43,8.8);
+  o.boat(-272,-1001,180,37,8);
+  o.boat(-225,-1001,180,35,7.8);
   addGuestQuays(o);
 
-  o.buoy(195, -435, 'green');
-  o.buoy(195, -312, 'red');
+  o.buoy(195, -393, 'green');
+  o.buoy(195, -346, 'red');
 }

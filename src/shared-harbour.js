@@ -1,10 +1,10 @@
 import { SHIPS } from './levels.js?v=20261212-island-anchorage';
-import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-berth-guidance';
-import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-berth-guidance';
+import { EAST_CUT_COURSE, INLET_NAVIGATION, NORTH_QUAY, NORTH_SHORE_Y, bankWithInlets, buildHarbourInlets } from './harbour-inlets.js?v=20261212-compact-canal';
+import { buildChallengeBerths, CHALLENGE_NAVIGATION, FUEL_QUAY_BERTHS } from './harbour-challenges.js?v=20261212-compact-canal';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
 import { ANCHORAGE_ISLAND_LAND } from './mission-anchorage.js?v=20261212-island-anchorage';
 import { buildFortLauderdaleDistricts, FORT_LAUDERDALE_GUEST_DOCKS, FORT_LAUDERDALE_NAVIGATION, FORT_LAUDERDALE_ZONES }
-  from './fort-lauderdale-districts.js?v=20261212-berth-guidance';
+  from './fort-lauderdale-districts.js?v=20261212-compact-canal';
 
 // All positions are metres east and south of the 17th Street Bridge opening.
 // The original Pier North basin stays intact. The other districts are fictional.
@@ -83,6 +83,15 @@ export function sharedHarbourStart(shipId) {
   return [...(arrivalPoints[fleetKey(shipId)] ?? arrivalPoints.super)];
 }
 
+function addRiverBend(o) {
+  // Close the oversized reach above West Pocket while keeping both inlet mouths open.
+  const westBank = [[-191, -565], [-138, -609], [-95, -670], [-88, -749], [-97, -801], [-123, -840]];
+  for (let i = 1; i < westBank.length; i++) {
+    const [x, y] = westBank[i - 1], [nextX, nextY] = westBank[i];
+    o.bank([[-224, y], [x, y], [nextX, nextY], [-224, nextY]]);
+  }
+}
+
 function addYardAndMedQuay(o) {
   // Two moles form a working basin with a broad entrance and 120 m repair face.
   o.land(222, 549, 489, 580);
@@ -103,6 +112,7 @@ export function buildSharedHarbour(o) {
   const bank = bankWithInlets(o);
   buildPier66Harbour(bank);
   buildHarbourInlets(o);
+  addRiverBend(o);
   addYardAndMedQuay(o);
   buildFortLauderdaleDistricts(bank);
   buildChallengeBerths(o);

@@ -1,5 +1,5 @@
 import { SHIPS } from './levels.js?v=20261212-island-anchorage';
-import { BASIN_BERTH_CENTRES, BASIN_MOORING_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-berth-guidance';
+import { BASIN_BERTH_CENTRES, BASIN_MOORING_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-compact-canal';
 import { ANCHORAGE_SHORTCUT, MISSION_ANCHORAGE } from './mission-anchorage.js?v=20261212-island-anchorage';
 
 const DEG = Math.PI / 180;
