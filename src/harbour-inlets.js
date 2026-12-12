@@ -118,6 +118,8 @@ export function clearCanalLot(x, y, w, d, angle = 0) {
 }
 
 const quayY = -797;
+const marinaApronY = quayY + 5;
+const floatingDock = { floating: true };
 const breakwaterTipY = -960;
 const shelteredEdgeX = 455;
 export const inBasinTurningWater = (x, y) => x >= 293 && x < shelteredEdgeX && y >= -1170 && y < breakwaterTipY;
@@ -175,31 +177,39 @@ export const NORTH_QUAY = { dock: [EAST_BANK_X, -892], heading: -90, length: 164
 export const SEABREEZE_QUAY = { dock: [EAST_BANK_X, -1238], heading: -90, length: 188, side: 1 };
 
 function addMarina(o) {
-  // The breakwater shelters the slips and leaves the turning water open at its head.
-  o.land(419, quayY, 463, quayY + 8);
+  // The dry breakwater protects a continuous floating headwalk. Each finger
+  // meets the same headwalk and separates two boats berthed along its length.
+  o.land(shelteredEdgeX, quayY, 463, marinaApronY + 3);
   o.bank(roundedShore([[shelteredEdgeX, quayY + 1], [shelteredEdgeX, breakwaterTipY], [463, breakwaterTipY], [463, quayY + 1]], [0, 3.5, 3.5, 0]));
-  for (const [x, endY] of fingers) o.pier(x - fingerHalfWidth, endY, x + fingerHalfWidth, quayY + 2);
+  o.pier(293, quayY, shelteredEdgeX, marinaApronY, floatingDock);
+  for (const [x, endY] of fingers) o.pier(x - fingerHalfWidth, endY, x + fingerHalfWidth, quayY, floatingDock);
   o.boat(343, -914, -90, 44, 8);
   o.boat(436, -858, 90, 36, 7);
-  o.pier(292, -983, 297, -932);
+  o.pier(292, -983, 297, -932, floatingDock);
   o.boat(302, -958, 90, 43, 8.2);
 }
 
 function addGuestQuays(o) {
-  // Carry each guest landing onto the shore. Short service docks at right
-  // angles keep the resident boats out of the main turning water.
-  o.pier(-454, -543, -336, -535);
-  o.pier(-418, -557, -410, -543);
-  o.pier(-486, -490, -475, -448);
+  // Riverwalk-style public floats run parallel to the back of each inlet.
+  // Short landward gangways and seawall berths leave the turning water open.
+  o.pier(-454, -543, -336, -535, floatingDock);
+  o.pier(-418, -557, -412, -543);
+  o.pier(-446, -558, -440, -543);
+  o.pier(-480, -488, -475, -451);
+  o.pier(-489, -474, -480, -469);
   o.boat(-470, -469, 90, 30, 6.5);
 
-  o.pier(-506, 396, -414, 403);
-  o.pier(-430, 403, -422, 426);
-  o.pier(-525, 343, -517, 376);
+  o.pier(-506, 396, -414, 403, floatingDock);
+  o.pier(-430, 403, -424, 426);
+  o.pier(-479, 403, -473, 422);
+  o.pier(-522, 343, -517, 376);
+  o.pier(-527, 355, -522, 360);
   o.boat(-511.8, 359, 90, 23, 6.1);
 
-  o.pier(340, 383, 456, 391);
-  o.pier(458, 322, 467, 357);
+  o.pier(340, 383, 456, 391, floatingDock);
+  o.pier(431, 391, 437, 414);
+  o.pier(458, 322, 463, 357);
+  o.pier(463, 335, 469, 340);
   o.boat(452.5, 339, -90, 29, 6.9);
 }
 
@@ -221,7 +231,7 @@ export function buildHarbourInlets(o) {
   sculpted([[EAST_BANK_X,NORTH_SHORE_Y],[EAST_EDGE,NORTH_SHORE_Y],[EAST_EDGE,-1170],[EAST_BANK_X,-1170]],
     [38,0,0,0]);
   land(EAST_BANK_X, -1182, 293, CITY_SHORE_Y);
-  land(293, quayY, 556, CITY_SHORE_Y);
+  land(293, marinaApronY, 556, CITY_SHORE_Y);
   sculpted([[616,-1354],[681,-1355],[703,-1264],[703,-935],[668,-822],[618,-840]], 33);
   land(556, -1180, 680, CITY_SHORE_Y);
   addMarina(o);

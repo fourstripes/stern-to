@@ -49,7 +49,8 @@ test('Pier 66 has one metre-scale harbour, a 125 ft bridge entrance and a clear 
   assert.ok(parkedCars.cars >= 8);
   assert.equal(parkedCars.onshore,parkedCars.cars);
   const insideBoats = game.read("obstacles.filter(o=>o.kind==='boat'&&!o.tr&&o.x>0&&o.y>-205&&o.y<-60).map(o=>o.lines.length)");
-  assert.deepEqual(insideBoats, [2,2,2,2,2], 'the inner yachts have working stern lines');
+  assert.equal(insideBoats.length, 7);
+  assert.ok(insideBoats.every(count => count >= 2), 'the inner yachts have working lines to their fingers');
 
   const layout = game.read('obstacles.map(o=>[o.kind,o.p])');
   const arrivalBerth = game.read('slip');
@@ -73,7 +74,7 @@ test('Pier 66 has one metre-scale harbour, a 125 ft bridge entrance and a clear 
   assert.deepEqual(game.errors,[]);
 });
 
-test('Pier North keeps square slips inside the face dock and a clear fairway to the river', () => {
+test('Pier North keeps a working face dock, short fingers and independent fairways', () => {
   const banks = [], docks = [], boats = [];
   buildPier66Harbour({
     bank: points => banks.push(points),
@@ -81,33 +82,41 @@ test('Pier North keeps square slips inside the face dock and a clear fairway to 
     boat: (...spec) => boats.push(spec),
     structure: () => {}
   });
-  const [face, ...fingers] = docks;
+  const [face, ...otherDocks] = docks;
+  assert.deepEqual(face, [[42,-204],[50.5,-204],[83.5,-59],[75,-59]], 'the outer face keeps its original footprint');
   const [northX, northY] = face[0];
   const [southX, southY] = face[3];
   const { length, heading } = PIER_66.outerDock;
   const ux = (southX - northX) / length, uy = (southY - northY) / length;
   const pierLocal = ([x, y]) => [(x - northX) * ux + (y - northY) * uy, (x - northX) * uy - (y - northY) * ux];
   const pierWorld = (along, shoreward) => [northX + along * ux + shoreward * uy, northY + along * uy - shoreward * ux];
-  const innerFingers = fingers.filter(dock => dock.every(([x, y]) => x > 0 && y < 0));
-  const innerBoats = boats.filter(([x, y]) => x > 0 && y < 0);
-  assert.equal(innerFingers.length, 4);
-  for (const dock of innerFingers) {
-    const [a, b, c, d] = dock.map(pierLocal);
-    assert.ok(Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(d[0] - c[0]) < 1e-9);
-    assert.ok(Math.abs(a[1] - d[1]) < 1e-9 && Math.abs(b[1] - c[1]) < 1e-9);
-    assert.ok(!segmentClear(dock[1], dock[1], banks), 'the shoreward tip joins the mainland');
+  const innerDocks = otherDocks.filter(dock => dock.every(([x, y]) => x > 0 && y < 0)).map(dock => dock.map(pierLocal));
+  const spine = innerDocks.find(([[start],, [end]]) => end - start > 40);
+  assert.ok(spine && !segmentClear(pierWorld(...spine[2]), pierWorld(...spine[2]), banks), 'the inner spine connects to shore');
+  const rows = innerDocks.filter(dock => dock !== spine).map(([a,b,c]) => [a[0], c[0], a[1], b[1]]);
+  assert.equal(rows.filter(row => row[2] < 8).length, 4, 'the outside dock has four short inside fingers');
+  assert.equal(rows.filter(row => row[2] > 50).length, 4, 'the inner spine has fingers on both sides');
+  assert.ok(rows.every(([start,end]) => end - start < 4));
+
+  const innerBoats = boats.filter(([x,y]) => x > 0 && y < 0);
+  const hulls = [];
+  for (const [x, y, bearing, hullLength, beam] of innerBoats) {
+    assert.equal(Math.abs(bearing - heading), 90, 'yachts lie alongside the transverse fingers');
+    const [s,t] = pierLocal([x,y]);
+    assert.ok(rows.some(([start,end,near,far]) => {
+      const gap = Math.max(start - (s + beam/2), s - beam/2 - end);
+      return gap > .5 && gap < 4 && t - hullLength/2 >= near - 1 && t + hullLength/2 <= far + 1;
+    }), 'each yacht has a finger alongside its hull');
+    hulls.push([
+      pierWorld(s - beam/2, t - hullLength/2), pierWorld(s + beam/2, t - hullLength/2),
+      pierWorld(s + beam/2, t + hullLength/2), pierWorld(s - beam/2, t + hullLength/2)
+    ]);
   }
-  const fingerEdges = innerFingers.map(dock => pierLocal(dock[0])[0]);
-  for (const [x, y, bearing, hullLength] of innerBoats) {
-    assert.equal(bearing, heading, 'the inner yachts follow the face dock');
-    const [along, shoreward] = pierLocal([x, y]);
-    const mooring = fingerEdges.find(edge => edge > along);
-    const clearance = mooring - (along + hullLength / 2);
-    assert.ok(clearance > .5 && clearance < 4, 'the stern sits within a short line of its finger');
-    assert.ok(shoreward >= 36, 'the boat sits outside the marina fairway');
-  }
-  assert.ok(segmentClear(pierWorld(-16, 20), pierWorld(115, 20), [...banks, ...docks], 4),
-    'boats can enter and leave the inside fairway from the north');
+  const fixed = [...banks, ...docks, ...hulls];
+  assert.ok(segmentClear(pierWorld(-16, 40), pierWorld(112, 40), fixed, 6),
+    'the main inside fairway stays open from the north');
+  assert.ok(segmentClear(pierWorld(-16, 106), pierWorld(39, 106), fixed, 6),
+    'boats can also enter the shore side of the inner spine');
 });
 
 test('Pier 66 guidance takes Gow and Big Bertha off the quay and through the opening without clipping the fenders', async t => {

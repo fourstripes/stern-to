@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { FUEL_QUAY_BERTHS } from '../src/harbour-challenges.js';
 import { HULL, SHIPS } from '../src/levels.js';
 import { planWaterRoute, segmentClear } from '../src/navigation.js';
 import { PIER_66, buildPier66Harbour, pier66BridgePoint } from '../src/pier66.js';
@@ -94,12 +95,36 @@ test('every fixed dock has a walking connection to shore', () => {
   assert.deepEqual([...pending], [], 'no dock or group of fingers floats away from shore');
 });
 
-test('small boats can enter Inlet Marina around the end of its face dock and reach the inside fairway', () => {
+test('Inlet Marina has a deep-water entrance, turning fairway and clear small-craft slip', t => {
   const { obstacles } = site(buildSharedHarbour);
-  const entry = [[151, 923], [198, 918], [198, 808]];
-  for (let i = 1; i < entry.length; i++) {
-    assert.ok(segmentClear(entry[i - 1], entry[i], obstacles, 4.2), 'the inside fairway fits an 8 m beam');
+  const game = createGameHarness({autoFrame:false});
+  t.after(() => game.close());
+  const reefDepth = game.run('reefD');
+  const entrance = [[151, 728], [201, 728], [201, 849]];
+  assert.ok(segmentClear(...entrance.slice(0, 2), obstacles, 6), 'clear approach around the end of the face dock');
+  assert.ok(segmentClear(...entrance.slice(1), obstacles, 16), 'clear 32 m fairway for the resident boats');
+  const checkHull = (x, y, bearing, manoeuvre) => {
+    const yacht = hull(x, y, bearing, 20, 5.8);
+    assert.ok(obstacles.every(p => !overlaps(yacht, p)), manoeuvre);
+    assert.ok(yacht.every(p => reefDepth(...p) < 0), `${manoeuvre} without grounding`);
+  };
+  for (let x = 151; x <= 201; x += 2) checkHull(x, 728, 0, 'round the dock head');
+  for (let y = 728; y <= 849; y += 2) checkHull(201, y, 90, 'enter along the fairway');
+  for (let y of [728, 849]) for (let bearing = 0; bearing < 360; bearing += 10) {
+    checkHull(201, y, bearing, 'turn in the fairway');
   }
+  for (let x = 201; x <= 228; x++) checkHull(x, 849, 180, 'reverse between the fingers');
+});
+
+test('the fleet fuels alongside one continuous dock face', () => {
+  const docks = [];
+  buildSharedHarbour({
+    land(){}, bank(){}, boat(){}, buoy(){}, isle(){}, pier(){}, structure(){},
+    dock: (outline, detail) => { if (detail?.floating) docks.push(outline); }
+  });
+  const fuel = docks.find(outline => FUEL_QUAY_BERTHS.every(berth => !segmentClear(berth.dock, berth.dock, [outline])));
+  assert.ok(fuel, 'all fuel assignments share one floating face');
+  assert.ok(fuel.some(([,y]) => y < 430) && fuel.some(([,y]) => y >= 780), 'the face reaches both ends of the working quay');
 });
 
 test('moving harbour launches keep their planned metre dimensions and low working bridge', t => {
@@ -144,8 +169,10 @@ test('smaller marina yachts have lower profiles and keep their berth dimensions'
     assert.ok(Math.abs(boat.hullBeam - boat.beam) < .01);
     assert.ok(boat.airDraft > .19 * boat.length && boat.airDraft < .23 * boat.length);
   }
-  const windowBands = game.read(`[22,40].map(length=>{
-    const local=obstacles.find(boat=>boat.kind==='boat'&&!boat.tr&&boat.l===length).mesh.clone();
+  const windowBands = game.read(`(()=>{
+    const moored=obstacles.filter(boat=>boat.kind==='boat'&&!boat.tr);
+    return [moored.find(boat=>boat.l>=20&&boat.l<30),moored.find(boat=>boat.l>=36)].map(boat=>{
+    const local=boat.mesh.clone();
     local.position.set(0,0,0);
     local.rotation.set(0,0,0);
     local.updateMatrixWorld(true);
@@ -160,7 +187,7 @@ test('smaller marina yachts have lower profiles and keep their berth dimensions'
       previous=glazing;
     }
     return bands;
-  })`);
+  });})()`);
   assert.deepEqual(windowBands,[1,2]);
 });
 

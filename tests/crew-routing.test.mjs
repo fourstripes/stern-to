@@ -3,7 +3,7 @@ import test from 'node:test';
 import { localGowModel } from './helpers/local-gow-model.mjs';
 import { createGameHarness } from './helpers/game-harness.mjs';
 
-test('a dockhand walks via the quay when sent from one finger to the other', t => {
+test('a dockhand walks via the marina headwalk when sent from one finger to the other', t => {
   const h = createGameHarness();
   t.after(() => h.close());
   h.run('pick(2); start();');
@@ -13,25 +13,27 @@ test('a dockhand walks via the quay when sent from one finger to the other', t =
       .sort((a,b) => Math.abs(a.dock.cx-slip.x)-Math.abs(b.dock.cx-slip.x) ||
         Math.abs(a.y-slip.y)-Math.abs(b.y-slip.y))[0];
     const from = pierPost(-1), to = pierPost(1);
+    const headwalkY = Math.max(...from.dock.p.map(([, y]) => y), ...to.dock.p.map(([, y]) => y)) + 1;
+    const headwalk = obstacles.find(o => o.kind==='pier' &&
+      inside([from.x,headwalkY],o.p) && inside([to.x,headwalkY],o.p));
     hands = [{x:from.x,y:from.y,post:from,route:[]}];
     sendHand(to);
     const hand = hands[0];
-    let onQuay = false, offShore = 0;
+    let onHeadwalk = false, offShore = 0;
     for (let tick=0; tick<60*45; tick++) {
       advanceDeckWork(1/60);
       const position = [hand.x,hand.y];
-      const onLand = obstacles.some(o => o.kind==='land' && inside(position,o.p));
-      onQuay ||= onLand;
+      onHeadwalk ||= !!headwalk && inside(position,headwalk.p);
       for (const [dx,dy] of [[0,0],[-.2,0],[.2,0],[0,-.2],[0,.2]]) {
         if (!obstacles.some(o => (o.kind==='land'||o.kind==='pier') && inside([hand.x+dx,hand.y+dy],o.p))) offShore++;
       }
     }
     sync3D(0);
-    return {onQuay,offShore,arrived:Math.hypot(hand.x-to.x,hand.y-to.y)<1,
+    return {onHeadwalk,offShore,arrived:Math.hypot(hand.x-to.x,hand.y-to.y)<1,
       figureOnPier:handF[0].visible && inside([handF[0].position.x,handF[0].position.z],to.dock.p),
       height:handF[0].position.y};
   })()`);
-  assert.deepEqual(result, {onQuay:true, offShore:0, arrived:true, figureOnPier:true, height:1.2});
+  assert.deepEqual(result, {onHeadwalk:true, offShore:0, arrived:true, figureOnPier:true, height:1.2});
 });
 
 test('the yard crew and owner stay on the quay and pier surfaces during their walks', t => {

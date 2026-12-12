@@ -1,6 +1,6 @@
 // A condensed Fort Lauderdale setting. Coordinates are metres east and south
 // of the bridge, shared by the renderer, berth assignment and navigation.
-import { NORTH_QUAY, SEABREEZE_QUAY, TOWN_LANDING, INSET_GUEST_BERTHS, clearCanalLot, isCanalWater } from './harbour-inlets.js?v=20261212-marina-layout';
+import { NORTH_QUAY, SEABREEZE_QUAY, TOWN_LANDING, INSET_GUEST_BERTHS, clearCanalLot, isCanalWater } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
 import { roundedShore } from './harbour-shoreline.js?v=20261212-enclosed-harbour';
 
 const road = (width, points, main = false) => ({ points, width, main });
@@ -219,16 +219,19 @@ function addSouthMarina(o) {
   o.bank(roundedShore([[245,770],[680,770],[680,955],[245,955]], 28));
   o.bank(roundedShore([[-560,780],[-235,780],[-235,950],[-560,950]], 28));
   o.bank([[-235, 780], [-195, 780], [-224, 822], [-235, 822]]);
-  // One shore-connected spine for the guest face. Small craft enter from
-  // the south, with fingers on the inside and a lane past their ends.
-  o.pier(174, 754, 182, 894);
-  o.pier(182, 775, 255, 791);
-  o.pier(211, 842, 248, 847);
-  o.pier(211, 876, 248, 881);
-  o.boat(187, 826, -90, 24, 5.8);
-  o.boat(228, 852, 180, 23, 5.8);
-  o.boat(228, 886, 0, 23, 5.8);
-  o.boat(187.5, 867, 90, 24, 6.3);
+  // A through face for larger yachts and an inside leisure-boat basin.
+  // Feed the small-craft slips from the shoreward headwalk. The entrance
+  // faces the river to the north, away from the shallows at the south end.
+  const floating = { floating:true };
+  o.pier(174, 754, 182, 894, floating);
+  o.pier(182, 866, 255, 876, floating);
+  o.pier(239, 790, 247, 866, floating);
+  for (const y of [805, 830, 855]) o.pier(219, y, 239, y + 2.5, floating);
+  for (const [x,y,heading,length,beam] of [
+    [228, 800.75, 180, 18, 5.6],
+    [228, 813, 180, 19, 5.5],
+    [228, 838, 180, 20, 5.8]
+  ]) o.boat(x, y, heading, length, beam);
 }
 
 export function buildFortLauderdaleDistricts(o) {

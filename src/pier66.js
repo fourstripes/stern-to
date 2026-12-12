@@ -68,36 +68,48 @@ function addShore(o, edge, inlandX) {
 }
 
 function addPierNorth(o) {
-  // The outside berth keeps its surveyed outline. All inner slips use its axis.
+  // Pier Sixty-Six's plan uses fingers off the inside of A Dock and separate
+  // shore-fed spines in the basin. Keep the original outside berth geometry.
   const faceWidth = 8.5;
   o.dock([outerDockNorth, [outerDockNorth[0] + faceWidth, outerDockNorth[1]],
-    [outerDockSouth[0] + faceWidth, outerDockSouth[1]], outerDockSouth]);
+    [outerDockSouth[0] + faceWidth, outerDockSouth[1]], outerDockSouth], { floating: true });
   const ux = -dockDx / PIER_66.outerDock.length, uy = -dockDy / PIER_66.outerDock.length;
   const inner = (along, shoreward) => [
     outerDockNorth[0] + ux * along + uy * shoreward,
     outerDockNorth[1] + uy * along - ux * shoreward
   ];
-  // Reaching from shore, the fingers stop short of the inside fairway.
-  for (const [station, tip, root] of [[26, 37, 147], [60, 37, 93], [92, 32, 68], [122, 24, 44]]) {
-    o.dock([inner(station - 2, tip), inner(station - 2, root),
-      inner(station + 2, root), inner(station + 2, tip)]);
-  }
-  for (const [station, offset, length, beam] of [
-    [43, 44, 28, 6.3], [44, 72, 26, 6.5], [76, 44, 26, 6.2],
-    [76, 61, 22, 5.6], [106, 36, 22, 5.3]
-  ]) o.boat(...inner(station, offset), PIER_66.outerDock.heading, length, beam);
+  const dock = (start, end, near, far) => o.dock([
+    inner(start, near), inner(start, far), inner(end, far), inner(end, near)
+  ], { floating: true });
+
+  // A Dock. Only the short fingers project towards the basin, leaving an
+  // entrance at the north end and turning room inside the outer berth.
+  for (const station of [26, 51, 78, 104]) dock(station - 1.5, station + 1.5, 7.7, 26.5);
+
+  // B Dock. A parallel spine runs out from the promenade with fingers on
+  // both sides. The eastern slips shorten as the shoreline narrows.
+  dock(14, 77, 74, 78);
+  for (const station of [24, 48]) dock(station - 1.5, station + 1.5, 55, 74);
+  dock(22.5, 25.5, 78, 97);
+  dock(43.5, 46.5, 78, 95);
+
+  for (const [station, offset, length, beam, direction] of [
+    [32, 17.8, 16, 4.5, 90], [45, 17.6, 15, 4.2, -90],
+    [84, 17.9, 17, 4.8, 90], [110, 17.1, 15, 4.2, -90],
+    [30, 64.7, 16, 4.4, -90], [54, 64.7, 16, 4.8, -90],
+    [30, 87.5, 16, 4.6, 90]
+  ]) o.boat(...inner(station, offset), PIER_66.outerDock.heading + direction, length, beam);
 }
 
 function addShoreDocks(o) {
-  // Small recesses on the mainland use straight, shore-rooted fingers.
+  // The smaller mainland pockets use side berths on short quays. The space
+  // between the quay ends and the river stays open for manoeuvring.
   for (const [left, top, right, bottom] of [
-    [-202, -122, -119, -118], [-200, -85, -119, -81],
-    [-181, 107, -111, 111], [-174, 152, -111, 156],
-    [69, 62, 79, 130]
+    [-174, -119, -169, -62], [-160, 107, -156, 177], [69, 62, 79, 130]
   ]) o.dock([[left, top], [right, top], [right, bottom], [left, bottom]]);
   for (const [x, y, length, beam] of [
-    [-162, -101, 29, 6.8], [-136, -101, 25, 6.2],
-    [-143, 135, 30, 7.0], [-122, 136, 27, 6.3],
+    [-164.8, -106, 16, 4.5], [-164.8, -85, 17, 4.5],
+    [-151.8, 127, 17, 4.5], [-151.8, 148, 14, 4.5],
     [63.5, 96, 32, 7.0]
   ]) o.boat(x, y, -90, length, beam);
 }

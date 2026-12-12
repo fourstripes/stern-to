@@ -1,21 +1,23 @@
 import { SHIPS } from './levels.js?v=20261212-basin-entry';
-import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-marina-layout';
+import { BASIN_BERTH_CENTRES, EAST_CUT_COURSE, INNER_BASIN_START, basinBerth, townBerth } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
 
 const DEG = Math.PI / 180;
 const west = Math.PI;
 
-// Three fuel berths share the same sloping waterfront. The bow may face either way.
+// The alongside fuel stops share a continuous face on the main waterway,
+// like Lauderdale Marina's fuel dock. The approach stays open at both ends.
 const fuelWallX = y => -166 - 29 * (y - 430) / 350;
+const fuelFaceX = y => fuelWallX(y) + 4;
 const fuelHeading = Math.atan2(350, -29);
 export const FUEL_QUAY_BERTHS = [[447, 64], [556, 104], [705, 156]].map(([y, length]) => ({
-  dock: [fuelWallX(y), y], heading: fuelHeading / DEG, length, side: 1
+  dock: [fuelFaceX(y), y], heading: fuelHeading / DEG, length, side: 1
 }));
 // The two middle yachts separate the slots. The ends follow the adjacent
 // shore sections, so every fuel berth has a yacht ahead and a yacht astern.
 const fuelNeighbours = [
   [-166 + 30 * 33 / 186, 400, Math.atan2(186, -33), 26, 6.3],
-  [fuelWallX(491), 491, fuelHeading, 21, 5.3],
-  [fuelWallX(618), 618, fuelHeading, 17, 4.8],
+  [fuelFaceX(491), 491, fuelHeading, 21, 5.3],
+  [fuelFaceX(618), 618, fuelHeading, 17, 4.8],
   [-195 - 20 * 29 / 42, 800, Math.atan2(42, -29), 28, 6.6]
 ];
 
@@ -101,6 +103,9 @@ export function challengeLayout(role, shipId) {
 }
 
 export function buildChallengeBerths(o) {
+  const first = 420, last = 780;
+  o.dock([[fuelWallX(first)-1, first], [fuelFaceX(first), first],
+    [fuelFaceX(last), last], [fuelWallX(last)-1, last]], { floating:true });
   for (const [x, y, heading, length, beam] of fuelNeighbours) {
     const gap = beam / 2 + 1.25;
     o.boat(x + Math.sin(heading) * gap, y - Math.cos(heading) * gap, heading / DEG, length, beam);

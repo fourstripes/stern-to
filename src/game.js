@@ -4,20 +4,20 @@ import { createVesselPhysics, propellerThrust, vesselForces, bodyAcceleration, r
 import { planTrafficStep, planWaterRoute, segmentClear, navigationAdvice } from './navigation.js?v=20261212-perf';
 import { buildWaves, oceanExposure, oceanWrap, sampleWater, stepDampedSpring, runningWashStrength, foamParameters, waterQuality, WATER_GLSL, MISSION_FAR_OCEAN_GAIN } from './water.js?v=20261212-compact-harbour';
 import { HULL, SHIPS, LOOKS, OWN, LEVELS } from './levels.js?v=20261212-basin-entry';
-import { harbourCanalRun, harbourCanalGuide } from './harbour-canal-run.js?v=20261212-marina-layout';
+import { harbourCanalRun, harbourCanalGuide } from './harbour-canal-run.js?v=20261212-fort-lauderdale-docks';
 import { measureCourse, coursePoint, coursePose, courseProgress } from './harbour-course.js?v=20261212-compact-harbour';
-import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261212-marina-layout';
-import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, INNER_BASIN_START, INNER_BASIN_MOUTH, INLET_DEPTH_ROUTES, inBasinTurningWater } from './harbour-inlets.js?v=20261212-marina-layout';
+import { challengeLayout, CHALLENGE_BERTH_CENTRES, MED_MOOR_POSTS } from './harbour-challenges.js?v=20261212-fort-lauderdale-docks';
+import { EAST_CUT_COURSE, EAST_OUTBOUND_COURSE, INNER_BASIN_START, INNER_BASIN_MOUTH, INLET_DEPTH_ROUTES, inBasinTurningWater } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
 import { NORTH_REEF_PASS, NORTH_REEF_AHEAD_Y, NORTH_REEF_OFFSHORE_Y, NORTH_REEF_HALF_WIDTH, NORTH_REEF_MARKS, northReefChannelEdge, northReefDepth } from './north-reef.js?v=20261212-enclosed-harbour';
 import { southReefShelfDepth, reefShelfSeawardY } from './reef-layout.js?v=20261212-enclosed-harbour';
-import { buildHarbourBathymetry } from './harbour-bathymetry.js?v=20261212-marina-layout';
+import { buildHarbourBathymetry } from './harbour-bathymetry.js?v=20261212-fort-lauderdale-docks';
 import { createYachtLighting } from './yacht-lighting.js?v=20261211-evening-render';
 import { hullSections } from './yacht-geometry.js?v=20261212-perf';
 import { standardYachtProportions, standardUpperHeight } from './standard-yacht-proportions.js?v=20261212-compact-harbour';
-import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261212-marina-layout';
-import { createPier66Scene } from './pier66-scene.js?v=20261212-marina-layout';
-import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261212-marina-layout';
-import { FORT_LAUDERDALE_DISTRICTS, FORT_LAUDERDALE_GUEST_DOCKS } from './fort-lauderdale-districts.js?v=20261212-marina-layout';
+import { PIER_66, pier66BridgePoint } from './pier66.js?v=20261212-fort-lauderdale-docks';
+import { createPier66Scene } from './pier66-scene.js?v=20261212-fort-lauderdale-docks';
+import { SHARED_HARBOUR, buildSharedHarbour, sharedHarbourBerth, sharedGuestBerths, sharedHarbourStart } from './shared-harbour.js?v=20261212-fort-lauderdale-docks';
+import { FORT_LAUDERDALE_DISTRICTS, FORT_LAUDERDALE_GUEST_DOCKS } from './fort-lauderdale-districts.js?v=20261212-fort-lauderdale-docks';
 import { createFortLauderdaleScenery, createHarbourLaunch } from './fort-lauderdale-scenery.js?v=20261211-12';
 import { SKY_VERT, SKY_FRAG, SEA_VERT, SEA_FRAG, FLOW_SHEET_VERT, FLOW_SHEET_FRAG, FOAM_FADE_VERT, FOAM_FADE_FRAG, FOAM_STAMP_VERT, FOAM_STAMP_FRAG, TRAIL_FOAM_VERT, TRAIL_FOAM_FRAG, WAKE_RIDGE_VERT, WAKE_RIDGE_FRAG, THRUST_WASH_VERT, THRUST_WASH_FRAG } from './shaders.js?v=20261212-enclosed-harbour';
 
@@ -485,9 +485,9 @@ function buildHarbourMap(){
   buildSharedHarbour({
     land:(a,b,d,e)=>add('land',[[a,b],[d,b],[d,e],[a,e]]),
     bank:p=>add('land',p),
-    dock:p=>add('pier',p),
+    dock:(p,detail)=>add('pier',p,detail),
     structure:p=>add('structure',p),
-    pier:(a,b,d,e)=>add('pier',[[a,b],[d,b],[d,e],[a,e]]),
+    pier:(a,b,d,e,detail)=>add('pier',[[a,b],[d,b],[d,e],[a,e]],detail),
     isle:(x,y,r)=>{const P=[];for(let k=0;k<12;k++){const a=k/12*TAU;P.push([x+Math.cos(a)*r,y+Math.sin(a)*r]);}add('isle',P,{ix:x,iy:y,ir:r});},
     boat:(x,y,h,l,b)=>add('boat',poly(x,y,h*D2R,l,b),{x,y,psi:h*D2R,l,b,look:LOOKS[n++%LOOKS.length]}),
     mover:(x,y,h,l,b,data)=>{
@@ -3862,7 +3862,8 @@ function build3D(){
        const keep=[];for(let t=0;t<pa.count;t+=3){const flat=Math.abs(pa.getY(t)-pa.getY(t+1))<1e-4&&Math.abs(pa.getY(t)-pa.getY(t+2))<1e-4; /* caps always stay; only vertical wall faces on a seam go */
          let n=0;if(!flat)for(let k=0;k<3;k++)if(onSeam(pa.getX(t+k)+ox,pa.getZ(t+k)+oz))n++;if(n<3)keep.push(t);}
        if(keep.length*3<pa.count){const ng=new T3.BufferGeometry();for(const name of Object.keys(g.attributes)){const at=g.attributes[name],sz=at.itemSize,arr=new Float32Array(keep.length*3*sz);keep.forEach((t,i)=>arr.set(at.array.subarray(t*sz,(t+3)*sz),i*3*sz));ng.setAttribute(name,new T3.Float32BufferAttribute(arr,sz));}g.dispose();g=ng;}}}
-    {const qm=new T3.Mesh(g,land?M('#a5a88f',.95):M('#8f7550',.9));qm.position.set(ox,0,oz);qm.userData.quay=o;lvG.add(qm);}
+    {const color=land?'#a5a88f':o.floating?'#b9b9af':'#8f7550';
+     const qm=new T3.Mesh(g,M(color,land?.95:.9));qm.position.set(ox,0,oz);qm.userData.quay=o;lvG.add(qm);}
   }
   pirate=null;
   for(const q of buoys){

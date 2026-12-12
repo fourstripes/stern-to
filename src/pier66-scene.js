@@ -1,5 +1,5 @@
-import { PIER_66, PIER_66_BRIDGE_FENDERS } from './pier66.js?v=20261212-marina-layout';
-import { clearCanalLot } from './harbour-inlets.js?v=20261212-marina-layout';
+import { PIER_66, PIER_66_BRIDGE_FENDERS } from './pier66.js?v=20261212-fort-lauderdale-docks';
+import { clearCanalLot } from './harbour-inlets.js?v=20261212-fort-lauderdale-docks';
 
 const concrete = '#d5d7d1';
 const sidewalk = '#b2b7b3';
@@ -196,7 +196,7 @@ function buildWaterfront(THREE, group, extraPalmSpots) {
     [-126, 25, 35, 25, 9.0, '#93a0a3', '#e2d9c8'],
     [-151, -191, 28, 22, 7.2, '#b38d76', '#ddd2c1'],
     [-125, 80, 16, 18, 8.5, '#999682', '#d8cfb8'],
-    [-164, 116, 23, 26, 12.0, '#729290', '#d9d9c9'],
+    [-188, 116, 23, 26, 12.0, '#729290', '#d9d9c9'],
     [143, -319, 22, 20, 8.2, '#b78973', '#e7dac1'],
     [185, -306, 25, 16, 6.2, '#a8947d', '#e4d7c0'],
     [226, -321, 17, 27, 7.9, '#ac8d72', '#e5d7c4'],
