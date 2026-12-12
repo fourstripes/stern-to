@@ -187,7 +187,7 @@ function fitSternTunnel(geometries, hull, outlets) {
 }
 
 export async function loadGowPreview() {
-  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261211-man-of-steel', import.meta.url);
+  const url = new URL('../assets/models/gow-zilla-preview.glb?v=20261211-gow-faired-hull', import.meta.url);
   const {scene} = await new T3.GLTFLoader().loadAsync(url.href);
   const group = new T3.Group(), batches = new Map(), hull = [], decks = [], sternTunnel = [];
   group.name = 'Gow-zilla • Y706 exterior';

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, GLTFLoader, Vector3 } from '../vendor/three.module.min.js?v=20261210-lagoon-marks';
 import { SHIPS } from '../src/levels.js';
+import { hullSection } from '../src/gow-preview.js';
 import { createVesselPhysics } from '../src/physics.js';
 import { createGameHarness } from './helpers/game-harness.mjs';
 import { localGowModel, withLocalModelEnvironment } from './helpers/local-gow-model.mjs';
@@ -76,6 +77,26 @@ test('Gow-zilla’s hull fairs through midships and blends into the submerged bu
     assert.ok(wider <= .009, `submerged forebody develops a second shoulder at ${x} m from amidships`);
   }
   assert.ok(section.halfWidth(29.5) > .8, 'the round bulb retains its breadth');
+});
+
+test('Gow-zilla’s painted forward sections taper without a second shoulder', () => {
+  const hull = meshes.filter(mesh => /^Lofted_hull/.test(mesh.name))
+    .map(mesh => mesh.geometry.clone().applyMatrix4(mesh.matrixWorld));
+
+  for (const height of [.68, 1.4, 3.25, 4.25]) {
+    const section = hullSection(hull, height);
+    // Sample below and alongside the raised foredeck, clear of the anchor pockets.
+    for (let station = 52; station <= 67; station += .25) {
+      const x = station - SHIPS.gow.L / 2;
+      const aft = section.halfWidth(x - 1);
+      const middle = section.halfWidth(x);
+      const forward = section.halfWidth(x + 1);
+      assert.ok(aft > middle && middle > forward, 'the plating narrows toward the stem');
+      assert.ok((aft + forward) / 2 - middle <= .004,
+        `a hollow interrupts the taper at station ${station} m, ${height} m above water`);
+    }
+  }
+  hull.forEach(geometry => geometry.dispose());
 });
 
 test('Gow-zilla propeller meshes, wash and simulation share two shaft positions', async () => {
