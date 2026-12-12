@@ -50,7 +50,7 @@ test('a spring across the Owner berth entrance lands on the first finger in its 
   const h = createGameHarness();
   t.after(() => h.close());
   placeYacht(h, { level: 3, x: 1, y: -16, heading: Math.PI / 2, stage: 2 });
-  assert.deepEqual(castLine(h, 4), { state: 'throw', pierSide: 1, obstructions: [] });
+  assert.deepEqual(castLine(h, 4), { state: 'throw', pierSide: -1, obstructions: [] });
 });
 
 test('two bow lines stay in the Owner berth even if a farther finger is visible past the pier tips', t => {
@@ -141,6 +141,37 @@ test('a parted line still whips from the fairlead where it was fast', t => {
   assert.equal(result.parted, true);
   assert.equal(result.visible, true);
   assert.ok(result.delta < .001, `the rope jumped ${result.delta} m at the fairlead`);
+});
+
+test('standard yacht stern lines use the same black quarter fairleads alongside and stern-to', t => {
+  const h = createGameHarness();
+  t.after(() => h.close());
+  for (const ship of ['super', 'ls', 'standard102']) {
+    placeYacht(h, { ship, level: 0, x: 0, y: 0, heading: 0 });
+    const fittings = h.read(`(() => {
+      const hardware=ownModel.getObjectByName('Aft quarter fairleads');
+      const slots=ownModel.userData.fairleads.filter(fit=>fit.station===-24);
+      return {finish:hardware.material.color.getHexString(),quarters:[-1,1].map(side=>{
+        const alongside=slots.find(fit=>fit.side===side&&fit.aft===false);
+        const stern=slots.find(fit=>fit.side===side&&fit.aft===true);
+        return {sharesExit:alongside.exit===stern.exit,x:stern.exit.position.x,z:stern.exit.position.z};
+      })};
+    })()`);
+    assert.equal(fittings.finish, '141a20', ship);
+    for (const [index, { sharesExit,x,z }] of fittings.quarters.entries()) {
+      assert.equal(sharesExit, true, ship);
+      assert.ok(x > -23.5 && x < -21 && z * (index === 0 ? -1 : 1) > 4, ship);
+    }
+    for (const index of [2, 3]) {
+      assert.equal(castLine(h, index).state, 'throw', ship);
+      const error = h.read(`(() => {
+        const line=lines[${index}], [x,z]=aftFairlead(line.side);
+        return Math.hypot(line.fx-S.x-x*Math.cos(S.psi)+z*Math.sin(S.psi),
+          line.fy-S.y-x*Math.sin(S.psi)-z*Math.cos(S.psi));
+      })()`);
+      assert.ok(error < .001, ship);
+    }
+  }
 });
 
 test('every yacht leads its rendered ropes and hauling lines through the fitted fairleads', async t => {

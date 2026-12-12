@@ -47,8 +47,10 @@ test('the shared chart places Region B lateral marks and cardinals in clear wate
       sameMarks,
       blocked: buoys.filter(({x,y}) => reefD(x,y) >= 0 || obstacles.some(o => inside([x,y],o.p))),
       reefLateral: [860,1450].every(y => marker(-30,y,'green') && marker(30,y,'red')),
-      canalLateral: [[-188,-124,-838],[-188,-124,-987],[-332,-268,-1372],[-332,-268,-1578]]
-        .every(([port,starboard,y]) => marker(port,y,'green') && marker(starboard,y,'red')),
+      canalLateral: [-650,-149,146,711].every(x=>{
+        const pair=buoys.filter(b=>b.x===x&&['green','red'].includes(b.t));
+        return pair.length===2&&(pair.find(b=>b.t==='red').y-pair.find(b=>b.t==='green').y)*Math.sign(x)<0;
+      }),
       yardLateral: marker(212,594,'green') && marker(212,712,'red'),
       reefCardinals: marker(MID_REEF[0]-15,MID_Y,'west') && marker(MID_REEF[0]+15,MID_Y,'east'),
       northCardinal: !!islet && north.y < islet.iy - islet.ir && Math.abs(north.x-islet.ix) < islet.ir,
@@ -57,7 +59,7 @@ test('the shared chart places Region B lateral marks and cardinals in clear wate
   assert.equal(survey.sameMarks, true);
   assert.deepEqual(survey.blocked, [], 'marks remain outside reef, docks and shore');
   assert.equal(survey.reefLateral, true, 'red marks are to starboard inbound through the reef');
-  assert.equal(survey.canalLateral, true, 'red marks are to starboard heading north through the canal');
+  assert.equal(survey.canalLateral, true, 'red marks are to starboard entering both cuts from seaward');
   assert.equal(survey.yardLateral, true, 'red is to starboard entering the yard from the west');
   assert.equal(survey.reefCardinals, true, 'east and west cardinals straddle the central coral head');
   assert.equal(survey.northCardinal, true, 'the north cardinal stands clear of its islet to the north');
@@ -200,12 +202,12 @@ test('the inward and outward HUD courses guide the full yacht around the central
         if(outbound?S.y>limit:S.y<limit){passed=true;break;}
       }
       S.x=-30;S.y=MID_Y;updateNavigation(0);
-      results.push({ship,outbound,launch,clearance,passed,west:target()[0]});
+      results.push({ship,outbound,launch,clearance,passed,west:target()[0],finishY:runFin()[1]});
     }
     return results;
   })()`);
-  for(const {ship,outbound,launch,clearance,passed,west} of runs){
-    const [x,y]=outbound?[0,700]:[0,1905];
+  for(const {ship,outbound,launch,clearance,passed,west,finishY} of runs){
+    const [x,y]=outbound?[0,700]:[0,finishY];
     assert.ok(Math.hypot(launch[0]-x,launch[1]-y)<1e-8,`${ship}: reef start is fixed in world coordinates`);
     assert.ok(passed&&clearance>8,`${ship}: ${outbound?'outbound':'inbound'} guide clearance ${clearance} m`);
     assert.ok(west < -20,`${ship}: the guide respects the western passage`);
@@ -219,8 +221,8 @@ test('Reef Run requires both marked gates in order before clearing the offshore 
   h.click('go');
   const r = h.read(`(()=>{
     const speedAt=(x,y)=>Math.hypot(...tideAt(x,y,[0,0]));
-    tideV=.6;const inPass=speedAt(24,1000),inHarbour=speedAt(0,300),offshore=speedAt(0,1905);
     const launch=[S.x,S.y,S.psi],f=runFin();
+    tideV=.6;const inPass=speedAt(24,1000),inHarbour=speedAt(0,300),offshore=speedAt(f[0],f[1]);
     const driveFrom=(x,y,psi=Math.PI/2)=>{
       Object.assign(S,{x,y,psi,u:2,v:0,r:0});T+=1/60;step(1/60);
     };
@@ -232,14 +234,14 @@ test('Reef Run requires both marked gates in order before clearing the offshore 
     driveFrom(0,1449.99);const second=S.reefGate;
     driveFrom(f[0],f[1]-5);
     const reached=!!S.runDone,ready=!!S.secureReady,doneBefore=S.done;allSecure();
-    return {reefRun,stops,inPass,inHarbour,offshore,launch,finY:f[1],
+    return {reefRun,stops,inPass,inHarbour,offshore,launch,finY:f[1],finishRadius:f[2],
       skipped,outOfOrder,outsideGate,wrongWay,first,second,reached,ready,doneBefore,done:S.done,banner};
   })()`);
   assert.equal(r.reefRun, true); assert.equal(r.stops, null);
   assert.ok(r.inPass > r.inHarbour && r.inHarbour > .3, 'the current strengthens through the pass');
   assert.equal(r.offshore, 0, 'the channel current dissipates offshore');
   assert.deepEqual(r.launch, [0,700,Math.PI/2], 'starts inside the harbour pointing toward the reef pass');
-  assert.ok(r.finY > 1440 + 5 * 49, 'finish about six lengths clear of the reef');
+  assert.ok(r.finY - r.finishRadius - 138.8 / 2 > 1470, 'the biggest yacht clears the reef before reaching the finish circle');
   assert.equal(r.skipped, false);
   assert.deepEqual([r.outOfOrder,r.outsideGate,r.wrongWay,r.first,r.second], [0,0,0,1,2]);
   assert.equal(r.reached, true); assert.equal(r.ready, true, 'the finish turns green and offers Safe passage'); assert.equal(r.doneBefore, false, 'it waits for the sign-off');

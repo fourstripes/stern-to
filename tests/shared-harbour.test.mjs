@@ -302,7 +302,8 @@ test('every harbour choice shares one map and the fleet gets five working Explor
   const names = new Set();
   game.click('exploreMode');
   const common = game.read(layout);
-  assert.equal(game.read('oceanExposure(waterSettings,105,-1500).value'),0);
+  assert.equal(game.read('oceanExposure(waterSettings,0,-1300).value'),0);
+  assert.equal(game.read('oceanExposure(waterSettings,0,-1770).value'),1);
   assert.ok(game.read('oceanExposure(waterSettings,0,1485).value')>.9);
   const ids = ['super', 'ls', 'standard102', 'gow', 'luminance'];
   for (const id of ids) {

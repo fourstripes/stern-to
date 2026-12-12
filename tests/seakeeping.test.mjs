@@ -10,9 +10,9 @@ function replay(h, scenario) {
     pick(level, offshore);
     Object.assign(env, weather);
     setWaves();
-    const heading = offshore ? -Math.PI/2 : approach ? S.psi : slip.h;
-    const startX = offshore ? 195 : approach ? S.x : slip.x;
-    const startZ = offshore ? 1645 : approach ? S.y : slip.y;
+    const heading = offshore ? -Math.PI/2 : approach ? slip.h+Math.PI : slip.h;
+    const startX = offshore ? 195 : slip.x;
+    const startZ = offshore ? 1645 : approach ? slip.y-125 : slip.y;
     const motion = newDyn(), point = new T3.Vector3();
     const peaks = {
       heave: [Infinity, -Infinity],

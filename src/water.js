@@ -80,6 +80,12 @@ export function oceanExposure(settings, x, z, out = {}) {
   const ocean = settings.ocean;
   out.value = out.dx = out.dz = 0;
   if (!ocean || !(ocean.r1 > ocean.r0)) return out;
+  const northSpan = ocean.north1 - ocean.north0;
+  if (northSpan > 0 && -z > ocean.north0) {
+    const north = clamp((-z - ocean.north0) / northSpan, 0, 1);
+    out.value = north * north * (3 - 2 * north);
+    out.dz = -6 * north * (1 - north) / northSpan;
+  }
   const dx = x - ocean.x, dz = z - ocean.z, radius = Math.hypot(dx, dz);
   if (radius <= ocean.r0) return out;
   const innerScale = clamp(finite(ocean.innerScale, 1), 0, 1);
@@ -96,9 +102,12 @@ export function oceanExposure(settings, x, z, out = {}) {
   }
   const t = clamp((radius - start) / span, 0, 1);
   const rate = radius > 0 ? gain * 6 * t * (1 - t) / (span * radius) : 0;
-  out.value = base + gain * t * t * (3 - 2 * t);
-  out.dx = dx * rate;
-  out.dz = dz * rate;
+  const exposed = base + gain * t * t * (3 - 2 * t);
+  if (exposed > out.value) {
+    out.value = exposed;
+    out.dx = dx * rate;
+    out.dz = dz * rate;
+  }
   return out;
 }
 
@@ -269,7 +278,7 @@ export function waterQuality(coarse, low) {
 // function; small lighting-only ripples are added separately by the fragment shader.
 export const WATER_GLSL = `
 uniform vec4 uW[${WAVE_COUNT}];uniform float uPh[${WAVE_COUNT}],uChop,uOceanChop,uOceanInnerScale,uOceanFarGain;
-uniform vec3 uSlip;uniform vec4 uKing,uOcean;
+uniform vec3 uSlip;uniform vec4 uKing,uOcean;uniform vec2 uNorthOcean;
 vec3 waterShelter(vec2 p){
   vec2 d=p-uSlip.xy;float r=length(d),s=max(.25,uSlip.z),t=clamp((r-45.*s)/(165.*s),0.,1.);
   float a=.22+.78*t*t*(3.-2.*t),v=(t>0.&&t<1.&&r>0.)?.78*6.*t*(1.-t)/(165.*s*r):0.;
@@ -277,8 +286,14 @@ vec3 waterShelter(vec2 p){
 }
 vec3 waterOcean(vec2 p){
   if(uOcean.w<=uOcean.z)return vec3(0.);
+  vec3 north=vec3(0.);
+  float nSpan=uNorthOcean.y-uNorthOcean.x;
+  if(nSpan>0.&&-p.y>uNorthOcean.x){
+    float t=clamp((-p.y-uNorthOcean.x)/nSpan,0.,1.);
+    north=vec3(t*t*(3.-2.*t),0.,-6.*t*(1.-t)/nSpan);
+  }
   vec2 d=p-uOcean.xy;float r=length(d);
-  if(r<=uOcean.z)return vec3(0.);
+  if(r<=uOcean.z)return north;
   float innerScale=clamp(uOceanInnerScale,0.,1.);
   float start=uOcean.z,span=uOcean.w-uOcean.z,base=0.,gain=innerScale;
   if(r>=uOcean.w+${FAR_OCEAN_START}.){
@@ -293,7 +308,8 @@ vec3 waterOcean(vec2 p){
   }
   float t=clamp((r-start)/span,0.,1.);
   float rate=r>0.?gain*6.*t*(1.-t)/(span*r):0.;
-  return vec3(base+gain*t*t*(3.-2.*t),d*rate);
+  float exposed=base+gain*t*t*(3.-2.*t);
+  return exposed>north.x?vec3(exposed,d*rate):north;
 }
 /* Match the travel coordinate, direction and curvature from oceanWrap() above. */
 vec3 oceanWrap(vec2 p,vec2 d,out vec3 curvature){

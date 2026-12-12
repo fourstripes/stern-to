@@ -1,7 +1,8 @@
-import { SHIPS } from './levels.js?v=20261211-17';
+import { SHIPS } from './levels.js?v=20261212-compact-harbour';
+import { BASIN_BERTH_CENTRES, basinBerth } from './harbour-inlets.js?v=20261212-compact-harbour';
 
 const DEG = Math.PI / 180;
-const west = Math.PI, north = -Math.PI / 2;
+const west = Math.PI;
 
 // Three fuel berths share the same sloping waterfront. The bow may face either way.
 const fuelWallX = y => -166 - 29 * (y - 430) / 350;
@@ -30,26 +31,20 @@ const yardFaces = [
 
 const medWall = 204;
 const medStations = [438, 530, 490];
-// Dedicated stern posts for the fleet's fairlead widths. The whole row is
-// always present, including the intermediate pair shared by 74 m, Gow and Ziggy.
-export const MED_MOOR_POSTS = [[438, 3.15], [530, 4], [530, 5.23], [490, 5.20]]
+// Quarter leads on the three standard hulls use a wider pair than the transom leads.
+const standardMedPosts = [['super',0], ['ls',1], ['standard102',1]].map(([id,station])=>
+  [medStations[station],4.36*SHIPS[id].B/9.4]);
+export const MED_MOOR_POSTS = [[438, 3.15], [530, 4], [530, 5.23], [490, 5.20], ...standardMedPosts]
   .flatMap(([y, offset]) => [y - offset, y + offset].map(station => ({ x: medWall + 1.1, y: station })));
 
-// Back into the owner marina north of Seabreeze. Longer fingers reach further
-// into the turning basin so the bow and stern can each take a line.
-const ownerWall = -2180;
-const ownerFingers = [[258, 74], [281, 104], [312, 128], [347, 166], [389, 166]];
-const ownerX = ownerFingers.slice(1).map(([x], index) => (x + ownerFingers[index][0]) / 2);
-const ownerLength = [64, 100, 118, 156];
-const ownerNames = ['Inner basin · A1', 'Inner basin · A2', 'Inner basin · A3', 'Inner basin · A4'];
-// Larger yachts anchor farther off the same island so the full hull can swing.
-const anchoragePositions = [[130, 1900, 28], [72, 1913, 34], [42, 1944, 41], [-38, 1918, 50]];
+// The north reef leads out to the island. Larger yachts swing farther off it.
+const anchoragePositions = [[142, -1785, 28], [106, -1797, 34], [69, -1813, 41], [15, -1828, 50]];
 
 export const CHALLENGE_BERTH_CENTRES = [
   ...FUEL_QUAY_BERTHS.map(({ dock }) => dock),
   ...yardFaces.map(({ edge }) => edge),
   ...medStations.map(y => [medWall, y]),
-  ...ownerX.map((x, index) => [x, ownerWall - ownerLength[index] / 2])
+  ...BASIN_BERTH_CENTRES
 ];
 
 export const CHALLENGE_NAVIGATION = [
@@ -57,9 +52,7 @@ export const CHALLENGE_NAVIGATION = [
   ...medStations.map(y => [-55, y]),
   [20, 467], [46, 544], [83, 620], [130, 656],
   [223, 604], [223, 621], [238, 651], [253, 690], [285, 690],
-  [160, -2154], [169, -2260], [184, -2369], [235, -2386],
-  ...ownerX.map(x => [x, -2386]),
-  [36, 1654], [92, 1760], [140, 1798]
+  [0, -1745], [75, -1780], [135, -1770]
 ];
 
 function alongside(name, [x, y], h, len, beam, side = 1) {
@@ -88,15 +81,11 @@ export function challengeLayout(role, shipId) {
     return { slip, start: [65, slip.y, 0], yardExit: { x: 220, y: slip.y, heading: west, halfWidth: 19 },
       service:{x:edge[0],y:edge[1]-2*side,rails} };
   }
-  if (role === 'inner' || role === 'owner') {
-    const slip = { name: ownerNames[tier], x: ownerX[tier], y: ownerWall - L / 2 - 2.7,
-      h: north, len: ownerLength[tier], wid: B + 5.5 };
-    return { slip, start: [140, -2300, 0], service:{x:slip.x,y:ownerWall+2} };
-  }
+  if (role === 'inner' || role === 'owner') return { ...basinBerth(L, B), start: [-35, -1050, 0] };
   if (role === 'anchor') {
     const [x, y, radius] = anchoragePositions[tier];
     const slip = { name: 'Anchorage', x, y, h: 0, len: radius * 2, wid: radius * 2, circle: true, either: true };
-    return { slip, start: [40, 1740, 90] };
+    return { slip, start: [0, -1745, -90] };
   }
   throw new RangeError('Unknown harbour challenge: ' + role);
 }
@@ -115,7 +104,6 @@ export function buildChallengeBerths(o) {
   o.pier(274, 633, 454, 640);
   o.pier(349, 676, 454, 682);
 
-  for (const [x, length] of ownerFingers) {
-    o.pier(x - 3, ownerWall - length, x + 3, ownerWall);
-  }
+  o.isle(235, -1763, 32);
+  o.buoy(230, -1810, 'north');
 }

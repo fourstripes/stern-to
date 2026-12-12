@@ -32,7 +32,7 @@ test('anchor deployment and fender work use the same simulation time at 30, 60 a
 });
 
 test('mission weather and its vessel forces are independent of display refresh rate', () => {
-  const setup = "pick(3);state='play';S.stage=3;setStop(3);S.x=S.px=slip.x+230;S.y=S.py=slip.y;S.u=S.v=S.r=0;S.leg0={d:500,wk:10,sh:.3}";
+  const setup = "pick(3);state='play';S.stage=3;setStop(3);S.x=S.px=slip.x+230;S.y=S.py=slip.y;S.u=S.v=S.r=tideV=0;S.leg0={d:500,wk:10,sh:.3,peakSh:1.7}";
   const snapshot = '({time:S.t,pose:[S.x,S.y,S.psi],motion:[S.u,S.v,S.r,S.roll],wind:env.wk,swell:env.sh,night:S.night,king:[KW.on,KW.pos,KW.A],shelter:[shC.x,shC.y]})';
   const baseline = simulate(1000 / 60, setup, 1500, snapshot);
   assert.equal(baseline.king[0], true);

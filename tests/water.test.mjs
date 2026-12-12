@@ -725,7 +725,7 @@ test('the Mission starts in long offshore swell, shelters its early stops and ke
 
   h.run(`(() => {
     advanceMissionEnvironment(FIXED_STEP);
-    S.x+=(slip.x-S.x)*.45; S.y+=(slip.y-S.y)*.45;
+    S.x+=(slip.x-S.x)*.55; S.y+=(slip.y-S.y)*.55;
     advanceMissionEnvironment(FIXED_STEP);
     setWaves();
   })()`);

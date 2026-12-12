@@ -9,6 +9,8 @@ import * as water from '../../src/water.js';
 import * as shaders from '../../src/shaders.js';
 import * as levels from '../../src/levels.js';
 import * as harbourCanal from '../../src/harbour-canal-run.js';
+import * as harbourCourse from '../../src/harbour-course.js';
+import * as northReef from '../../src/north-reef.js';
 import * as harbourChallenges from '../../src/harbour-challenges.js';
 import * as standardYacht from '../../src/standard-yacht-proportions.js';
 import * as pier66 from '../../src/pier66.js';
@@ -185,7 +187,9 @@ export function createGameHarness(options = {}) {
     }
   }
 
-  Object.assign(window, runtime, physics, navigation, water, shaders, levels, harbourCanal, harbourChallenges, standardYacht, pier66, sharedHarbour, fortLauderdale, yachtLighting, { createPier66Scene, createFortLauderdaleScenery, createHarbourLaunch, hullSections, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
+  Object.assign(window, runtime, physics, navigation, water, shaders, levels, harbourCanal, harbourCourse, northReef,
+    harbourChallenges, standardYacht, pier66, sharedHarbour, fortLauderdale, yachtLighting,
+    { createPier66Scene, createFortLauderdaleScenery, createHarbourLaunch, hullSections, T3: { ...THREE, WebGLRenderer: FakeRenderer } });
   const source = readFileSync(new URL('../../src/game.js', import.meta.url), 'utf8')
     .replace(/^import\s[^;]+;\s*$/gm, '').replace('export function startGame', 'function startGame');
   const lastBrace = source.lastIndexOf('}');

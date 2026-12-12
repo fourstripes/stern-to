@@ -1,5 +1,6 @@
 /* Stern-To shaders: the sky, the sea surface and the foam field passes. Plain GLSL strings, kept apart from the game code. */
-import { WATER_GLSL } from './water.js?v=20261211-12';
+import { WATER_GLSL } from './water.js?v=20261212-compact-harbour';
+import { NORTH_REEF_GLSL } from './north-reef.js?v=20261212-compact-harbour';
 
 export const SKY_GLSL=`
 uniform float uT,uNight;uniform vec3 uSun,uFog;
@@ -255,7 +256,7 @@ const WATER_REFLECTION_GLSL=`
 float lookIntoWater(vec3 viewDirection){return smoothstep(.46,.87,viewDirection.y);}
 float waterSkyReflection(float fresnel,float downwardView){return fresnel*mix(1.,.20,downwardView);}
 `;
-export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WAKE_RIDGE_GLSL+WATER_REFLECTION_GLSL+LAND_STRIP_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform bool uFoamActive;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
+export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+NORTH_REEF_GLSL+FOAM_COLOR_GLSL+WAKE_RIDGE_GLSL+WATER_REFLECTION_GLSL+LAND_STRIP_GLSL+`uniform vec2 uWind;uniform float uDet,uFogK,uLow,uSlop,uUW,uRippleCount,uWakeStride,uFoamDetail;uniform vec4 uWake[32];uniform vec3 uWakeB,uIsle,uReefC;uniform float uCloud;uniform sampler2D tFoam;uniform bool uFoamActive;uniform vec3 uFoamC;uniform sampler2D tRefl;uniform mat4 uReflMat;uniform float uRefl;varying vec3 vP;varying vec2 vQ;
   uniform sampler2D tBathymetry;
   uniform vec4 uBathymetryArea;
   float deepChannel(vec2 p){
@@ -513,7 +514,8 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
     /* the reef: turquoise shallows shelving up to it, brown coral heads on it, and surf breaking along its edge with every
        passing swell, heavier on the ocean side */
     vec2 fromReef=p-uReefC.xy;
-    if(uReefZ.w>0.&&dot(fromReef,fromReef)<SQ(uReefC.z)){float rd=reefD(p);
+    bool north=nearNorthReef(p);
+    if(uReefZ.w>0.&&(north||dot(fromReef,fromReef)<SQ(uReefC.z))){float rd=north?northReefDepth(p):reefD(p);
       if(rd>-45.){float m=noise(p*.07)*.6+noise(p*.29)*.4,lit=(1.-.7*uNight)*(.6+.4*max(dot(n,uSun),0.));
         vec3 sh=mix(vec3(.04,.25,.25),vec3(.11,.34,.29),m),cor=mix(vec3(.14,.12,.08),vec3(.22,.19,.12),noise(p*.6));
         sh=mix(sh,cor,smoothstep(.5,.72,m)*smoothstep(3.,16.,rd));
@@ -528,9 +530,12 @@ export const SEA_FRAG=SKY_GLSL+WATER_GLSL+HULL_GLSL+REEF_GLSL+FOAM_COLOR_GLSL+WA
           sh+=vec3(.095,.135,.105)*light*(.22+.78*patches)*visible;
         }
         c=mix(c,c*.3+sh*lit,smoothstep(-45.,5.,rd)*.85*(1.-.85*channel));
-        float sw=.5+.5*sin(uW[0].z*dot(uW[0].xy,p)-uPh[0]),so=.5+.5*sin(uW[6].z*oceanWrap(p,uW[6].xy).x-uPh[6]),ex=smoothstep(1050.,1350.,length(p));
+        float sw=.5+.5*sin(uW[0].z*dot(uW[0].xy,p)-uPh[0]);
+        float so=north?sw:.5+.5*sin(uW[6].z*oceanWrap(p,uW[6].xy).x-uPh[6]);
+        float ex=north?.55*smoothstep(1380.,1630.,-p.y):smoothstep(1050.,1350.,length(p));
+        vec2 mouth=north?vec2(14.,-1630.):vec2(0.,1440.);
         vec2 fl=vec2(uT*.35,-uT*.27);float lace=smoothstep(.32,.78,noise(p*.33+fl)*.6+noise(p*1.4-fl*1.7)*.4); /* broken white water, not haze */
-        float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex)*(1.-.75*ex*exp(-SQ(length(p-vec2(0.,1440.))/170.))); /* the mouth itself shelves gently: little white there */
+        float surf=exp(-abs(rd-1.5)/(3.+5.*ex))*(.25+.75*lace)*mix(.25+.75*sw,.15+.85*so*so,ex)*(1.-.75*ex*exp(-SQ(length(p-mouth)/170.))); /* the mouth itself shelves gently: little white there */
         c=mix(c,foamC(n)*1.05,clamp(surf*1.25,0.,1.)*.88);}}
     /* the water the yacht works: everything here is read at the water's own point, so it rides the waves */
     if(shipDistanceSq<SQ(sL*5.)){vec2 L2=vQ;

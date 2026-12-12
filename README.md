@@ -1,6 +1,6 @@
 # Stern-To
 
-Stern-To is a browser docking simulator with standard yachts at 50, 74 and 102 m, plus M/Y Gow-zilla at 86.01 m and M/Y Big Bertha at 138.8 m. The vessel menu shows each yacht’s length and simulated displacement. Practise the berths, sail the four-stop mission, explore the shared harbour, or take on the marked Reef Run and Canal Run. The yacht handling accounts for wind, swell, traffic, mooring lines, fenders and anchors.
+Stern-To is a browser docking simulator with standard yachts at 50, 74 and 102 m, plus M/Y Gow-zilla at 86.01 m and M/Y Big Bertha at 138.8 m. The vessel menu shows each yacht’s length and simulated displacement. Practise the berths, sail the four-stop mission, explore the shared harbour, or take on Reef Run, Canal Run and West Cut. The yacht handling accounts for wind, swell, traffic, mooring lines, fenders and anchors.
 
 ## Run the game
 
@@ -45,7 +45,9 @@ The core simulation runs at 60 Hz. Vessel dynamics, water sampling and navigatio
 
 Every vessel, challenge and Mission stop uses the same harbour. The 17th Street bridge links the canal neighbourhoods, resort waterfront and working quays. Choose **Explore** for a vessel-specific starting berth, or pick another destination while under way.
 
-**Shipyard** assigns one of four fixed slips by yacht length. Fuel, Med moor and inner-basin berths also match the selected yacht. Moored boats bookend each fuel berth, including the first Mission stop. **Pier 66 Arrival** and **Pier 66 Departure** use the same Pier North outside face for the whole fleet. **Reef Run** uses the same marked pass, start and finish. **Canal Run** takes both bends before a stern-to finish in the inner basin, with a compact pocket for the 50 m and 74 m yachts.
+The main channel has marked reef passes at both ends. The straight **West Cut** and curved east cut both reach open water. **Canal Run** follows the east cut, then turns right into the sheltered marina for a stern-to finish. The Mission enters through the south reef, visits the fuel quay and shipyard, collects the owner in that same marina, and leaves through the north reef to anchor off the island.
+
+**Shipyard** assigns one of four fixed slips by yacht length. Fuel, Med moor and marina berths also match the selected yacht. Moored boats bookend each fuel berth and flank the marina slips. **Pier 66 Arrival** and **Pier 66 Departure** use the same Pier North outside face for the whole fleet. **Reef Run** takes the south pass.
 
 The standard 50, 74 and 102 m yachts share a design. The larger hulls carry broader deckhouses with lower upperworks relative to their length. The crew, portholes and fixed-size harbour structures give a visual reference for scale.
 
